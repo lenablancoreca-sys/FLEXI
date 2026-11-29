@@ -86,6 +86,7 @@ def registro():
                 "options": {"data": {"nombre_usuario": nombre}},
             })
         except Exception:
+            app.logger.exception("Fallo al registrar usuario")
             flash("No se pudo crear la cuenta. Puede que el correo o el nombre de usuario ya existan.")
             return render_template("registro.html")
         if res.session is None:  # Supabase pide confirmar el correo
@@ -105,6 +106,7 @@ def login():
                 "password": request.form["clave"],
             })
         except Exception:
+            app.logger.exception("Fallo al iniciar sesión")
             flash("Correo o contraseña incorrectos.")
             return render_template("login.html")
         guardar_sesion(res.session, res.user)
