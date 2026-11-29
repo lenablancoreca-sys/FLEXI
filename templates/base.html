@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}FLEXI{% endblock %}</title>
+  <style>
+    :root { --fondo:#f6f7f5; --tarjeta:#fff; --texto:#1f2a24; --suave:#5d6b63;
+            --acento:#2f7d5b; --borde:#dfe4e0; --aviso:#fff4d6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fondo:#141a17; --tarjeta:#1d2521; --texto:#e8eeea; --suave:#9fb0a6;
+              --acento:#5fc29a; --borde:#2e3a34; --aviso:#3a3320; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--fondo); color:var(--texto);
+           font:16px/1.5 system-ui, sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:center;
+             padding:12px 16px; border-bottom:1px solid var(--borde); background:var(--tarjeta); }
+    header a { color:var(--texto); text-decoration:none; margin-left:16px; }
+    header .logo { font-weight:700; color:var(--acento); margin:0; }
+    main { max-width:720px; margin:0 auto; padding:16px; }
+    .tarjeta { background:var(--tarjeta); border:1px solid var(--borde);
+               border-radius:12px; padding:16px; margin-bottom:16px; }
+    .aviso { background:var(--aviso); border-radius:8px; padding:10px 14px; margin-bottom:16px; }
+    h1 { font-size:1.5rem; margin:.2em 0 .6em; } h2 { font-size:1.15rem; margin:0 0 .5em; }
+    label { display:block; margin:10px 0 4px; }
+    input[type=text], input[type=email], input[type=password], select {
+      width:100%; padding:10px; border:1px solid var(--borde); border-radius:8px;
+      background:var(--fondo); color:var(--texto); font:inherit; }
+    .opcion { display:flex; gap:8px; align-items:center; margin:6px 0; }
+    button, .boton { background:var(--acento); color:#fff; border:0; border-radius:8px;
+      padding:10px 16px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
+    .suave { color:var(--suave); }
+    img.media { max-width:100%; border-radius:8px; margin-top:8px; }
+    ul { padding-left:20px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="{{ url_for('inicio') }}">FLEXI</a>
+    <nav>
+      {% if session.get('access_token') %}
+        <a href="{{ url_for('test') }}">Hacer el test</a>
+        <a href="{{ url_for('salir') }}">Salir ({{ session.get('nombre') }})</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% for mensaje in get_flashed_messages() %}<div class="aviso">{{ mensaje }}</div>{% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

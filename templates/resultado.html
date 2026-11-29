@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Resultado · FLEXI{% endblock %}
+{% block contenido %}
+<div class="tarjeta">
+  <h1>Tu nivel: {{ evaluacion.nivel }}</h1>
+  <p>Puntuación: {{ evaluacion.puntuacion_final }} · Objetivo: {{ evaluacion.objetivo }}</p>
+  {% if plan %}
+    <p>Plan asignado: <strong>{{ plan.nombre }}</strong></p>
+  {% else %}
+    <p class="suave">Todavía no hay un plan para este nivel.</p>
+  {% endif %}
+  <a class="boton" href="{{ url_for('inicio') }}">Ir a mi plan</a>
+</div>
+{% endblock %}

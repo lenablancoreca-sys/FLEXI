@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block titulo %}{{ sesion.nombre }} · FLEXI{% endblock %}
+{% block contenido %}
+<h1>{{ sesion.nombre }}</h1>
+<p class="suave">
+  {% if sesion.duracion %}{{ sesion.duracion }} min · {% endif %}Nivel {{ sesion.nivel }}
+  {% if sesion.objetivo %}· {{ sesion.objetivo }}{% endif %}
+</p>
+
+{% for t in tareas %}
+  <div class="tarjeta">
+    <h2>{{ loop.index }}. {{ t.nombre }}</h2>
+    {% if t.repeticiones %}
+      <p><strong>{{ t.repeticiones.numero_repeticiones }} repeticiones</strong>
+         {% if t.repeticiones.velocidad %}· velocidad {{ t.repeticiones.velocidad }}{% endif %}</p>
+    {% endif %}
+    {% if t.tiempos %}<p><strong>{{ t.tiempos.tiempo_segundos }} segundos</strong></p>{% endif %}
+    {% if t.descripcion %}<p>{{ t.descripcion }}</p>{% endif %}
+    {% if t.media_url %}<img class="media" src="{{ t.media_url }}" alt="{{ t.nombre }}">{% endif %}
+  </div>
+{% else %}
+  <p class="suave">Esta sesión todavía no tiene tareas.</p>
+{% endfor %}
+
+<div class="tarjeta">
+  <h2>¿Has terminado?</h2>
+  <form method="post" action="{{ url_for('registrar_sesion', sesion_id=sesion.id) }}">
+    <label for="dificultad">¿Qué dificultad te ha parecido? (1 = muy fácil, 5 = muy difícil)</label>
+    <select id="dificultad" name="dificultad" required>
+      <option value="">Elige…</option>
+      {% for n in range(1, 6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+    </select>
+    <p><button type="submit">Registrar sesión</button></p>
+  </form>
+</div>
+{% endblock %}

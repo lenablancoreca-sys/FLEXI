@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Test · FLEXI{% endblock %}
+{% block contenido %}
+<h1>Test de nivel</h1>
+<form method="post">
+  {% for p in preguntas %}
+    <div class="tarjeta">
+      <h2>{{ loop.index }}. {{ p.cuerpo }}</h2>
+      {% if p.foto %}<img class="media" src="{{ p.foto }}" alt="">{% endif %}
+      {% for o in p.opciones|sort(attribute='id') %}
+        <label class="opcion">
+          <input type="radio" name="p_{{ p.id }}" value="{{ o.id }}" required>
+          {{ o.texto }}
+        </label>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  <div class="tarjeta">
+    <h2>¿Cuál es tu objetivo?</h2>
+    <select name="objetivo" required>
+      <option value="">Elige uno…</option>
+      {% for o in objetivos %}<option>{{ o }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="submit">Ver mi resultado</button>
+</form>
+{% endblock %}

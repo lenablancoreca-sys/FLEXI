@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block contenido %}
+{% if not evaluacion %}
+  <div class="tarjeta">
+    <h1>Bienvenido a FLEXI</h1>
+    <p>Empieza con un test rápido para conocer tu nivel de flexibilidad y recibir un plan a tu medida.</p>
+    <a class="boton" href="{{ url_for('test') }}">Hacer el test</a>
+  </div>
+{% else %}
+  <div class="tarjeta">
+    <h1>Tu plan</h1>
+    <p class="suave">Nivel {{ evaluacion.nivel }} · Objetivo: {{ evaluacion.objetivo }}</p>
+    {% if plan %}
+      <h2>{{ plan.nombre }}</h2>
+      {% if sesiones %}
+        <ul>
+          {% for s in sesiones %}
+            <li><a href="{{ url_for('sesion', sesion_id=s.id) }}">{{ s.nombre }}</a>
+                {% if s.duracion %}<span class="suave">· {{ s.duracion }} min</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% else %}<p class="suave">Este plan todavía no tiene sesiones.</p>{% endif %}
+    {% else %}
+      <p>No hay un plan disponible para tu nivel todavía.</p>
+    {% endif %}
+    <a href="{{ url_for('test') }}">Repetir el test</a>
+  </div>
+{% endif %}
+
+<div class="tarjeta">
+  <h2>Últimas sesiones</h2>
+  {% if registros %}
+    <ul>
+      {% for r in registros %}
+        <li>{{ r.sesiones.nombre }} · {{ r.fecha_sesion[:10] }}
+            <span class="suave">· dificultad {{ r.dificultad_percibida }}/5</span></li>
+      {% endfor %}
+    </ul>
+  {% else %}<p class="suave">Aún no has registrado ninguna sesión.</p>{% endif %}
+</div>
+{% endblock %}
