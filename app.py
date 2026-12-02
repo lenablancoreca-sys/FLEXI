@@ -15,12 +15,16 @@ app.secret_key = os.environ["FLASK_SECRET_KEY"]
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_PUBLISHABLE_KEY"]
 
-# Objetivos que puede elegir el usuario al terminar el test (edítalos a tu gusto).
+# Pregunta 8 del cuestionario: objetivo que elige el usuario (no puntúa).
 OBJETIVOS = [
-    "Flexibilidad general",
-    "Aliviar la espalda",
-    "Rendimiento deportivo",
+    "Mantenimiento de movilidad",
+    "Rendimiento",
 ]
+
+# Niveles según la puntuación total (7 preguntas de 1 a 3 puntos = 7-21).
+# Los planes de la base de datos deben usar estos nombres en la columna "nivel".
+NIVEL_ALTO_MIN = 17   # alto: 17-21
+NIVEL_MEDIO_MIN = 12  # medio: 12-16, bajo: 7-11
 
 
 # ---------------------------------------------------------------- Supabase
@@ -143,13 +147,12 @@ def inicio():
 
 
 # ---------------------------------------------------------------- Test
-def nivel_segun(puntos, maximo):
-    fraccion = puntos / maximo if maximo else 0
-    if fraccion < 1 / 3:
-        return "principiante"
-    if fraccion < 2 / 3:
-        return "intermedio"
-    return "avanzado"
+def nivel_segun(puntos):
+    if puntos >= NIVEL_ALTO_MIN:
+        return "alto"
+    if puntos >= NIVEL_MEDIO_MIN:
+        return "medio"
+    return "bajo"
 
 
 @app.route("/test", methods=["GET", "POST"])
@@ -169,7 +172,7 @@ def test():
             flash("Elige un objetivo.")
             return render_template("test.html", preguntas=preguntas, objetivos=OBJETIVOS)
 
-        respuestas, puntos, maximo = [], 0, 0
+        respuestas, puntos = [], 0
         for p in preguntas:
             elegida = request.form.get(f"p_{p['id']}")
             opciones = {str(o["id"]): o for o in p["opciones"]}
@@ -177,10 +180,9 @@ def test():
                 flash("Responde todas las preguntas.")
                 return render_template("test.html", preguntas=preguntas, objetivos=OBJETIVOS)
             puntos += opciones[elegida]["puntuacion"]
-            maximo += max(o["puntuacion"] for o in p["opciones"])
             respuestas.append({"pregunta_id": p["id"], "opcion_id": int(elegida)})
 
-        nivel = nivel_segun(puntos, maximo)
+        nivel = nivel_segun(puntos)
 
         # Plan del mismo nivel; si hay uno con el mismo objetivo, se prefiere.
         planes = (c.table("planes").select("id, objetivo")

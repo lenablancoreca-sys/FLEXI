@@ -3,10 +3,10 @@
 {% block contenido %}
 <h1>Test de nivel</h1>
 <form method="post">
-  {% for p in preguntas %}
+  {% for p in preguntas|sort(attribute='id') %}
     <div class="tarjeta">
       <h2>{{ loop.index }}. {{ p.cuerpo }}</h2>
-      {% if p.foto %}<img class="media" src="{{ p.foto }}" alt="">{% endif %}
+      {% if p.foto %}<img class="media" src="{{ p.foto }}" alt="Imagen del ejercicio" loading="lazy" onerror="this.remove()">{% endif %}
       {% for o in p.opciones|sort(attribute='id') %}
         <label class="opcion">
           <input type="radio" name="p_{{ p.id }}" value="{{ o.id }}" required>
@@ -16,7 +16,7 @@
     </div>
   {% endfor %}
   <div class="tarjeta">
-    <h2>¿Cuál es tu objetivo?</h2>
+    <h2>{{ preguntas|length + 1 }}. ¿Qué objetivo quieres lograr con FLEXI?</h2>
     <select name="objetivo" required>
       <option value="">Elige uno…</option>
       {% for o in objetivos %}<option>{{ o }}</option>{% endfor %}
