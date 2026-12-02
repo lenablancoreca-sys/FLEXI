@@ -13,14 +13,12 @@
     {% for o in opciones %}
       <label class="opcion">
         <input type="radio" name="opcion" value="{{ o.valor }}" {% if o.valor == actual %}checked{% endif %}
-               required onchange="document.getElementById('paso').submit()">
+               required onclick="document.getElementById('paso').submit()">
         <span>{{ o.texto }}</span>
       </label>
     {% endfor %}
   </div>
-  <p>
-    {% if n > 1 %}<a class="suave" href="{{ url_for('test_paso', n=n - 1) }}">← Anterior</a>&nbsp;&nbsp;{% endif %}
-    <button type="submit">{% if es_ultima %}Ver mi resultado{% else %}Siguiente{% endif %}</button>
-  </p>
+  {% if n > 1 %}<p><a class="suave" href="{{ url_for('test_paso', n=n - 1) }}">← Anterior</a></p>{% endif %}
+  <noscript><p><button type="submit">Continuar</button></p></noscript>
 </form>
 {% endblock %}
