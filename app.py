@@ -155,55 +155,115 @@ def nivel_segun(puntos):
     return "bajo"
 
 
-@app.route("/test", methods=["GET", "POST"])
+def cargar_preguntas():
+    return (db().table("preguntas")
+            .select("id, cuerpo, foto, opciones(id, texto, puntuacion)")
+            .order("id").execute().data)
+
+
+def estado_test():
+    """Respuestas del test en curso, guardadas en la sesión del usuario."""
+    return session.setdefault("test", {"respuestas": {}, "objetivo": None})
+
+
+def paso_pendiente(preguntas, estado):
+    """Primer paso sin responder: 1..N = preguntas, N+1 = objetivo, N+2 = terminado."""
+    for i, p in enumerate(preguntas, start=1):
+        if str(p["id"]) not in estado["respuestas"]:
+            return i
+    return len(preguntas) + 1 if estado["objetivo"] not in OBJETIVOS else len(preguntas) + 2
+
+
+@app.route("/test")
 @login_required
 def test():
-    c = db()
-    preguntas = (c.table("preguntas")
-                 .select("id, cuerpo, foto, opciones(id, texto, puntuacion)")
-                 .order("id").execute().data)
-    if not preguntas:
+    """Empieza un test nuevo desde la pregunta 1."""
+    if not cargar_preguntas():
         flash("Todavía no hay preguntas cargadas en la base de datos.")
         return redirect(url_for("inicio"))
+    session["test"] = {"respuestas": {}, "objetivo": None}
+    return redirect(url_for("test_paso", n=1))
+
+
+@app.route("/test/<int:n>", methods=["GET", "POST"])
+@login_required
+def test_paso(n):
+    preguntas = cargar_preguntas()
+    if not preguntas:
+        return redirect(url_for("inicio"))
+    total = len(preguntas) + 1  # 7 preguntas puntuadas + la del objetivo
+    estado = estado_test()
+
+    # No se puede saltar a una pregunta si hay anteriores sin contestar.
+    pendiente = paso_pendiente(preguntas, estado)
+    if n < 1 or n > total or n > pendiente:
+        return redirect(url_for("test_paso", n=min(max(pendiente, 1), total)))
+
+    es_objetivo = n == total
+    if es_objetivo:
+        titulo = "¿Qué objetivo quieres lograr con FLEXI?"
+        foto = None
+        opciones = [{"valor": o, "texto": o} for o in OBJETIVOS]
+        actual = estado["objetivo"]
+    else:
+        p = preguntas[n - 1]
+        titulo, foto = p["cuerpo"], p["foto"]
+        opciones = [{"valor": str(o["id"]), "texto": o["texto"]}
+                    for o in sorted(p["opciones"], key=lambda o: o["id"])]
+        actual = estado["respuestas"].get(str(p["id"]))
 
     if request.method == "POST":
-        objetivo = request.form.get("objetivo")
-        if objetivo not in OBJETIVOS:
-            flash("Elige un objetivo.")
-            return render_template("test.html", preguntas=preguntas, objetivos=OBJETIVOS)
+        elegida = request.form.get("opcion")
+        if elegida not in [o["valor"] for o in opciones]:
+            flash("Elige una respuesta para continuar.")
+            return redirect(url_for("test_paso", n=n))
+        if es_objetivo:
+            estado["objetivo"] = elegida
+        else:
+            estado["respuestas"][str(p["id"])] = elegida
+        session["test"] = estado
+        if not es_objetivo:
+            return redirect(url_for("test_paso", n=n + 1))
+        return finalizar_test(preguntas, estado)
 
-        respuestas, puntos = [], 0
-        for p in preguntas:
-            elegida = request.form.get(f"p_{p['id']}")
-            opciones = {str(o["id"]): o for o in p["opciones"]}
-            if elegida not in opciones:
-                flash("Responde todas las preguntas.")
-                return render_template("test.html", preguntas=preguntas, objetivos=OBJETIVOS)
-            puntos += opciones[elegida]["puntuacion"]
-            respuestas.append({"pregunta_id": p["id"], "opcion_id": int(elegida)})
+    return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto,
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo)
 
-        nivel = nivel_segun(puntos)
 
-        # Plan del mismo nivel; si hay uno con el mismo objetivo, se prefiere.
-        planes = (c.table("planes").select("id, objetivo")
-                  .ilike("nivel", nivel).order("id").execute().data)
-        plan = next((x for x in planes
-                     if (x["objetivo"] or "").lower() == objetivo.lower()),
-                    planes[0] if planes else None)
+def finalizar_test(preguntas, estado):
+    puntos, respuestas = 0, []
+    for p in preguntas:
+        elegida = estado["respuestas"].get(str(p["id"]))
+        opciones = {str(o["id"]): o for o in p["opciones"]}
+        if elegida not in opciones:
+            flash("Falta responder alguna pregunta.")
+            return redirect(url_for("test_paso", n=paso_pendiente(preguntas, estado)))
+        puntos += opciones[elegida]["puntuacion"]
+        respuestas.append({"pregunta_id": p["id"], "opcion_id": int(elegida)})
 
-        evaluacion = primero(c.table("evaluaciones").insert({
-            "usuario_id": session["user_id"],
-            "puntuacion_final": puntos,
-            "nivel": nivel,
-            "objetivo": objetivo,
-            "plan_id": plan["id"] if plan else None,
-        }).execute().data)
-        for r in respuestas:
-            r["evaluacion_id"] = evaluacion["id"]
-        c.table("respuestas_evaluacion").insert(respuestas).execute()
-        return redirect(url_for("resultado", evaluacion_id=evaluacion["id"]))
+    nivel = nivel_segun(puntos)
+    objetivo = estado["objetivo"]
+    c = db()
 
-    return render_template("test.html", preguntas=preguntas, objetivos=OBJETIVOS)
+    # Plan del mismo nivel; si hay uno con el mismo objetivo, se prefiere.
+    planes = (c.table("planes").select("id, objetivo")
+              .ilike("nivel", nivel).order("id").execute().data)
+    plan = next((x for x in planes
+                 if (x["objetivo"] or "").lower() == objetivo.lower()),
+                planes[0] if planes else None)
+
+    evaluacion = primero(c.table("evaluaciones").insert({
+        "usuario_id": session["user_id"],
+        "puntuacion_final": puntos,
+        "nivel": nivel,
+        "objetivo": objetivo,
+        "plan_id": plan["id"] if plan else None,
+    }).execute().data)
+    for r in respuestas:
+        r["evaluacion_id"] = evaluacion["id"]
+    c.table("respuestas_evaluacion").insert(respuestas).execute()
+    session.pop("test", None)
+    return redirect(url_for("resultado", evaluacion_id=evaluacion["id"]))
 
 
 @app.route("/resultado/<int:evaluacion_id>")

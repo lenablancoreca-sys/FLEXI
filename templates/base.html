@@ -27,7 +27,13 @@
     input[type=text], input[type=email], input[type=password], select {
       width:100%; padding:10px; border:1px solid var(--borde); border-radius:8px;
       background:var(--fondo); color:var(--texto); font:inherit; }
-    .opcion { display:flex; gap:8px; align-items:center; margin:6px 0; }
+    .opcion { display:flex; gap:10px; align-items:center; margin:8px 0; padding:12px 14px;
+              border:1px solid var(--borde); border-radius:10px; cursor:pointer; }
+    .opcion:hover { border-color:var(--acento); }
+    .opcion:has(input:checked) { border-color:var(--acento); background:var(--fondo); }
+    .opcion input { flex:none; width:18px; height:18px; accent-color:var(--acento); }
+    .progreso { height:8px; background:var(--borde); border-radius:4px; margin-bottom:12px; overflow:hidden; }
+    .progreso div { height:100%; background:var(--acento); }
     button, .boton { background:var(--acento); color:#fff; border:0; border-radius:8px;
       padding:10px 16px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
     .suave { color:var(--suave); }
