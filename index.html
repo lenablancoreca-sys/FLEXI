@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FLEXI · Sesiones de flexibilidad</title>
+  <style>
+    body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;color:#1e293b;line-height:1.55}
+    h1{color:#0f766e;margin-bottom:4px}
+    a.btn{display:inline-block;background:#0f766e;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600}
+    code{background:#f1f5f9;padding:1px 6px;border-radius:4px}
+    li{margin:4px 0}
+  </style>
+</head>
+<body>
+  <h1>FLEXI</h1>
+  <p>Aplicación web de sesiones de flexibilidad: test inicial de nivel, objetivo personal (rendimiento o mantenimiento) y planes de 3 semanas con ejercicios guiados por ilustración y vídeo.</p>
+  <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
+
+  <h2>Cómo funciona</h2>
+  <ol>
+    <li>Te registras e inicias sesión.</li>
+    <li>Respondes un test de 7 preguntas y eliges tu objetivo.</li>
+    <li>Se calcula tu nivel (bajo, medio o alto) y se te asigna un plan.</li>
+    <li>Cada sesión muestra sus ejercicios con tiempo o repeticiones, una ilustración de la posición inicial y final, y un vídeo de apoyo.</li>
+  </ol>
+
+  <h2>Tecnología</h2>
+  <ul>
+    <li>Backend: Python con Flask (<code>app.py</code>)</li>
+    <li>Base de datos y autenticación: Supabase (PostgreSQL)</li>
+    <li>Despliegue: Render</li>
+    <li>Código: GitHub</li>
+  </ul>
+
+  <h2>Dónde está el código</h2>
+  <ul>
+    <li><a href="app.py"><code>app.py</code></a>: rutas y lógica de la aplicación</li>
+    <li><a href="templates/"><code>templates/</code></a>: páginas HTML (inicio, login, registro, test, resultado, sesión)</li>
+    <li><a href="static/ejercicios/"><code>static/ejercicios/</code></a>: ilustraciones de los ejercicios</li>
+    <li><a href="supabase/"><code>supabase/</code></a>: migraciones SQL de la base de datos</li>
+  </ul>
+</body>
+</html>
