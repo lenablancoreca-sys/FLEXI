@@ -286,7 +286,7 @@ def resultado(evaluacion_id):
 def sesion(sesion_id):
     datos = primero(
         db().table("sesiones")
-        .select("*, tareas(id, nombre, descripcion, media_url, repeticiones(*), tiempos(*))")
+        .select("*, tareas(id, nombre, descripcion, media_url, video_url, repeticiones(*), tiempos(*))")
         .eq("id", sesion_id).execute().data
     )
     if not datos:

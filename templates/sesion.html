@@ -16,7 +16,8 @@
     {% endif %}
     {% if t.tiempos %}<p><strong>{{ t.tiempos.tiempo_segundos }} segundos</strong></p>{% endif %}
     {% if t.descripcion %}<p>{{ t.descripcion }}</p>{% endif %}
-    {% if t.media_url %}<img class="media" src="{{ t.media_url }}" alt="{{ t.nombre }}">{% endif %}
+    {% if t.media_url %}<img class="media" src="{{ t.media_url }}" alt="Cómo hacer: {{ t.nombre }} (posición inicial y final)" loading="lazy">{% endif %}
+    {% if t.video_url %}<p><a href="{{ t.video_url }}" target="_blank" rel="noopener noreferrer">▶ Ver vídeo de apoyo</a></p>{% endif %}
   </div>
 {% else %}
   <p class="suave">Esta sesión todavía no tiene tareas.</p>
