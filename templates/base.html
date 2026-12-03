@@ -29,7 +29,7 @@
     input[type=text], input[type=email], input[type=password], select {
       width:100%; padding:10px; border:1px solid var(--borde); border-radius:8px;
       background:var(--fondo); color:var(--texto); font:inherit; }
-    .opcion { display:flex; gap:10px; align-items:center; margin:6px 0; padding:9px 12px; font-size:15px; line-height:1.3;
+    .opcion { display:flex; gap:10px; align-items:center; margin:5px 0; padding:8px 12px; font-size:15px; line-height:1.3;
               border:1px solid var(--borde); border-radius:10px; cursor:pointer; }
     .opcion:hover { border-color:var(--acento); }
     .opcion:has(input:checked) { border-color:var(--acento); background:var(--fondo); }
@@ -39,16 +39,16 @@
     button, .boton { background:var(--acento); color:#fff; border:0; border-radius:8px;
       padding:10px 16px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
     .suave { color:var(--suave); }
-    img.media { display:block; margin:6px auto 0; width:100%; max-height:18dvh; object-fit:contain; border-radius:8px; }
+    img.media { display:block; margin:6px auto 0; width:100%; max-height:22dvh; object-fit:contain; border-radius:8px; }
     button.sec { background:transparent; color:var(--acento); border:1px solid var(--acento); padding:7px 12px; font-size:15px; margin:8px 0 2px; }
     button.sec:disabled { opacity:.4; }
     .nav-pasos { display:flex; justify-content:space-between; gap:8px; margin-top:8px; }
     .nav-pasos button { flex:1; }
-    dialog#dv { border:0; border-radius:12px; padding:10px; width:min(96vw,720px); background:var(--tarjeta); color:var(--texto); }
-    dialog#dv::backdrop { background:rgba(0,0,0,.7); }
-    dialog#dv .acciones { display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:14px; }
-    .video { position:relative; padding-top:56.25%; border-radius:8px; overflow:hidden; background:#000; }
+    .video { position:relative; aspect-ratio:16/9; width:min(100%, calc(22dvh * 1.7778)); margin:6px auto 0; border-radius:8px; overflow:hidden; background:#000; }
     .video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+    .pestanas { display:flex; justify-content:center; gap:6px; margin-top:6px; }
+    .pestanas button { padding:4px 12px; font-size:13.5px; margin:0; background:transparent; color:var(--acento); border:1px solid var(--acento); }
+    .pestanas button.on { background:var(--acento); color:#fff; }
     ul { padding-left:20px; }
   </style>
 </head>
@@ -66,24 +66,14 @@
     {% for mensaje in get_flashed_messages() %}<div class="aviso">{{ mensaje }}</div>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>
-  <dialog id="dv">
-    <div class="video"><iframe id="vf" title="Vídeo de apoyo" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-    <div class="acciones"><a id="vyt" href="#" target="_blank" rel="noopener noreferrer">Abrir en YouTube</a><button type="button" id="vcerrar">Cerrar</button></div>
-  </dialog>
   <script>
-    (function () {
-      var d = document.getElementById("dv"), f = document.getElementById("vf"), y = document.getElementById("vyt");
-      if (!d || !d.showModal) return;
-      document.addEventListener("click", function (e) {
-        var btn = e.target.closest("[data-video]");
-        if (!btn) return;
-        f.src = btn.getAttribute("data-video"); y.href = btn.getAttribute("data-yt") || "#"; d.showModal();
-      });
-      function cerrar() { d.close(); }
-      document.getElementById("vcerrar").addEventListener("click", cerrar);
-      d.addEventListener("close", function () { f.src = "about:blank"; });
-      d.addEventListener("click", function (e) { if (e.target === d) cerrar(); });
-    })();
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-pestana]");
+      if (!t) return;
+      var box = t.closest(".mediabox");
+      box.querySelectorAll("[data-pestana]").forEach(function (x) { x.classList.toggle("on", x === t); });
+      box.querySelectorAll("[data-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-pestana"); });
+    });
   </script>
 </body>
 </html>

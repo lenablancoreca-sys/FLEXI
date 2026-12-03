@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_media.html" import media %}
 {% block titulo %}{{ sesion.nombre }} · FLEXI{% endblock %}
 {% block contenido %}
 <h1>{{ sesion.nombre }}</h1>
@@ -21,9 +22,7 @@
     {% endif %}
     {% if t.tiempos %}<p><strong>{{ t.tiempos.tiempo_segundos }} segundos</strong></p>{% endif %}
     {% if t.descripcion %}<p style="font-size:14.5px">{{ t.descripcion }}</p>{% endif %}
-    {% if t.media_url %}<img class="media" src="{{ t.media_url }}" alt="Cómo hacer: {{ t.nombre }} (posición inicial y final)" loading="lazy">{% endif %}
-    {% set emb = t.video_url|yt_embed(t.video_inicio,t.video_fin) %}
-    {% if emb %}<button type="button" class="sec" data-video="{{ emb }}" data-yt="{{ t.video_url }}">▶ Ver vídeo</button>{% endif %}
+    {{ media(t.media_url, t.video_url, t.video_inicio, t.video_fin, t.nombre) }}
   </div>
 {% else %}
   <p class="suave">Esta sesión todavía no tiene tareas.</p>
