@@ -7,35 +7,63 @@
   {% if sesion.objetivo %}· {{ sesion.objetivo }}{% endif %}
 </p>
 
+{% set total = tareas|length + 1 %}
+<p class="suave" id="contador"></p>
+<div class="progreso"><div id="barra" style="width:0"></div></div>
+
+<div id="pasos">
 {% for t in tareas %}
-  <div class="tarjeta">
+  <div class="tarjeta paso">
     <h2>{{ loop.index }}. {{ t.nombre }}</h2>
     {% if t.repeticiones %}
       <p><strong>{{ t.repeticiones.numero_repeticiones }} repeticiones</strong>
          {% if t.repeticiones.velocidad %}· velocidad {{ t.repeticiones.velocidad }}{% endif %}</p>
     {% endif %}
     {% if t.tiempos %}<p><strong>{{ t.tiempos.tiempo_segundos }} segundos</strong></p>{% endif %}
-    {% if t.descripcion %}<p>{{ t.descripcion }}</p>{% endif %}
+    {% if t.descripcion %}<p style="font-size:14.5px">{{ t.descripcion }}</p>{% endif %}
     {% if t.media_url %}<img class="media" src="{{ t.media_url }}" alt="Cómo hacer: {{ t.nombre }} (posición inicial y final)" loading="lazy">{% endif %}
     {% set emb = t.video_url|yt_embed(t.video_inicio,t.video_fin) %}
-    {% if emb %}
-    <div class="video"><iframe src="{{ emb }}" title="Vídeo de apoyo" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-    <p class="suave"><a href="{{ t.video_url }}" target="_blank" rel="noopener noreferrer">Abrir en YouTube</a></p>
-    {% endif %}
+    {% if emb %}<button type="button" class="sec" data-video="{{ emb }}" data-yt="{{ t.video_url }}">▶ Ver vídeo</button>{% endif %}
   </div>
 {% else %}
   <p class="suave">Esta sesión todavía no tiene tareas.</p>
 {% endfor %}
 
-<div class="tarjeta">
-  <h2>¿Has terminado?</h2>
-  <form method="post" action="{{ url_for('registrar_sesion', sesion_id=sesion.id) }}">
-    <label for="dificultad">¿Qué dificultad te ha parecido? (1 = muy fácil, 5 = muy difícil)</label>
-    <select id="dificultad" name="dificultad" required>
-      <option value="">Elige…</option>
-      {% for n in range(1, 6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
-    </select>
-    <p><button type="submit">Registrar sesión</button></p>
-  </form>
+  <div class="tarjeta paso">
+    <h2>¿Has terminado?</h2>
+    <form method="post" action="{{ url_for('registrar_sesion', sesion_id=sesion.id) }}">
+      <label for="dificultad">¿Qué dificultad te ha parecido? (1 = muy fácil, 5 = muy difícil)</label>
+      <select id="dificultad" name="dificultad" required>
+        <option value="">Elige…</option>
+        {% for n in range(1, 6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+      </select>
+      <p><button type="submit">Registrar sesión</button></p>
+    </form>
+  </div>
 </div>
+
+<div class="nav-pasos" id="nav" hidden>
+  <button type="button" class="sec" id="ant">← Anterior</button>
+  <button type="button" id="sig">Siguiente →</button>
+</div>
+
+<script>
+  (function () {
+    var pasos = document.querySelectorAll("#pasos .paso"), i = 0, n = pasos.length;
+    if (n < 2) return;
+    var ant = document.getElementById("ant"), sig = document.getElementById("sig"),
+        cont = document.getElementById("contador"), barra = document.getElementById("barra");
+    document.getElementById("nav").hidden = false;
+    function mostrar() {
+      for (var k = 0; k < n; k++) pasos[k].hidden = k !== i;
+      cont.textContent = i < n - 1 ? "Ejercicio " + (i + 1) + " de " + (n - 1) : "Final de la sesión";
+      barra.style.width = Math.round((i + 1) / n * 100) + "%";
+      ant.disabled = i === 0; sig.hidden = i === n - 1;
+    }
+    ant.onclick = function () { if (i > 0) { i--; mostrar(); } };
+    sig.onclick = function () { if (i < n - 1) { i++; mostrar(); } };
+    mostrar();
+  })();
+</script>
+<noscript><style>#contador,.progreso{display:none}</style></noscript>
 {% endblock %}

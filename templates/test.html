@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block titulo %}Test · FLEXI{% endblock %}
 {% block contenido %}
-<p class="suave">Pregunta {{ n }} de {{ total }}</p>
+<p class="suave" style="display:flex;justify-content:space-between;margin:0 0 4px">
+  <span>Pregunta {{ n }} de {{ total }}</span>
+  {% if n > 1 %}<a class="suave" href="{{ url_for('test_paso', n=n - 1) }}">← Anterior</a>{% endif %}
+</p>
 <div class="progreso" role="progressbar" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ n }}">
   <div style="width: {{ (n / total * 100)|round|int }}%"></div>
 </div>
 
 <form method="post" id="paso">
   <div class="tarjeta">
-    <h2>{{ n }}. {{ titulo }}</h2>
+    <h2 style="font-size:.95rem;font-weight:600;line-height:1.3">{{ n }}. {{ titulo }}</h2>
     {% if foto %}<img class="media" src="{{ foto }}" alt="Imagen del ejercicio" onerror="this.remove()">{% endif %}
-    {% set emb = video|yt_embed(v_ini,v_fin) %}
-    {% if emb %}
-    <div class="video"><iframe src="{{ emb }}" title="Vídeo de apoyo" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-    <p class="suave"><a href="{{ video }}" target="_blank" rel="noopener noreferrer">Abrir en YouTube</a></p>
-    {% endif %}
+    {% set emb = video|yt_embed(v_ini, v_fin) %}
+    {% if emb %}<button type="button" class="sec" data-video="{{ emb }}" data-yt="{{ video }}">▶ Ver vídeo de la prueba</button>{% endif %}
     {% for o in opciones %}
       <label class="opcion">
         <input type="radio" name="opcion" value="{{ o.valor }}" {% if o.valor == actual %}checked{% endif %}
@@ -23,7 +23,6 @@
       </label>
     {% endfor %}
   </div>
-  {% if n > 1 %}<p><a class="suave" href="{{ url_for('test_paso', n=n - 1) }}">← Anterior</a></p>{% endif %}
   <noscript><p><button type="submit">Continuar</button></p></noscript>
 </form>
 {% endblock %}

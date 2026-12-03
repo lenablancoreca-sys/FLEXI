@@ -13,7 +13,7 @@
     {% if plan %}
       <h2>{{ plan.nombre }}</h2>
       {% if sesiones %}
-        <ul>
+        <ul style="margin:.3em 0;padding-left:18px;line-height:1.7">
           {% for s in sesiones %}
             <li><a href="{{ url_for('sesion', sesion_id=s.id) }}">{{ s.nombre }}</a>
                 {% if s.duracion %}<span class="suave">· {{ s.duracion }} min</span>{% endif %}</li>
@@ -31,7 +31,7 @@
   <h2>Últimas sesiones</h2>
   {% if registros %}
     <ul>
-      {% for r in registros %}
+      {% for r in registros[:3] %}
         <li>{{ r.sesiones.nombre }} · {{ r.fecha_sesion[:10] }}
             <span class="suave">· dificultad {{ r.dificultad_percibida }}/5</span></li>
       {% endfor %}
