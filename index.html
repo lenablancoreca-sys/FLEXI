@@ -1,44 +1,564 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FLEXI · Sesiones de flexibilidad</title>
-  <style>
-    body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;color:#1e293b;line-height:1.55}
-    h1{color:#0f766e;margin-bottom:4px}
-    a.btn{display:inline-block;background:#0f766e;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600}
-    code{background:#f1f5f9;padding:1px 6px;border-radius:4px}
-    li{margin:4px 0}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLEXI · Código de la aplicación</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;max-width:980px;margin:0 auto;padding:20px 16px;color:#1e293b;line-height:1.5}
+h1{color:#0f766e;margin-bottom:4px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+nav a{background:#f1f5f9;padding:6px 10px;border-radius:6px;text-decoration:none;color:#0f766e;font-size:14px}
+.btn{display:inline-block;background:#0f766e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600}
+pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow:auto;font-size:13px}
+h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom:4px}
+</style>
 </head>
 <body>
-  <h1>FLEXI</h1>
-  <p>Aplicación web de sesiones de flexibilidad: test inicial de nivel, objetivo personal (rendimiento o mantenimiento) y planes de 3 semanas con ejercicios guiados por ilustración y vídeo.</p>
-  <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
+<h1>FLEXI: código de la aplicación</h1>
+<p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
+<p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/inicio.html</a><a href="#f4">templates/login.html</a><a href="#f5">templates/registro.html</a><a href="#f6">templates/test.html</a><a href="#f7">templates/resultado.html</a><a href="#f8">templates/sesion.html</a></nav>
+<section id="f0"><h2>app.py</h2><pre><code>import os
+import time
+from functools import wraps
 
-  <h2>Cómo funciona</h2>
-  <ol>
-    <li>Te registras e inicias sesión.</li>
-    <li>Respondes un test de 7 preguntas y eliges tu objetivo.</li>
-    <li>Se calcula tu nivel (bajo, medio o alto) y se te asigna un plan.</li>
-    <li>Cada sesión muestra sus ejercicios con tiempo o repeticiones, una ilustración de la posición inicial y final, y un vídeo de apoyo.</li>
-  </ol>
+from dotenv import load_dotenv
+from flask import (Flask, flash, redirect, render_template, request,
+                   session, url_for)
+from supabase import create_client
 
-  <h2>Tecnología</h2>
-  <ul>
-    <li>Backend: Python con Flask (<code>app.py</code>)</li>
-    <li>Base de datos y autenticación: Supabase (PostgreSQL)</li>
-    <li>Despliegue: Render</li>
-    <li>Código: GitHub</li>
-  </ul>
+load_dotenv()
 
-  <h2>Dónde está el código</h2>
-  <ul>
-    <li><a href="app.py"><code>app.py</code></a>: rutas y lógica de la aplicación</li>
-    <li><a href="templates/"><code>templates/</code></a>: páginas HTML (inicio, login, registro, test, resultado, sesión)</li>
-    <li><a href="static/ejercicios/"><code>static/ejercicios/</code></a>: ilustraciones de los ejercicios</li>
-    <li><a href="supabase/"><code>supabase/</code></a>: migraciones SQL de la base de datos</li>
-  </ul>
+app = Flask(__name__)
+app.secret_key = os.environ[&quot;FLASK_SECRET_KEY&quot;]
+
+SUPABASE_URL = os.environ[&quot;SUPABASE_URL&quot;]
+SUPABASE_KEY = os.environ[&quot;SUPABASE_PUBLISHABLE_KEY&quot;]
+
+# Pregunta 8 del cuestionario: objetivo que elige el usuario (no puntúa).
+OBJETIVOS = [
+    &quot;Mantenimiento de movilidad&quot;,
+    &quot;Rendimiento&quot;,
+]
+
+# Niveles según la puntuación total (7 preguntas de 1 a 3 puntos = 7-21).
+# Los planes de la base de datos deben usar estos nombres en la columna &quot;nivel&quot;.
+NIVEL_ALTO_MIN = 17   # alto: 17-21
+NIVEL_MEDIO_MIN = 12  # medio: 12-16, bajo: 7-11
+
+
+# ---------------------------------------------------------------- Supabase
+def anon_client():
+    return create_client(SUPABASE_URL, SUPABASE_KEY)
+
+
+def guardar_sesion(auth_session, user):
+    session[&quot;access_token&quot;] = auth_session.access_token
+    session[&quot;refresh_token&quot;] = auth_session.refresh_token
+    session[&quot;expires_at&quot;] = auth_session.expires_at
+    session[&quot;user_id&quot;] = str(user.id)
+    session[&quot;nombre&quot;] = (user.user_metadata or {}).get(&quot;nombre_usuario&quot;, user.email)
+
+
+def db():
+    &quot;&quot;&quot;Cliente de Supabase que actúa como el usuario conectado (así se aplica RLS).&quot;&quot;&quot;
+    if time.time() &gt; (session.get(&quot;expires_at&quot;) or 0) - 60:
+        nueva = anon_client().auth.refresh_session(session[&quot;refresh_token&quot;])
+        guardar_sesion(nueva.session, nueva.user)
+    client = create_client(SUPABASE_URL, SUPABASE_KEY)
+    client.postgrest.auth(session[&quot;access_token&quot;])
+    return client
+
+
+def login_required(vista):
+    @wraps(vista)
+    def envoltorio(*args, **kwargs):
+        if &quot;access_token&quot; not in session:
+            return redirect(url_for(&quot;login&quot;))
+        try:
+            return vista(*args, **kwargs)
+        except Exception as e:  # sesión caducada y no renovable
+            if &quot;JWT&quot; in str(e) or &quot;refresh&quot; in str(e).lower():
+                session.clear()
+                flash(&quot;Tu sesión ha caducado. Vuelve a entrar.&quot;)
+                return redirect(url_for(&quot;login&quot;))
+            raise
+    return envoltorio
+
+
+def primero(valor):
+    &quot;&quot;&quot;PostgREST devuelve un objeto o una lista según la relación; unifícalo.&quot;&quot;&quot;
+    if isinstance(valor, list):
+        return valor[0] if valor else None
+    return valor
+
+
+# ---------------------------------------------------------------- Cuentas
+@app.route(&quot;/registro&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
+def registro():
+    if request.method == &quot;POST&quot;:
+        nombre = request.form[&quot;nombre_usuario&quot;].strip()
+        correo = request.form[&quot;correo&quot;].strip()
+        clave = request.form[&quot;clave&quot;]
+        if not nombre or len(clave) &lt; 8:
+            flash(&quot;Pon un nombre de usuario y una contraseña de al menos 8 caracteres.&quot;)
+            return render_template(&quot;registro.html&quot;)
+        try:
+            res = anon_client().auth.sign_up({
+                &quot;email&quot;: correo,
+                &quot;password&quot;: clave,
+                &quot;options&quot;: {&quot;data&quot;: {&quot;nombre_usuario&quot;: nombre}},
+            })
+        except Exception:
+            app.logger.exception(&quot;Fallo al registrar usuario&quot;)
+            flash(&quot;No se pudo crear la cuenta. Puede que el correo o el nombre de usuario ya existan.&quot;)
+            return render_template(&quot;registro.html&quot;)
+        if res.session is None:  # Supabase pide confirmar el correo
+            flash(&quot;Cuenta creada. Revisa tu correo para confirmarla y después entra.&quot;)
+            return redirect(url_for(&quot;login&quot;))
+        guardar_sesion(res.session, res.user)
+        return redirect(url_for(&quot;inicio&quot;))
+    return render_template(&quot;registro.html&quot;)
+
+
+@app.route(&quot;/entrar&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
+def login():
+    if request.method == &quot;POST&quot;:
+        try:
+            res = anon_client().auth.sign_in_with_password({
+                &quot;email&quot;: request.form[&quot;correo&quot;].strip(),
+                &quot;password&quot;: request.form[&quot;clave&quot;],
+            })
+        except Exception:
+            app.logger.exception(&quot;Fallo al iniciar sesión&quot;)
+            flash(&quot;Correo o contraseña incorrectos.&quot;)
+            return render_template(&quot;login.html&quot;)
+        guardar_sesion(res.session, res.user)
+        return redirect(url_for(&quot;inicio&quot;))
+    return render_template(&quot;login.html&quot;)
+
+
+@app.route(&quot;/salir&quot;)
+def salir():
+    session.clear()
+    return redirect(url_for(&quot;login&quot;))
+
+
+# ---------------------------------------------------------------- Inicio
+@app.route(&quot;/&quot;)
+@login_required
+def inicio():
+    c = db()
+    evaluacion = primero(
+        c.table(&quot;evaluaciones&quot;).select(&quot;*, planes(*)&quot;)
+        .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
+        .order(&quot;fecha_evaluacion&quot;, desc=True).limit(1).execute().data
+    )
+    sesiones, registros = [], []
+    if evaluacion and evaluacion.get(&quot;plan_id&quot;):
+        sesiones = (c.table(&quot;sesiones&quot;).select(&quot;*&quot;)
+                    .eq(&quot;plan_id&quot;, evaluacion[&quot;plan_id&quot;]).order(&quot;id&quot;).execute().data)
+    registros = (c.table(&quot;registros_sesion&quot;).select(&quot;*, sesiones(nombre)&quot;)
+                 .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
+                 .order(&quot;fecha_sesion&quot;, desc=True).limit(10).execute().data)
+    return render_template(&quot;inicio.html&quot;, evaluacion=evaluacion,
+                           plan=primero(evaluacion[&quot;planes&quot;]) if evaluacion else None,
+                           sesiones=sesiones, registros=registros)
+
+
+# ---------------------------------------------------------------- Test
+def nivel_segun(puntos):
+    if puntos &gt;= NIVEL_ALTO_MIN:
+        return &quot;alto&quot;
+    if puntos &gt;= NIVEL_MEDIO_MIN:
+        return &quot;medio&quot;
+    return &quot;bajo&quot;
+
+
+def cargar_preguntas():
+    return (db().table(&quot;preguntas&quot;)
+            .select(&quot;id, cuerpo, foto, opciones(id, texto, puntuacion)&quot;)
+            .order(&quot;id&quot;).execute().data)
+
+
+def estado_test():
+    &quot;&quot;&quot;Respuestas del test en curso, guardadas en la sesión del usuario.&quot;&quot;&quot;
+    return session.setdefault(&quot;test&quot;, {&quot;respuestas&quot;: {}, &quot;objetivo&quot;: None})
+
+
+def paso_pendiente(preguntas, estado):
+    &quot;&quot;&quot;Primer paso sin responder: 1..N = preguntas, N+1 = objetivo, N+2 = terminado.&quot;&quot;&quot;
+    for i, p in enumerate(preguntas, start=1):
+        if str(p[&quot;id&quot;]) not in estado[&quot;respuestas&quot;]:
+            return i
+    return len(preguntas) + 1 if estado[&quot;objetivo&quot;] not in OBJETIVOS else len(preguntas) + 2
+
+
+@app.route(&quot;/test&quot;)
+@login_required
+def test():
+    &quot;&quot;&quot;Empieza un test nuevo desde la pregunta 1.&quot;&quot;&quot;
+    if not cargar_preguntas():
+        flash(&quot;Todavía no hay preguntas cargadas en la base de datos.&quot;)
+        return redirect(url_for(&quot;inicio&quot;))
+    session[&quot;test&quot;] = {&quot;respuestas&quot;: {}, &quot;objetivo&quot;: None}
+    return redirect(url_for(&quot;test_paso&quot;, n=1))
+
+
+@app.route(&quot;/test/&lt;int:n&gt;&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
+@login_required
+def test_paso(n):
+    preguntas = cargar_preguntas()
+    if not preguntas:
+        return redirect(url_for(&quot;inicio&quot;))
+    total = len(preguntas) + 1  # 7 preguntas puntuadas + la del objetivo
+    estado = estado_test()
+
+    # No se puede saltar a una pregunta si hay anteriores sin contestar.
+    pendiente = paso_pendiente(preguntas, estado)
+    if n &lt; 1 or n &gt; total or n &gt; pendiente:
+        return redirect(url_for(&quot;test_paso&quot;, n=min(max(pendiente, 1), total)))
+
+    es_objetivo = n == total
+    if es_objetivo:
+        titulo = &quot;¿Qué objetivo quieres lograr con FLEXI?&quot;
+        foto = None
+        opciones = [{&quot;valor&quot;: o, &quot;texto&quot;: o} for o in OBJETIVOS]
+        actual = estado[&quot;objetivo&quot;]
+    else:
+        p = preguntas[n - 1]
+        titulo, foto = p[&quot;cuerpo&quot;], p[&quot;foto&quot;]
+        opciones = [{&quot;valor&quot;: str(o[&quot;id&quot;]), &quot;texto&quot;: o[&quot;texto&quot;]}
+                    for o in sorted(p[&quot;opciones&quot;], key=lambda o: o[&quot;id&quot;])]
+        actual = estado[&quot;respuestas&quot;].get(str(p[&quot;id&quot;]))
+
+    if request.method == &quot;POST&quot;:
+        elegida = request.form.get(&quot;opcion&quot;)
+        if elegida not in [o[&quot;valor&quot;] for o in opciones]:
+            flash(&quot;Elige una respuesta para continuar.&quot;)
+            return redirect(url_for(&quot;test_paso&quot;, n=n))
+        if es_objetivo:
+            estado[&quot;objetivo&quot;] = elegida
+        else:
+            estado[&quot;respuestas&quot;][str(p[&quot;id&quot;])] = elegida
+        session[&quot;test&quot;] = estado
+        if not es_objetivo:
+            return redirect(url_for(&quot;test_paso&quot;, n=n + 1))
+        return finalizar_test(preguntas, estado)
+
+    return render_template(&quot;test.html&quot;, n=n, total=total, titulo=titulo, foto=foto,
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo)
+
+
+def finalizar_test(preguntas, estado):
+    puntos, respuestas = 0, []
+    for p in preguntas:
+        elegida = estado[&quot;respuestas&quot;].get(str(p[&quot;id&quot;]))
+        opciones = {str(o[&quot;id&quot;]): o for o in p[&quot;opciones&quot;]}
+        if elegida not in opciones:
+            flash(&quot;Falta responder alguna pregunta.&quot;)
+            return redirect(url_for(&quot;test_paso&quot;, n=paso_pendiente(preguntas, estado)))
+        puntos += opciones[elegida][&quot;puntuacion&quot;]
+        respuestas.append({&quot;pregunta_id&quot;: p[&quot;id&quot;], &quot;opcion_id&quot;: int(elegida)})
+
+    nivel = nivel_segun(puntos)
+    objetivo = estado[&quot;objetivo&quot;]
+    c = db()
+
+    # Plan del mismo nivel; si hay uno con el mismo objetivo, se prefiere.
+    planes = (c.table(&quot;planes&quot;).select(&quot;id, objetivo&quot;)
+              .ilike(&quot;nivel&quot;, nivel).order(&quot;id&quot;).execute().data)
+    plan = next((x for x in planes
+                 if (x[&quot;objetivo&quot;] or &quot;&quot;).lower() == objetivo.lower()),
+                planes[0] if planes else None)
+
+    evaluacion = primero(c.table(&quot;evaluaciones&quot;).insert({
+        &quot;usuario_id&quot;: session[&quot;user_id&quot;],
+        &quot;puntuacion_final&quot;: puntos,
+        &quot;nivel&quot;: nivel,
+        &quot;objetivo&quot;: objetivo,
+        &quot;plan_id&quot;: plan[&quot;id&quot;] if plan else None,
+    }).execute().data)
+    for r in respuestas:
+        r[&quot;evaluacion_id&quot;] = evaluacion[&quot;id&quot;]
+    c.table(&quot;respuestas_evaluacion&quot;).insert(respuestas).execute()
+    session.pop(&quot;test&quot;, None)
+    return redirect(url_for(&quot;resultado&quot;, evaluacion_id=evaluacion[&quot;id&quot;]))
+
+
+@app.route(&quot;/resultado/&lt;int:evaluacion_id&gt;&quot;)
+@login_required
+def resultado(evaluacion_id):
+    evaluacion = primero(
+        db().table(&quot;evaluaciones&quot;).select(&quot;*, planes(*)&quot;)
+        .eq(&quot;id&quot;, evaluacion_id).eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
+        .execute().data
+    )
+    if not evaluacion:
+        return redirect(url_for(&quot;inicio&quot;))
+    return render_template(&quot;resultado.html&quot;, evaluacion=evaluacion,
+                           plan=primero(evaluacion[&quot;planes&quot;]))
+
+
+# ---------------------------------------------------------------- Sesiones
+@app.route(&quot;/sesion/&lt;int:sesion_id&gt;&quot;)
+@login_required
+def sesion(sesion_id):
+    datos = primero(
+        db().table(&quot;sesiones&quot;)
+        .select(&quot;*, tareas(id, nombre, descripcion, media_url, video_url, repeticiones(*), tiempos(*))&quot;)
+        .eq(&quot;id&quot;, sesion_id).execute().data
+    )
+    if not datos:
+        return redirect(url_for(&quot;inicio&quot;))
+    tareas = sorted(datos[&quot;tareas&quot;], key=lambda t: t[&quot;id&quot;])
+    for t in tareas:
+        t[&quot;repeticiones&quot;] = primero(t[&quot;repeticiones&quot;])
+        t[&quot;tiempos&quot;] = primero(t[&quot;tiempos&quot;])
+    return render_template(&quot;sesion.html&quot;, sesion=datos, tareas=tareas)
+
+
+@app.route(&quot;/sesion/&lt;int:sesion_id&gt;/registrar&quot;, methods=[&quot;POST&quot;])
+@login_required
+def registrar_sesion(sesion_id):
+    try:
+        dificultad = int(request.form[&quot;dificultad&quot;])
+    except (KeyError, ValueError):
+        dificultad = 0
+    if not 1 &lt;= dificultad &lt;= 5:
+        flash(&quot;Indica la dificultad percibida de 1 a 5.&quot;)
+        return redirect(url_for(&quot;sesion&quot;, sesion_id=sesion_id))
+    db().table(&quot;registros_sesion&quot;).insert({
+        &quot;usuario_id&quot;: session[&quot;user_id&quot;],
+        &quot;sesion_id&quot;: sesion_id,
+        &quot;dificultad_percibida&quot;: dificultad,
+    }).execute()
+    flash(&quot;Sesión registrada. ¡Buen trabajo!&quot;)
+    return redirect(url_for(&quot;inicio&quot;))
+
+
+if __name__ == &quot;__main__&quot;:
+    app.run(debug=True)
+</code></pre></section>
+<section id="f1"><h2>requirements.txt</h2><pre><code>flask&gt;=3.0
+supabase&gt;=2.10
+python-dotenv&gt;=1.0
+gunicorn&gt;=22.0
+</code></pre></section>
+<section id="f2"><h2>templates/base.html</h2><pre><code>&lt;!doctype html&gt;
+&lt;html lang=&quot;es&quot;&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;utf-8&quot;&gt;
+  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+  &lt;title&gt;{% block titulo %}FLEXI{% endblock %}&lt;/title&gt;
+  &lt;style&gt;
+    :root { --fondo:#f6f7f5; --tarjeta:#fff; --texto:#1f2a24; --suave:#5d6b63;
+            --acento:#2f7d5b; --borde:#dfe4e0; --aviso:#fff4d6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fondo:#141a17; --tarjeta:#1d2521; --texto:#e8eeea; --suave:#9fb0a6;
+              --acento:#5fc29a; --borde:#2e3a34; --aviso:#3a3320; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--fondo); color:var(--texto);
+           font:16px/1.5 system-ui, sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:center;
+             padding:12px 16px; border-bottom:1px solid var(--borde); background:var(--tarjeta); }
+    header a { color:var(--texto); text-decoration:none; margin-left:16px; }
+    header .logo { font-weight:700; color:var(--acento); margin:0; }
+    main { max-width:720px; margin:0 auto; padding:16px; }
+    .tarjeta { background:var(--tarjeta); border:1px solid var(--borde);
+               border-radius:12px; padding:16px; margin-bottom:16px; }
+    .aviso { background:var(--aviso); border-radius:8px; padding:10px 14px; margin-bottom:16px; }
+    h1 { font-size:1.5rem; margin:.2em 0 .6em; } h2 { font-size:1.15rem; margin:0 0 .5em; }
+    label { display:block; margin:10px 0 4px; }
+    input[type=text], input[type=email], input[type=password], select {
+      width:100%; padding:10px; border:1px solid var(--borde); border-radius:8px;
+      background:var(--fondo); color:var(--texto); font:inherit; }
+    .opcion { display:flex; gap:10px; align-items:center; margin:8px 0; padding:12px 14px;
+              border:1px solid var(--borde); border-radius:10px; cursor:pointer; }
+    .opcion:hover { border-color:var(--acento); }
+    .opcion:has(input:checked) { border-color:var(--acento); background:var(--fondo); }
+    .opcion input { flex:none; width:18px; height:18px; accent-color:var(--acento); }
+    .progreso { height:8px; background:var(--borde); border-radius:4px; margin-bottom:12px; overflow:hidden; }
+    .progreso div { height:100%; background:var(--acento); }
+    button, .boton { background:var(--acento); color:#fff; border:0; border-radius:8px;
+      padding:10px 16px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
+    .suave { color:var(--suave); }
+    img.media { max-width:100%; border-radius:8px; margin-top:8px; }
+    ul { padding-left:20px; }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;header&gt;
+    &lt;a class=&quot;logo&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;FLEXI&lt;/a&gt;
+    &lt;nav&gt;
+      {% if session.get(&#x27;access_token&#x27;) %}
+        &lt;a href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Hacer el test&lt;/a&gt;
+        &lt;a href=&quot;{{ url_for(&#x27;salir&#x27;) }}&quot;&gt;Salir ({{ session.get(&#x27;nombre&#x27;) }})&lt;/a&gt;
+      {% endif %}
+    &lt;/nav&gt;
+  &lt;/header&gt;
+  &lt;main&gt;
+    {% for mensaje in get_flashed_messages() %}&lt;div class=&quot;aviso&quot;&gt;{{ mensaje }}&lt;/div&gt;{% endfor %}
+    {% block contenido %}{% endblock %}
+  &lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre></section>
+<section id="f3"><h2>templates/inicio.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block contenido %}
+{% if not evaluacion %}
+  &lt;div class=&quot;tarjeta&quot;&gt;
+    &lt;h1&gt;Bienvenido a FLEXI&lt;/h1&gt;
+    &lt;p&gt;Empieza con un test rápido para conocer tu nivel de flexibilidad y recibir un plan a tu medida.&lt;/p&gt;
+    &lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Hacer el test&lt;/a&gt;
+  &lt;/div&gt;
+{% else %}
+  &lt;div class=&quot;tarjeta&quot;&gt;
+    &lt;h1&gt;Tu plan&lt;/h1&gt;
+    &lt;p class=&quot;suave&quot;&gt;Nivel {{ evaluacion.nivel }} · Objetivo: {{ evaluacion.objetivo }}&lt;/p&gt;
+    {% if plan %}
+      &lt;h2&gt;{{ plan.nombre }}&lt;/h2&gt;
+      {% if sesiones %}
+        &lt;ul&gt;
+          {% for s in sesiones %}
+            &lt;li&gt;&lt;a href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=s.id) }}&quot;&gt;{{ s.nombre }}&lt;/a&gt;
+                {% if s.duracion %}&lt;span class=&quot;suave&quot;&gt;· {{ s.duracion }} min&lt;/span&gt;{% endif %}&lt;/li&gt;
+          {% endfor %}
+        &lt;/ul&gt;
+      {% else %}&lt;p class=&quot;suave&quot;&gt;Este plan todavía no tiene sesiones.&lt;/p&gt;{% endif %}
+    {% else %}
+      &lt;p&gt;No hay un plan disponible para tu nivel todavía.&lt;/p&gt;
+    {% endif %}
+    &lt;a href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Repetir el test&lt;/a&gt;
+  &lt;/div&gt;
+{% endif %}
+
+&lt;div class=&quot;tarjeta&quot;&gt;
+  &lt;h2&gt;Últimas sesiones&lt;/h2&gt;
+  {% if registros %}
+    &lt;ul&gt;
+      {% for r in registros %}
+        &lt;li&gt;{{ r.sesiones.nombre }} · {{ r.fecha_sesion[:10] }}
+            &lt;span class=&quot;suave&quot;&gt;· dificultad {{ r.dificultad_percibida }}/5&lt;/span&gt;&lt;/li&gt;
+      {% endfor %}
+    &lt;/ul&gt;
+  {% else %}&lt;p class=&quot;suave&quot;&gt;Aún no has registrado ninguna sesión.&lt;/p&gt;{% endif %}
+&lt;/div&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f4"><h2>templates/login.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}Entrar · FLEXI{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;tarjeta&quot;&gt;
+  &lt;h1&gt;Entrar&lt;/h1&gt;
+  &lt;form method=&quot;post&quot;&gt;
+    &lt;label for=&quot;correo&quot;&gt;Correo&lt;/label&gt;
+    &lt;input type=&quot;email&quot; id=&quot;correo&quot; name=&quot;correo&quot; required&gt;
+    &lt;label for=&quot;clave&quot;&gt;Contraseña&lt;/label&gt;
+    &lt;input type=&quot;password&quot; id=&quot;clave&quot; name=&quot;clave&quot; required&gt;
+    &lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Entrar&lt;/button&gt;&lt;/p&gt;
+  &lt;/form&gt;
+  &lt;p class=&quot;suave&quot;&gt;¿No tienes cuenta? &lt;a href=&quot;{{ url_for(&#x27;registro&#x27;) }}&quot;&gt;Regístrate&lt;/a&gt;&lt;/p&gt;
+&lt;/div&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f5"><h2>templates/registro.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}Registro · FLEXI{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;tarjeta&quot;&gt;
+  &lt;h1&gt;Crear cuenta&lt;/h1&gt;
+  &lt;form method=&quot;post&quot;&gt;
+    &lt;label for=&quot;nombre_usuario&quot;&gt;Nombre de usuario&lt;/label&gt;
+    &lt;input type=&quot;text&quot; id=&quot;nombre_usuario&quot; name=&quot;nombre_usuario&quot; required&gt;
+    &lt;label for=&quot;correo&quot;&gt;Correo&lt;/label&gt;
+    &lt;input type=&quot;email&quot; id=&quot;correo&quot; name=&quot;correo&quot; required&gt;
+    &lt;label for=&quot;clave&quot;&gt;Contraseña (mínimo 8 caracteres)&lt;/label&gt;
+    &lt;input type=&quot;password&quot; id=&quot;clave&quot; name=&quot;clave&quot; minlength=&quot;8&quot; required&gt;
+    &lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Registrarme&lt;/button&gt;&lt;/p&gt;
+  &lt;/form&gt;
+  &lt;p class=&quot;suave&quot;&gt;¿Ya tienes cuenta? &lt;a href=&quot;{{ url_for(&#x27;login&#x27;) }}&quot;&gt;Entrar&lt;/a&gt;&lt;/p&gt;
+&lt;/div&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f6"><h2>templates/test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}Test · FLEXI{% endblock %}
+{% block contenido %}
+&lt;p class=&quot;suave&quot;&gt;Pregunta {{ n }} de {{ total }}&lt;/p&gt;
+&lt;div class=&quot;progreso&quot; role=&quot;progressbar&quot; aria-valuemin=&quot;1&quot; aria-valuemax=&quot;{{ total }}&quot; aria-valuenow=&quot;{{ n }}&quot;&gt;
+  &lt;div style=&quot;width: {{ (n / total * 100)|round|int }}%&quot;&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;form method=&quot;post&quot; id=&quot;paso&quot;&gt;
+  &lt;div class=&quot;tarjeta&quot;&gt;
+    &lt;h2&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
+    {% if foto %}&lt;img class=&quot;media&quot; src=&quot;{{ foto }}&quot; alt=&quot;Imagen del ejercicio&quot; onerror=&quot;this.remove()&quot;&gt;{% endif %}
+    {% for o in opciones %}
+      &lt;label class=&quot;opcion&quot;&gt;
+        &lt;input type=&quot;radio&quot; name=&quot;opcion&quot; value=&quot;{{ o.valor }}&quot; {% if o.valor == actual %}checked{% endif %}
+               required onclick=&quot;document.getElementById(&#x27;paso&#x27;).submit()&quot;&gt;
+        &lt;span&gt;{{ o.texto }}&lt;/span&gt;
+      &lt;/label&gt;
+    {% endfor %}
+  &lt;/div&gt;
+  {% if n &gt; 1 %}&lt;p&gt;&lt;a class=&quot;suave&quot; href=&quot;{{ url_for(&#x27;test_paso&#x27;, n=n - 1) }}&quot;&gt;← Anterior&lt;/a&gt;&lt;/p&gt;{% endif %}
+  &lt;noscript&gt;&lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
+&lt;/form&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f7"><h2>templates/resultado.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}Resultado · FLEXI{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;tarjeta&quot;&gt;
+  &lt;h1&gt;Tu nivel: {{ evaluacion.nivel }}&lt;/h1&gt;
+  &lt;p&gt;Puntuación: {{ evaluacion.puntuacion_final }} · Objetivo: {{ evaluacion.objetivo }}&lt;/p&gt;
+  {% if plan %}
+    &lt;p&gt;Plan asignado: &lt;strong&gt;{{ plan.nombre }}&lt;/strong&gt;&lt;/p&gt;
+  {% else %}
+    &lt;p class=&quot;suave&quot;&gt;Todavía no hay un plan para este nivel.&lt;/p&gt;
+  {% endif %}
+  &lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;Ir a mi plan&lt;/a&gt;
+&lt;/div&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f8"><h2>templates/sesion.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}{{ sesion.nombre }} · FLEXI{% endblock %}
+{% block contenido %}
+&lt;h1&gt;{{ sesion.nombre }}&lt;/h1&gt;
+&lt;p class=&quot;suave&quot;&gt;
+  {% if sesion.duracion %}{{ sesion.duracion }} min · {% endif %}Nivel {{ sesion.nivel }}
+  {% if sesion.objetivo %}· {{ sesion.objetivo }}{% endif %}
+&lt;/p&gt;
+
+{% for t in tareas %}
+  &lt;div class=&quot;tarjeta&quot;&gt;
+    &lt;h2&gt;{{ loop.index }}. {{ t.nombre }}&lt;/h2&gt;
+    {% if t.repeticiones %}
+      &lt;p&gt;&lt;strong&gt;{{ t.repeticiones.numero_repeticiones }} repeticiones&lt;/strong&gt;
+         {% if t.repeticiones.velocidad %}· velocidad {{ t.repeticiones.velocidad }}{% endif %}&lt;/p&gt;
+    {% endif %}
+    {% if t.tiempos %}&lt;p&gt;&lt;strong&gt;{{ t.tiempos.tiempo_segundos }} segundos&lt;/strong&gt;&lt;/p&gt;{% endif %}
+    {% if t.descripcion %}&lt;p&gt;{{ t.descripcion }}&lt;/p&gt;{% endif %}
+    {% if t.media_url %}&lt;img class=&quot;media&quot; src=&quot;{{ t.media_url }}&quot; alt=&quot;Cómo hacer: {{ t.nombre }} (posición inicial y final)&quot; loading=&quot;lazy&quot;&gt;{% endif %}
+    {% if t.video_url %}&lt;p&gt;&lt;a href=&quot;{{ t.video_url }}&quot; target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot;&gt;▶ Ver vídeo de apoyo&lt;/a&gt;&lt;/p&gt;{% endif %}
+  &lt;/div&gt;
+{% else %}
+  &lt;p class=&quot;suave&quot;&gt;Esta sesión todavía no tiene tareas.&lt;/p&gt;
+{% endfor %}
+
+&lt;div class=&quot;tarjeta&quot;&gt;
+  &lt;h2&gt;¿Has terminado?&lt;/h2&gt;
+  &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;registrar_sesion&#x27;, sesion_id=sesion.id) }}&quot;&gt;
+    &lt;label for=&quot;dificultad&quot;&gt;¿Qué dificultad te ha parecido? (1 = muy fácil, 5 = muy difícil)&lt;/label&gt;
+    &lt;select id=&quot;dificultad&quot; name=&quot;dificultad&quot; required&gt;
+      &lt;option value=&quot;&quot;&gt;Elige…&lt;/option&gt;
+      {% for n in range(1, 6) %}&lt;option value=&quot;{{ n }}&quot;&gt;{{ n }}&lt;/option&gt;{% endfor %}
+    &lt;/select&gt;
+    &lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Registrar sesión&lt;/button&gt;&lt;/p&gt;
+  &lt;/form&gt;
+&lt;/div&gt;
+{% endblock %}
+</code></pre></section>
 </body>
 </html>
