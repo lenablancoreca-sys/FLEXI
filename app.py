@@ -157,7 +157,7 @@ def nivel_segun(puntos):
 
 def cargar_preguntas():
     return (db().table("preguntas")
-            .select("id, cuerpo, foto, opciones(id, texto, puntuacion)")
+            .select("id, cuerpo, foto, video_url, opciones(id, texto, puntuacion)")
             .order("id").execute().data)
 
 
@@ -203,11 +203,12 @@ def test_paso(n):
     if es_objetivo:
         titulo = "¿Qué objetivo quieres lograr con FLEXI?"
         foto = None
+        video = None
         opciones = [{"valor": o, "texto": o} for o in OBJETIVOS]
         actual = estado["objetivo"]
     else:
         p = preguntas[n - 1]
-        titulo, foto = p["cuerpo"], p["foto"]
+        titulo, foto, video = p["cuerpo"], p["foto"], p.get("video_url")
         opciones = [{"valor": str(o["id"]), "texto": o["texto"]}
                     for o in sorted(p["opciones"], key=lambda o: o["id"])]
         actual = estado["respuestas"].get(str(p["id"]))
@@ -226,7 +227,7 @@ def test_paso(n):
             return redirect(url_for("test_paso", n=n + 1))
         return finalizar_test(preguntas, estado)
 
-    return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto,
+    return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video,
                            opciones=opciones, actual=actual, es_ultima=es_objetivo)
 
 
