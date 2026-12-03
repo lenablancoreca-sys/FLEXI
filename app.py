@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from functools import wraps
 
@@ -10,6 +11,22 @@ from supabase import create_client
 load_dotenv()
 
 app = Flask(__name__)
+
+
+@app.template_filter("yt_embed")
+def yt_embed(url, inicio=None, fin=None):
+    """Convierte un enlace de YouTube en la URL para incrustarlo, con inicio/fin en segundos."""
+    if not url:
+        return None
+    m = re.search(r"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})", url)
+    if not m:
+        return None
+    q = ["rel=0", "modestbranding=1"]
+    if inicio is not None:
+        q.append("start=%d" % int(inicio))
+    if fin is not None:
+        q.append("end=%d" % int(fin))
+    return "https://www.youtube-nocookie.com/embed/%s?%s" % (m.group(1), "&".join(q))
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
@@ -157,7 +174,7 @@ def nivel_segun(puntos):
 
 def cargar_preguntas():
     return (db().table("preguntas")
-            .select("id, cuerpo, foto, video_url, opciones(id, texto, puntuacion)")
+            .select("id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)")
             .order("id").execute().data)
 
 
@@ -204,11 +221,13 @@ def test_paso(n):
         titulo = "¿Qué objetivo quieres lograr con FLEXI?"
         foto = None
         video = None
+        v_ini = v_fin = None
         opciones = [{"valor": o, "texto": o} for o in OBJETIVOS]
         actual = estado["objetivo"]
     else:
         p = preguntas[n - 1]
         titulo, foto, video = p["cuerpo"], p["foto"], p.get("video_url")
+        v_ini, v_fin = p.get("video_inicio"), p.get("video_fin")
         opciones = [{"valor": str(o["id"]), "texto": o["texto"]}
                     for o in sorted(p["opciones"], key=lambda o: o["id"])]
         actual = estado["respuestas"].get(str(p["id"]))
@@ -227,7 +246,7 @@ def test_paso(n):
             return redirect(url_for("test_paso", n=n + 1))
         return finalizar_test(preguntas, estado)
 
-    return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video,
+    return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
                            opciones=opciones, actual=actual, es_ultima=es_objetivo)
 
 
@@ -287,7 +306,7 @@ def resultado(evaluacion_id):
 def sesion(sesion_id):
     datos = primero(
         db().table("sesiones")
-        .select("*, tareas(id, nombre, descripcion, media_url, video_url, repeticiones(*), tiempos(*))")
+        .select("*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))")
         .eq("id", sesion_id).execute().data
     )
     if not datos:

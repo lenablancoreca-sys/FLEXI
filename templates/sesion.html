@@ -17,7 +17,11 @@
     {% if t.tiempos %}<p><strong>{{ t.tiempos.tiempo_segundos }} segundos</strong></p>{% endif %}
     {% if t.descripcion %}<p>{{ t.descripcion }}</p>{% endif %}
     {% if t.media_url %}<img class="media" src="{{ t.media_url }}" alt="Cómo hacer: {{ t.nombre }} (posición inicial y final)" loading="lazy">{% endif %}
-    {% if t.video_url %}<p><a href="{{ t.video_url }}" target="_blank" rel="noopener noreferrer">▶ Ver vídeo de apoyo</a></p>{% endif %}
+    {% set emb = t.video_url|yt_embed(t.video_inicio,t.video_fin) %}
+    {% if emb %}
+    <div class="video"><iframe src="{{ emb }}" title="Vídeo de apoyo" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <p class="suave"><a href="{{ t.video_url }}" target="_blank" rel="noopener noreferrer">Abrir en YouTube</a></p>
+    {% endif %}
   </div>
 {% else %}
   <p class="suave">Esta sesión todavía no tiene tareas.</p>

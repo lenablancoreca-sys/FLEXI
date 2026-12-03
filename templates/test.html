@@ -10,7 +10,11 @@
   <div class="tarjeta">
     <h2>{{ n }}. {{ titulo }}</h2>
     {% if foto %}<img class="media" src="{{ foto }}" alt="Imagen del ejercicio" onerror="this.remove()">{% endif %}
-    {% if video %}<p><a href="{{ video }}" target="_blank" rel="noopener noreferrer">▶ Ver vídeo de cómo hacer la prueba</a></p>{% endif %}
+    {% set emb = video|yt_embed(v_ini,v_fin) %}
+    {% if emb %}
+    <div class="video"><iframe src="{{ emb }}" title="Vídeo de apoyo" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <p class="suave"><a href="{{ video }}" target="_blank" rel="noopener noreferrer">Abrir en YouTube</a></p>
+    {% endif %}
     {% for o in opciones %}
       <label class="opcion">
         <input type="radio" name="opcion" value="{{ o.valor }}" {% if o.valor == actual %}checked{% endif %}
