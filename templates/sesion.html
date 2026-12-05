@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_media.html" import media %}
 {% block titulo %}{{ sesion.nombre }} · FLEXI{% endblock %}
+{% block bodyclass %}compacto{% endblock %}
 {% block contenido %}
 <h1>{{ sesion.nombre }}</h1>
 <p class="suave">
@@ -9,7 +10,7 @@
 </p>
 
 {% set total = tareas|length + 1 %}
-<p class="suave" id="contador"></p>
+<p class="suave" style="display:flex;justify-content:space-between;margin:0 0 4px"><span id="contador"></span><a class="suave" href="{{ url_for('inicio') }}">← Inicio</a></p>
 <div class="progreso"><div id="barra" style="width:0"></div></div>
 
 <div id="pasos">

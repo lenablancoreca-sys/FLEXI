@@ -12,6 +12,7 @@
               --acento:#5fc29a; --borde:#2e3a34; --aviso:#3a3320; }
     }
     * { box-sizing: border-box; }
+    body.compacto header { display:none; }
     [hidden] { display:none !important; }
     body { margin:0; background:var(--fondo); color:var(--texto);
            font:16px/1.5 system-ui, sans-serif; }
@@ -39,20 +40,17 @@
     button, .boton { background:var(--acento); color:#fff; border:0; border-radius:8px;
       padding:10px 16px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
     .suave { color:var(--suave); }
-    img.media { display:block; margin:6px auto 0; width:100%; max-height:22dvh; object-fit:contain; border-radius:8px; }
+    img.media { display:block; margin:6px auto 0; width:100%; max-height:15dvh; object-fit:contain; border-radius:8px; }
     button.sec { background:transparent; color:var(--acento); border:1px solid var(--acento); padding:7px 12px; font-size:15px; margin:8px 0 2px; }
     button.sec:disabled { opacity:.4; }
     .nav-pasos { display:flex; justify-content:space-between; gap:8px; margin-top:8px; }
     .nav-pasos button { flex:1; }
-    .video { position:relative; aspect-ratio:16/9; width:min(100%, calc(22dvh * 1.7778)); margin:6px auto 0; border-radius:8px; overflow:hidden; background:#000; }
+    .video { position:relative; aspect-ratio:16/9; width:min(100%, calc(18dvh * 1.7778)); margin:6px auto 0; border-radius:8px; overflow:hidden; background:#000; }
     .video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-    .pestanas { display:flex; justify-content:center; gap:6px; margin-top:6px; }
-    .pestanas button { padding:4px 12px; font-size:13.5px; margin:0; background:transparent; color:var(--acento); border:1px solid var(--acento); }
-    .pestanas button.on { background:var(--acento); color:#fff; }
     ul { padding-left:20px; }
   </style>
 </head>
-<body>
+<body class="{% block bodyclass %}{% endblock %}">
   <header>
     <a class="logo" href="{{ url_for('inicio') }}">FLEXI</a>
     <nav>
@@ -66,14 +64,5 @@
     {% for mensaje in get_flashed_messages() %}<div class="aviso">{{ mensaje }}</div>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>
-  <script>
-    document.addEventListener("click", function (e) {
-      var t = e.target.closest("[data-pestana]");
-      if (!t) return;
-      var box = t.closest(".mediabox");
-      box.querySelectorAll("[data-pestana]").forEach(function (x) { x.classList.toggle("on", x === t); });
-      box.querySelectorAll("[data-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-pestana"); });
-    });
-  </script>
 </body>
 </html>

@@ -3,13 +3,10 @@
 {% if emb or foto %}
 <div class="mediabox">
   {% if emb %}
-  <div class="video" data-panel="video"><iframe src="{{ emb }}" title="Vídeo: {{ alt }}" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <div class="video"><iframe src="{{ emb }}" title="Vídeo: {{ alt }}" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   {% endif %}
   {% if foto %}
-  <img class="media" data-panel="foto" {% if emb %}hidden{% endif %} src="{{ foto }}" alt="Cómo hacer: {{ alt }} (posición inicial y final)" loading="lazy" onerror="this.remove()">
-  {% endif %}
-  {% if emb and foto %}
-  <div class="pestanas"><button type="button" class="on" data-pestana="video">▶ Vídeo</button><button type="button" data-pestana="foto">Ilustración</button></div>
+  <img class="media" src="{{ foto }}" alt="Cómo hacer: {{ alt }} (posición inicial y final)" loading="lazy" onerror="this.remove()">
   {% endif %}
 </div>
 {% endif %}
