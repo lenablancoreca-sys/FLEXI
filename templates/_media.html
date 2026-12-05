@@ -3,7 +3,7 @@
 {% if emb or foto %}
 <div class="mediabox{% if not (emb and foto) %} solo{% endif %}">
   {% if emb %}
-  <div class="celda"><div class="video"><iframe src="{{ emb }}" title="Vídeo: {{ alt }}" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>
+  <div class="celda"><div class="video"><iframe src="{{ emb }}" title="Vídeo: {{ alt }}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>
   {% endif %}
   {% if foto %}
   <div class="celda"><img class="media" src="{{ foto }}" alt="Cómo hacer: {{ alt }} (posición inicial y final)" loading="lazy" onerror="this.parentNode.remove()"></div>

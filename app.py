@@ -22,7 +22,9 @@ def yt_embed(url, inicio=None, fin=None):
     m = re.search(r"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})", url)
     if not m:
         return None
-    q = ["rel=0", "modestbranding=1"]
+    # Reproducción automática (sin sonido, así lo permiten los navegadores) y en bucle del tramo.
+    q = ["rel=0", "modestbranding=1", "autoplay=1", "mute=1", "loop=1", "playsinline=1",
+         "controls=0", "disablekb=1", "iv_load_policy=3", "playlist=%s" % m.group(1)]
     if inicio is not None:
         q.append("start=%d" % int(inicio))
     if fin is not None:

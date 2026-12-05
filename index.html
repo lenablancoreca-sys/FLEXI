@@ -43,7 +43,9 @@ def yt_embed(url, inicio=None, fin=None):
     m = re.search(r&quot;(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})&quot;, url)
     if not m:
         return None
-    q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;]
+    # Reproducción automática (sin sonido, así lo permiten los navegadores) y en bucle del tramo.
+    q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;, &quot;autoplay=1&quot;, &quot;mute=1&quot;, &quot;loop=1&quot;, &quot;playsinline=1&quot;,
+         &quot;controls=0&quot;, &quot;disablekb=1&quot;, &quot;iv_load_policy=3&quot;, &quot;playlist=%s&quot; % m.group(1)]
     if inicio is not None:
         q.append(&quot;start=%d&quot; % int(inicio))
     if fin is not None:
@@ -644,7 +646,7 @@ gunicorn&gt;=22.0
 {% if emb or foto %}
 &lt;div class=&quot;mediabox{% if not (emb and foto) %} solo{% endif %}&quot;&gt;
   {% if emb %}
-  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;iframe src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; loading=&quot;lazy&quot; allow=&quot;accelerometer; encrypted-media; picture-in-picture&quot; allowfullscreen referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;iframe src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; loading=&quot;lazy&quot; allow=&quot;autoplay; encrypted-media; picture-in-picture&quot; allowfullscreen referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
   {% endif %}
   {% if foto %}
   &lt;div class=&quot;celda&quot;&gt;&lt;img class=&quot;media&quot; src=&quot;{{ foto }}&quot; alt=&quot;Cómo hacer: {{ alt }} (posición inicial y final)&quot; loading=&quot;lazy&quot; onerror=&quot;this.parentNode.remove()&quot;&gt;&lt;/div&gt;
