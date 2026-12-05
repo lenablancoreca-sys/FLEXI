@@ -946,6 +946,7 @@ gunicorn&gt;=22.0
   &lt;strong&gt;{{ {&#x27;bajo&#x27;:&#x27;🌱&#x27;,&#x27;medio&#x27;:&#x27;🌿&#x27;,&#x27;alto&#x27;:&#x27;🌳&#x27;}.get(evaluacion.nivel, &#x27;&#x27;) }} {{ evaluacion.nivel|capitalize }}&lt;/strong&gt;
   &lt;span class=&quot;nivel-pts&quot;&gt;{{ evaluacion.puntuacion_final }} de 21 puntos&lt;/span&gt;
 &lt;/div&gt;
+&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot; onclick=&quot;return confirm(&#x27;Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?&#x27;)&quot;&gt;🔁 Repetir el test&lt;/a&gt;
 &lt;div class=&quot;datos&quot;&gt;
   &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Objetivo&lt;/span&gt;&lt;b&gt;{{ evaluacion.objetivo }}&lt;/b&gt;&lt;/div&gt;
   &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Plan&lt;/span&gt;&lt;b&gt;{{ plan.nombre if plan else &#x27;Sin plan&#x27; }}&lt;/b&gt;&lt;/div&gt;
@@ -953,6 +954,7 @@ gunicorn&gt;=22.0
 &lt;/div&gt;
 {% else %}
 &lt;div class=&quot;tarjeta&quot;&gt;&lt;p&gt;Todavía no has hecho el test. Con él FLEXI calcula tu nivel y tu objetivo.&lt;/p&gt;&lt;/div&gt;
+&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;📝 Hacer el test&lt;/a&gt;
 {% endif %}
 
 &lt;div class=&quot;tarjeta&quot;&gt;
@@ -963,7 +965,6 @@ gunicorn&gt;=22.0
   &lt;/dl&gt;
 &lt;/div&gt;
 
-&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot; onclick=&quot;return confirm(&#x27;Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?&#x27;)&quot;&gt;🔁 Repetir el test&lt;/a&gt;
 &lt;a class=&quot;boton sec&quot; href=&quot;{{ url_for(&#x27;salir&#x27;) }}&quot;&gt;Cerrar sesión&lt;/a&gt;
 
 &lt;style&gt;
@@ -979,7 +980,7 @@ gunicorn&gt;=22.0
   .datos b { text-align:right; font-weight:600; }
   .cuenta { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:8px 0 0; } .cuenta dt { color:var(--suave); } .cuenta dd { margin:0; font-weight:600; word-break:break-all; }
   .boton { display:block; text-align:center; text-decoration:none; margin-bottom:8px; }
-  .boton.rep { background:var(--mango); color:#3b2a1c; font-weight:700; }
+  .boton.rep { background:var(--mango); color:#3b2a1c; font-weight:700; font-size:1.05rem; padding:14px; margin-bottom:12px; }
 &lt;/style&gt;
 {% endblock %}
 {% block nav %}{{ barra_nav(&#x27;perfil&#x27;) }}{% endblock %}

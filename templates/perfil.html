@@ -17,6 +17,7 @@
   <strong>{{ {'bajo':'🌱','medio':'🌿','alto':'🌳'}.get(evaluacion.nivel, '') }} {{ evaluacion.nivel|capitalize }}</strong>
   <span class="nivel-pts">{{ evaluacion.puntuacion_final }} de 21 puntos</span>
 </div>
+<a class="boton rep" href="{{ url_for('test') }}" onclick="return confirm('Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?')">🔁 Repetir el test</a>
 <div class="datos">
   <div><span class="suave">Objetivo</span><b>{{ evaluacion.objetivo }}</b></div>
   <div><span class="suave">Plan</span><b>{{ plan.nombre if plan else 'Sin plan' }}</b></div>
@@ -24,6 +25,7 @@
 </div>
 {% else %}
 <div class="tarjeta"><p>Todavía no has hecho el test. Con él FLEXI calcula tu nivel y tu objetivo.</p></div>
+<a class="boton rep" href="{{ url_for('test') }}">📝 Hacer el test</a>
 {% endif %}
 
 <div class="tarjeta">
@@ -34,7 +36,6 @@
   </dl>
 </div>
 
-<a class="boton rep" href="{{ url_for('test') }}" onclick="return confirm('Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?')">🔁 Repetir el test</a>
 <a class="boton sec" href="{{ url_for('salir') }}">Cerrar sesión</a>
 
 <style>
@@ -50,7 +51,7 @@
   .datos b { text-align:right; font-weight:600; }
   .cuenta { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:8px 0 0; } .cuenta dt { color:var(--suave); } .cuenta dd { margin:0; font-weight:600; word-break:break-all; }
   .boton { display:block; text-align:center; text-decoration:none; margin-bottom:8px; }
-  .boton.rep { background:var(--mango); color:#3b2a1c; font-weight:700; }
+  .boton.rep { background:var(--mango); color:#3b2a1c; font-weight:700; font-size:1.05rem; padding:14px; margin-bottom:12px; }
 </style>
 {% endblock %}
 {% block nav %}{{ barra_nav('perfil') }}{% endblock %}
