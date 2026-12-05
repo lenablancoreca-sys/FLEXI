@@ -18,9 +18,11 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/inicio.html</a><a href="#f4">templates/login.html</a><a href="#f5">templates/registro.html</a><a href="#f6">templates/test.html</a><a href="#f7">templates/resultado.html</a><a href="#f8">templates/sesion.html</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
+import re
 import time
+from datetime import date, datetime, timedelta
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -31,6 +33,22 @@ from supabase import create_client
 load_dotenv()
 
 app = Flask(__name__)
+
+
+@app.template_filter(&quot;yt_embed&quot;)
+def yt_embed(url, inicio=None, fin=None):
+    &quot;&quot;&quot;Convierte un enlace de YouTube en la URL para incrustarlo, con inicio/fin en segundos.&quot;&quot;&quot;
+    if not url:
+        return None
+    m = re.search(r&quot;(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})&quot;, url)
+    if not m:
+        return None
+    q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;]
+    if inicio is not None:
+        q.append(&quot;start=%d&quot; % int(inicio))
+    if fin is not None:
+        q.append(&quot;end=%d&quot; % int(fin))
+    return &quot;https://www.youtube-nocookie.com/embed/%s?%s&quot; % (m.group(1), &quot;&amp;&quot;.join(q))
 app.secret_key = os.environ[&quot;FLASK_SECRET_KEY&quot;]
 
 SUPABASE_URL = os.environ[&quot;SUPABASE_URL&quot;]
@@ -94,6 +112,133 @@ def primero(valor):
     return valor
 
 
+# ---------------------------------------------------------------- Plan y calendario
+DIAS_CORTOS = [&quot;lun&quot;, &quot;mar&quot;, &quot;mié&quot;, &quot;jue&quot;, &quot;vie&quot;, &quot;sáb&quot;, &quot;dom&quot;]
+DIAS_LARGOS = [&quot;lunes&quot;, &quot;martes&quot;, &quot;miércoles&quot;, &quot;jueves&quot;, &quot;viernes&quot;, &quot;sábado&quot;, &quot;domingo&quot;]
+MESES = [&quot;ene&quot;, &quot;feb&quot;, &quot;mar&quot;, &quot;abr&quot;, &quot;may&quot;, &quot;jun&quot;, &quot;jul&quot;, &quot;ago&quot;, &quot;sep&quot;, &quot;oct&quot;, &quot;nov&quot;, &quot;dic&quot;]
+DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
+EMOJIS_ZONA = [(&quot;cadera&quot;, &quot;🦵&quot;), (&quot;pierna&quot;, &quot;🦵&quot;), (&quot;espalda&quot;, &quot;🧘&quot;), (&quot;hombro&quot;, &quot;💪&quot;),
+               (&quot;integra&quot;, &quot;🔄&quot;), (&quot;cuerpo&quot;, &quot;🔄&quot;)]
+CARAS = {1: (&quot;😄&quot;, &quot;Muy fácil&quot;), 2: (&quot;🙂&quot;, &quot;Fácil&quot;), 3: (&quot;😐&quot;, &quot;Normal&quot;),
+         4: (&quot;😓&quot;, &quot;Difícil&quot;), 5: (&quot;🥵&quot;, &quot;Muy difícil&quot;)}
+
+
+def hoy():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo(&quot;Europe/Madrid&quot;)).date()
+    except Exception:
+        return (datetime.utcnow() + timedelta(hours=1)).date()
+
+
+def parse_fecha(valor):
+    &quot;&quot;&quot;Fecha (date) a partir de un timestamp ISO de Supabase, en hora de Madrid.&quot;&quot;&quot;
+    if not valor:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(valor).replace(&quot;Z&quot;, &quot;+00:00&quot;))
+    except ValueError:
+        return date.fromisoformat(str(valor)[:10])
+    try:
+        from zoneinfo import ZoneInfo
+        return dt.astimezone(ZoneInfo(&quot;Europe/Madrid&quot;)).date()
+    except Exception:
+        return dt.date()
+
+
+def dias_entreno(desde, n):
+    &quot;&quot;&quot;Las n primeras fechas de lunes/miércoles/viernes a partir de &#x27;desde&#x27; (incluida).&quot;&quot;&quot;
+    fechas, d = [], desde
+    while len(fechas) &lt; n:
+        if d.weekday() in DIAS_ENTRENO:
+            fechas.append(d)
+        d += timedelta(days=1)
+    return fechas
+
+
+def datos_sesion(nombre):
+    &quot;&quot;&quot;&#x27;Semana 2 · Sesión 3: Integración&#x27; -&gt; (2, 3, &#x27;Integración&#x27;).&quot;&quot;&quot;
+    m = re.match(r&quot;Semana (\d+) · Sesión (\d+): (.+)&quot;, nombre or &quot;&quot;)
+    return (int(m.group(1)), int(m.group(2)), m.group(3)) if m else (1, 1, nombre or &quot;&quot;)
+
+
+def emoji_zona(zona):
+    z = zona.lower()
+    return next((e for k, e in EMOJIS_ZONA if k in z), &quot;🤸&quot;)
+
+
+def zona_corta(zona):
+    return zona.replace(&quot;Integración de movimientos&quot;, &quot;Integración&quot;).replace(&quot;Cadera y miembro inferior&quot;, &quot;Cadera y piernas&quot;)
+
+
+def ultima_evaluacion(c):
+    return primero(
+        c.table(&quot;evaluaciones&quot;).select(&quot;*, planes(*)&quot;)
+        .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
+        .order(&quot;fecha_evaluacion&quot;, desc=True).limit(1).execute().data)
+
+
+def estado_plan(c):
+    &quot;&quot;&quot;Todo lo que necesitan Plan, Perfil y Progreso sobre el plan actual del usuario.&quot;&quot;&quot;
+    ev = ultima_evaluacion(c)
+    res = {&quot;evaluacion&quot;: ev, &quot;plan&quot;: None, &quot;sesiones&quot;: [], &quot;siguiente&quot;: None,
+           &quot;hechas&quot;: 0, &quot;total&quot;: 0, &quot;completado&quot;: False, &quot;hoy&quot;: hoy()}
+    if not ev or not ev.get(&quot;plan_id&quot;):
+        return res
+    plan = primero(ev[&quot;planes&quot;])
+    sesiones = (c.table(&quot;sesiones&quot;).select(&quot;*&quot;).eq(&quot;plan_id&quot;, ev[&quot;plan_id&quot;]).order(&quot;id&quot;).execute().data)
+    f_eval = parse_fecha(ev[&quot;fecha_evaluacion&quot;]) or res[&quot;hoy&quot;]
+    regs = (c.table(&quot;registros_sesion&quot;).select(&quot;sesion_id, dificultad_percibida, fecha_sesion&quot;)
+            .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;]).gte(&quot;fecha_sesion&quot;, ev[&quot;fecha_evaluacion&quot;])
+            .order(&quot;fecha_sesion&quot;).execute().data)
+    por_sesion = {}
+    for r in regs:
+        por_sesion[r[&quot;sesion_id&quot;]] = r  # el último registro manda
+    fechas = dias_entreno(f_eval, len(sesiones))
+    hoy_ = res[&quot;hoy&quot;]
+    lista = []
+    for s, f in zip(sesiones, fechas):
+        sem, num, zona = datos_sesion(s[&quot;nombre&quot;])
+        r = por_sesion.get(s[&quot;id&quot;])
+        lista.append({
+            &quot;id&quot;: s[&quot;id&quot;], &quot;semana&quot;: sem, &quot;num&quot;: num, &quot;zona&quot;: zona, &quot;zona_corta&quot;: zona_corta(zona),
+            &quot;emoji&quot;: emoji_zona(zona), &quot;duracion&quot;: s.get(&quot;duracion&quot;) or 0, &quot;fecha&quot;: f,
+            &quot;dia_corto&quot;: DIAS_CORTOS[f.weekday()], &quot;dia_largo&quot;: DIAS_LARGOS[f.weekday()],
+            &quot;dia_num&quot;: f.day, &quot;mes&quot;: MESES[f.month - 1], &quot;es_hoy&quot;: f == hoy_,
+            &quot;estado&quot;: &quot;hecha&quot; if r else &quot;toca&quot;,
+            &quot;dificultad&quot;: r[&quot;dificultad_percibida&quot;] if r else None,
+            &quot;dificultad_emoji&quot;: CARAS.get(r[&quot;dificultad_percibida&quot;], (&quot;&quot;, &quot;&quot;))[0] if r else &quot;&quot;,
+        })
+    pendientes = [s for s in lista if s[&quot;estado&quot;] != &quot;hecha&quot;]
+    for s in pendientes:
+        if s[&quot;fecha&quot;] &lt; hoy_:
+            s[&quot;estado&quot;] = &quot;atrasada&quot;
+    if pendientes:
+        sig = pendientes[0]
+        sig[&quot;cuando&quot;] = &quot;hoy&quot; if sig[&quot;fecha&quot;] == hoy_ else (&quot;atrasada&quot; if sig[&quot;fecha&quot;] &lt; hoy_ else &quot;proxima&quot;)
+        res[&quot;siguiente&quot;] = sig
+    res.update(plan=plan, sesiones=lista, hechas=len(lista) - len(pendientes),
+               total=len(lista), completado=bool(lista) and not pendientes)
+    return res
+
+
+def tarea_dosis(t):
+    &quot;&quot;&quot;Interpreta una tarea para el cronómetro o el contador: series, tiempos y ritmo.&quot;&quot;&quot;
+    desc = t.get(&quot;descripcion&quot;) or &quot;&quot;
+    m = re.match(r&quot;(\d+) (?:series?|rondas) de (\d+)&quot;, desc)
+    series = int(m.group(1)) if m else 1
+    lado = &quot;por lado&quot; in (t.get(&quot;nombre&quot;) or &quot;&quot;)
+    tiempo, reps = t.get(&quot;tiempos&quot;), t.get(&quot;repeticiones&quot;)
+    if tiempo:
+        modo = &quot;pnf&quot; if desc.startswith((&quot;2 rondas&quot;, &quot;1 ronda&quot;, &quot;3 rondas&quot;, &quot;4 rondas&quot;)) or &quot; rondas de &quot; in desc else &quot;tiempo&quot;
+        return {&quot;modo&quot;: modo, &quot;series&quot;: series, &quot;valor&quot;: tiempo[&quot;tiempo_segundos&quot;], &quot;lado&quot;: lado}
+    if reps:
+        ritmo = {&quot;lenta&quot;: 4, &quot;moderada&quot;: 3, &quot;rápida&quot;: 2, &quot;mantenida&quot;: 7}.get((reps.get(&quot;velocidad&quot;) or &quot;&quot;).lower(), 3)
+        return {&quot;modo&quot;: &quot;reps&quot;, &quot;series&quot;: series, &quot;valor&quot;: reps[&quot;numero_repeticiones&quot;], &quot;lado&quot;: lado,
+                &quot;ritmo&quot;: ritmo, &quot;velocidad&quot;: reps.get(&quot;velocidad&quot;) or &quot;&quot;}
+    return {&quot;modo&quot;: &quot;libre&quot;, &quot;series&quot;: 1, &quot;valor&quot;: 0, &quot;lado&quot;: False}
+
+
 # ---------------------------------------------------------------- Cuentas
 @app.route(&quot;/registro&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
 def registro():
@@ -145,26 +290,49 @@ def salir():
     return redirect(url_for(&quot;login&quot;))
 
 
-# ---------------------------------------------------------------- Inicio
+# ---------------------------------------------------------------- Inicio, perfil y progreso
 @app.route(&quot;/&quot;)
 @login_required
 def inicio():
+    e = estado_plan(db())
+    if e[&quot;completado&quot;]:
+        flash(&quot;¡Has completado tu plan! Repite el test para recibir el siguiente.&quot;)
+        return redirect(url_for(&quot;test&quot;))
+    return render_template(&quot;plan.html&quot;, **e)
+
+
+@app.route(&quot;/perfil&quot;)
+@login_required
+def perfil():
     c = db()
-    evaluacion = primero(
-        c.table(&quot;evaluaciones&quot;).select(&quot;*, planes(*)&quot;)
-        .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
-        .order(&quot;fecha_evaluacion&quot;, desc=True).limit(1).execute().data
-    )
-    sesiones, registros = [], []
-    if evaluacion and evaluacion.get(&quot;plan_id&quot;):
-        sesiones = (c.table(&quot;sesiones&quot;).select(&quot;*&quot;)
-                    .eq(&quot;plan_id&quot;, evaluacion[&quot;plan_id&quot;]).order(&quot;id&quot;).execute().data)
-    registros = (c.table(&quot;registros_sesion&quot;).select(&quot;*, sesiones(nombre)&quot;)
-                 .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
-                 .order(&quot;fecha_sesion&quot;, desc=True).limit(10).execute().data)
-    return render_template(&quot;inicio.html&quot;, evaluacion=evaluacion,
-                           plan=primero(evaluacion[&quot;planes&quot;]) if evaluacion else None,
-                           sesiones=sesiones, registros=registros)
+    e = estado_plan(c)
+    cuenta = primero(c.table(&quot;usuarios&quot;).select(&quot;*&quot;).eq(&quot;id&quot;, session[&quot;user_id&quot;]).execute().data) or {}
+    return render_template(&quot;perfil.html&quot;, correo=cuenta.get(&quot;correo&quot;), **e)
+
+
+@app.route(&quot;/progreso&quot;)
+@login_required
+def progreso():
+    c = db()
+    regs = (c.table(&quot;registros_sesion&quot;).select(&quot;sesion_id, dificultad_percibida, fecha_sesion, sesiones(nombre)&quot;)
+            .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;]).order(&quot;fecha_sesion&quot;).execute().data)
+    evals = (c.table(&quot;evaluaciones&quot;).select(&quot;fecha_evaluacion, puntuacion_final, nivel, objetivo, planes(nombre)&quot;)
+             .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;]).order(&quot;fecha_evaluacion&quot;).execute().data)
+    sesiones = []
+    for i, r in enumerate(regs, start=1):
+        sem, num, zona = datos_sesion((primero(r[&quot;sesiones&quot;]) or {}).get(&quot;nombre&quot;))
+        f = parse_fecha(r[&quot;fecha_sesion&quot;])
+        d = r[&quot;dificultad_percibida&quot;]
+        sesiones.append({&quot;n&quot;: i, &quot;zona&quot;: zona, &quot;emoji&quot;: emoji_zona(zona), &quot;semana&quot;: sem, &quot;num&quot;: num,
+                         &quot;fecha&quot;: &quot;%s %d %s&quot; % (DIAS_CORTOS[f.weekday()], f.day, MESES[f.month - 1]) if f else &quot;&quot;,
+                         &quot;dificultad&quot;: d, &quot;cara&quot;: CARAS.get(d, (&quot;&quot;, &quot;&quot;))[0], &quot;texto&quot;: CARAS.get(d, (&quot;&quot;, &quot;&quot;))[1]})
+    niveles = []
+    for ev in evals:
+        f = parse_fecha(ev[&quot;fecha_evaluacion&quot;])
+        niveles.append({&quot;fecha&quot;: &quot;%d %s&quot; % (f.day, MESES[f.month - 1]) if f else &quot;&quot;,
+                        &quot;puntos&quot;: ev[&quot;puntuacion_final&quot;], &quot;nivel&quot;: ev[&quot;nivel&quot;], &quot;objetivo&quot;: ev[&quot;objetivo&quot;],
+                        &quot;plan&quot;: (primero(ev[&quot;planes&quot;]) or {}).get(&quot;nombre&quot;, &quot;&quot;)})
+    return render_template(&quot;progreso.html&quot;, sesiones=sesiones, niveles=niveles, e=estado_plan(c))
 
 
 # ---------------------------------------------------------------- Test
@@ -178,7 +346,7 @@ def nivel_segun(puntos):
 
 def cargar_preguntas():
     return (db().table(&quot;preguntas&quot;)
-            .select(&quot;id, cuerpo, foto, opciones(id, texto, puntuacion)&quot;)
+            .select(&quot;id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)&quot;)
             .order(&quot;id&quot;).execute().data)
 
 
@@ -224,11 +392,14 @@ def test_paso(n):
     if es_objetivo:
         titulo = &quot;¿Qué objetivo quieres lograr con FLEXI?&quot;
         foto = None
+        video = None
+        v_ini = v_fin = None
         opciones = [{&quot;valor&quot;: o, &quot;texto&quot;: o} for o in OBJETIVOS]
         actual = estado[&quot;objetivo&quot;]
     else:
         p = preguntas[n - 1]
-        titulo, foto = p[&quot;cuerpo&quot;], p[&quot;foto&quot;]
+        titulo, foto, video = p[&quot;cuerpo&quot;], p[&quot;foto&quot;], p.get(&quot;video_url&quot;)
+        v_ini, v_fin = p.get(&quot;video_inicio&quot;), p.get(&quot;video_fin&quot;)
         opciones = [{&quot;valor&quot;: str(o[&quot;id&quot;]), &quot;texto&quot;: o[&quot;texto&quot;]}
                     for o in sorted(p[&quot;opciones&quot;], key=lambda o: o[&quot;id&quot;])]
         actual = estado[&quot;respuestas&quot;].get(str(p[&quot;id&quot;]))
@@ -247,7 +418,7 @@ def test_paso(n):
             return redirect(url_for(&quot;test_paso&quot;, n=n + 1))
         return finalizar_test(preguntas, estado)
 
-    return render_template(&quot;test.html&quot;, n=n, total=total, titulo=titulo, foto=foto,
+    return render_template(&quot;test.html&quot;, n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
                            opciones=opciones, actual=actual, es_ultima=es_objetivo)
 
 
@@ -307,7 +478,7 @@ def resultado(evaluacion_id):
 def sesion(sesion_id):
     datos = primero(
         db().table(&quot;sesiones&quot;)
-        .select(&quot;*, tareas(id, nombre, descripcion, media_url, video_url, repeticiones(*), tiempos(*))&quot;)
+        .select(&quot;*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))&quot;)
         .eq(&quot;id&quot;, sesion_id).execute().data
     )
     if not datos:
@@ -316,7 +487,10 @@ def sesion(sesion_id):
     for t in tareas:
         t[&quot;repeticiones&quot;] = primero(t[&quot;repeticiones&quot;])
         t[&quot;tiempos&quot;] = primero(t[&quot;tiempos&quot;])
-    return render_template(&quot;sesion.html&quot;, sesion=datos, tareas=tareas)
+        t[&quot;dosis&quot;] = tarea_dosis(t)
+    sem, num, zona = datos_sesion(datos[&quot;nombre&quot;])
+    return render_template(&quot;sesion.html&quot;, sesion=datos, tareas=tareas, zona=zona, semana=sem, num=num,
+                           caras=CARAS)
 
 
 @app.route(&quot;/sesion/&lt;int:sesion_id&gt;/registrar&quot;, methods=[&quot;POST&quot;])
@@ -327,13 +501,16 @@ def registrar_sesion(sesion_id):
     except (KeyError, ValueError):
         dificultad = 0
     if not 1 &lt;= dificultad &lt;= 5:
-        flash(&quot;Indica la dificultad percibida de 1 a 5.&quot;)
+        flash(&quot;Elige cómo te ha resultado la sesión.&quot;)
         return redirect(url_for(&quot;sesion&quot;, sesion_id=sesion_id))
     db().table(&quot;registros_sesion&quot;).insert({
         &quot;usuario_id&quot;: session[&quot;user_id&quot;],
         &quot;sesion_id&quot;: sesion_id,
         &quot;dificultad_percibida&quot;: dificultad,
     }).execute()
+    if estado_plan(db())[&quot;completado&quot;]:
+        flash(&quot;¡Has completado tu plan! Repite el test para recibir el siguiente.&quot;)
+        return redirect(url_for(&quot;test&quot;))
     flash(&quot;Sesión registrada. ¡Buen trabajo!&quot;)
     return redirect(url_for(&quot;inicio&quot;))
 
@@ -350,105 +527,487 @@ gunicorn&gt;=22.0
 &lt;html lang=&quot;es&quot;&gt;
 &lt;head&gt;
   &lt;meta charset=&quot;utf-8&quot;&gt;
-  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1, viewport-fit=cover&quot;&gt;
+  &lt;meta name=&quot;theme-color&quot; content=&quot;#0e7c86&quot;&gt;
   &lt;title&gt;{% block titulo %}FLEXI{% endblock %}&lt;/title&gt;
+  &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+  &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+  &lt;link href=&quot;https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Figtree:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
   &lt;style&gt;
-    :root { --fondo:#f6f7f5; --tarjeta:#fff; --texto:#1f2a24; --suave:#5d6b63;
-            --acento:#2f7d5b; --borde:#dfe4e0; --aviso:#fff4d6; }
-    @media (prefers-color-scheme: dark) {
-      :root { --fondo:#141a17; --tarjeta:#1d2521; --texto:#e8eeea; --suave:#9fb0a6;
-              --acento:#5fc29a; --borde:#2e3a34; --aviso:#3a3320; }
+    :root {
+      --fondo:#eef4f3; --tarjeta:#ffffff; --texto:#0f2a3d; --suave:#5a7184; --borde:#d9e5e4;
+      --acento:#0e7c86; --acento-osc:#0a5c64; --acento-claro:#d4eeee;
+      --mango:#ffb627; --mango-claro:#fff1cf; --coral:#ff6b57; --ciruela:#3b2a5c;
+      --aviso:#fff1cf; --verde:#2e9e6a;
+      --tit:&#x27;Bricolage Grotesque&#x27;, system-ui, sans-serif;
+      --cuerpo:&#x27;Figtree&#x27;, system-ui, sans-serif;
     }
-    * { box-sizing: border-box; }
-    body { margin:0; background:var(--fondo); color:var(--texto);
-           font:16px/1.5 system-ui, sans-serif; }
-    header { display:flex; justify-content:space-between; align-items:center;
-             padding:12px 16px; border-bottom:1px solid var(--borde); background:var(--tarjeta); }
-    header a { color:var(--texto); text-decoration:none; margin-left:16px; }
-    header .logo { font-weight:700; color:var(--acento); margin:0; }
-    main { max-width:720px; margin:0 auto; padding:16px; }
-    .tarjeta { background:var(--tarjeta); border:1px solid var(--borde);
-               border-radius:12px; padding:16px; margin-bottom:16px; }
-    .aviso { background:var(--aviso); border-radius:8px; padding:10px 14px; margin-bottom:16px; }
-    h1 { font-size:1.5rem; margin:.2em 0 .6em; } h2 { font-size:1.15rem; margin:0 0 .5em; }
-    label { display:block; margin:10px 0 4px; }
-    input[type=text], input[type=email], input[type=password], select {
-      width:100%; padding:10px; border:1px solid var(--borde); border-radius:8px;
-      background:var(--fondo); color:var(--texto); font:inherit; }
-    .opcion { display:flex; gap:10px; align-items:center; margin:8px 0; padding:12px 14px;
-              border:1px solid var(--borde); border-radius:10px; cursor:pointer; }
-    .opcion:hover { border-color:var(--acento); }
-    .opcion:has(input:checked) { border-color:var(--acento); background:var(--fondo); }
-    .opcion input { flex:none; width:18px; height:18px; accent-color:var(--acento); }
-    .progreso { height:8px; background:var(--borde); border-radius:4px; margin-bottom:12px; overflow:hidden; }
-    .progreso div { height:100%; background:var(--acento); }
-    button, .boton { background:var(--acento); color:#fff; border:0; border-radius:8px;
-      padding:10px 16px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fondo:#0b1b26; --tarjeta:#13293a; --texto:#e8f1f4; --suave:#93aab9; --borde:#23405a;
+              --acento:#37b6c0; --acento-osc:#1f8f99; --acento-claro:#164650; --mango-claro:#4a3a12; --aviso:#4a3a12; }
+    }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:var(--fondo); color:var(--texto); font:16px/1.5 var(--cuerpo); }
+    h1, h2, h3 { font-family:var(--tit); line-height:1.15; margin:0; }
+    h1 { font-size:1.6rem; font-weight:800; letter-spacing:-.01em; }
+    h2 { font-size:1.15rem; font-weight:800; }
+    p { margin:.4em 0; }
+    a { color:var(--acento); }
+    header.barra { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; }
+    header.barra .logo { font:800 1.35rem var(--tit); color:var(--acento); text-decoration:none; letter-spacing:-.02em; }
+    header.barra span { color:var(--suave); font-size:.9rem; }
+    main { max-width:560px; margin:0 auto; padding:6px 16px 16px; }
+    body.conNav main { padding-bottom:92px; }
+    .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:14px; margin-bottom:12px; }
+    .aviso { background:var(--aviso); border-radius:12px; padding:10px 14px; margin-bottom:12px; font-weight:500; }
     .suave { color:var(--suave); }
-    img.media { max-width:100%; border-radius:8px; margin-top:8px; }
-    ul { padding-left:20px; }
+    label { display:block; margin:10px 0 4px; font-weight:500; }
+    input[type=text], input[type=email], input[type=password], select {
+      width:100%; padding:12px; border:1px solid var(--borde); border-radius:12px;
+      background:var(--fondo); color:var(--texto); font:inherit; }
+    button, .boton { background:var(--acento); color:#fff; border:0; border-radius:14px; padding:12px 18px;
+      font:600 1rem var(--cuerpo); cursor:pointer; text-decoration:none; display:inline-block; text-align:center; }
+    button:active, .boton:active { transform:scale(.98); }
+    button.sec, .boton.sec { background:transparent; color:var(--acento); border:2px solid var(--acento); }
+    button:disabled { opacity:.4; }
+    button:focus-visible, a:focus-visible { outline:3px solid var(--mango); outline-offset:2px; }
+
+    /* ---- test y sesión: pantalla completa ---- */
+    .opcion { display:flex; gap:10px; align-items:center; margin:5px 0; padding:8px 12px; font-size:15px; line-height:1.3;
+              border:1px solid var(--borde); border-radius:12px; cursor:pointer; }
+    .opcion:has(input:checked) { border-color:var(--acento); background:var(--acento-claro); }
+    .opcion input { flex:none; width:18px; height:18px; accent-color:var(--acento); }
+    .progreso { height:6px; background:var(--borde); border-radius:4px; margin-bottom:8px; overflow:hidden; }
+    .progreso div { height:100%; background:var(--acento); transition:width .25s; }
+    body.compacto header.barra { display:none; }
+    body.compacto main { height:100vh; height:100dvh; display:flex; flex-direction:column; padding-top:10px; padding-bottom:12px; }
+    body.compacto main &gt; form, body.compacto #pasos { flex:1; min-height:0; display:flex; flex-direction:column; }
+    body.compacto .tarjeta { flex:1; min-height:0; display:flex; flex-direction:column; margin-bottom:8px; }
+    .mediabox { flex:1; min-height:120px; display:grid; grid-template-rows:minmax(0,1.5fr) minmax(0,1fr); gap:8px; margin:8px 0; }
+    .mediabox.solo { grid-template-rows:minmax(0,1fr); }
+    .celda { container-type:size; min-height:0; display:flex; align-items:center; justify-content:center; }
+    .video { position:relative; aspect-ratio:16/9; width:min(100cqw, 100cqh * 1.7778); border-radius:10px; overflow:hidden; background:#000; }
+    .video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+    img.media { max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
+
+    /* ---- barra inferior ---- */
+    nav.inferior { position:fixed; left:0; right:0; bottom:0; z-index:20; display:flex; justify-content:center; gap:6px;
+      padding:8px 12px calc(8px + env(safe-area-inset-bottom)); background:var(--tarjeta); border-top:1px solid var(--borde); }
+    nav.inferior a { flex:1; max-width:170px; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 4px;
+      border-radius:14px; color:var(--suave); text-decoration:none; font:600 .78rem var(--cuerpo); }
+    nav.inferior a svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    nav.inferior a.activo { color:var(--acento-osc); background:var(--acento-claro); }
+    @media (prefers-color-scheme: dark) { nav.inferior a.activo { color:var(--acento); } }
+    @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
   &lt;/style&gt;
 &lt;/head&gt;
-&lt;body&gt;
-  &lt;header&gt;
+&lt;body class=&quot;{% block bodyclass %}{% endblock %}&quot;&gt;
+  &lt;header class=&quot;barra&quot;&gt;
     &lt;a class=&quot;logo&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;FLEXI&lt;/a&gt;
-    &lt;nav&gt;
-      {% if session.get(&#x27;access_token&#x27;) %}
-        &lt;a href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Hacer el test&lt;/a&gt;
-        &lt;a href=&quot;{{ url_for(&#x27;salir&#x27;) }}&quot;&gt;Salir ({{ session.get(&#x27;nombre&#x27;) }})&lt;/a&gt;
-      {% endif %}
-    &lt;/nav&gt;
+    {% if session.get(&#x27;access_token&#x27;) %}&lt;span&gt;Hola, {{ session.get(&#x27;nombre&#x27;) }}&lt;/span&gt;{% endif %}
   &lt;/header&gt;
   &lt;main&gt;
     {% for mensaje in get_flashed_messages() %}&lt;div class=&quot;aviso&quot;&gt;{{ mensaje }}&lt;/div&gt;{% endfor %}
     {% block contenido %}{% endblock %}
   &lt;/main&gt;
+  {% block nav %}{% endblock %}
 &lt;/body&gt;
 &lt;/html&gt;
 </code></pre></section>
-<section id="f3"><h2>templates/inicio.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+<section id="f3"><h2>templates/_nav.html</h2><pre><code>{% macro barra_nav(activo) %}
+&lt;nav class=&quot;inferior&quot; aria-label=&quot;Secciones&quot;&gt;
+  &lt;a href=&quot;{{ url_for(&#x27;perfil&#x27;) }}&quot; class=&quot;{{ &#x27;activo&#x27; if activo == &#x27;perfil&#x27; }}&quot; {% if activo == &#x27;perfil&#x27; %}aria-current=&quot;page&quot;{% endif %}&gt;
+    &lt;svg viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;8&quot; r=&quot;4&quot;/&gt;&lt;path d=&quot;M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7&quot;/&gt;&lt;/svg&gt;Perfil
+  &lt;/a&gt;
+  &lt;a href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; class=&quot;{{ &#x27;activo&#x27; if activo == &#x27;plan&#x27; }}&quot; {% if activo == &#x27;plan&#x27; %}aria-current=&quot;page&quot;{% endif %}&gt;
+    &lt;svg viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3&quot; y=&quot;5&quot; width=&quot;18&quot; height=&quot;16&quot; rx=&quot;3&quot;/&gt;&lt;path d=&quot;M3 10h18M8 3v4M16 3v4&quot;/&gt;&lt;path d=&quot;m9 15 2 2 4-4&quot;/&gt;&lt;/svg&gt;Plan
+  &lt;/a&gt;
+  &lt;a href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; class=&quot;{{ &#x27;activo&#x27; if activo == &#x27;progreso&#x27; }}&quot; {% if activo == &#x27;progreso&#x27; %}aria-current=&quot;page&quot;{% endif %}&gt;
+    &lt;svg viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 20h18&quot;/&gt;&lt;path d=&quot;m4 15 5-5 4 4 7-8&quot;/&gt;&lt;path d=&quot;M16 6h4v4&quot;/&gt;&lt;/svg&gt;Progreso
+  &lt;/a&gt;
+&lt;/nav&gt;
+{% endmacro %}
+</code></pre></section>
+<section id="f4"><h2>templates/_media.html</h2><pre><code>{% macro media(foto, video, ini, fin, alt) %}
+{% set emb = video|yt_embed(ini, fin) %}
+{% if emb or foto %}
+&lt;div class=&quot;mediabox{% if not (emb and foto) %} solo{% endif %}&quot;&gt;
+  {% if emb %}
+  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;iframe src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; loading=&quot;lazy&quot; allow=&quot;accelerometer; encrypted-media; picture-in-picture&quot; allowfullscreen referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
+  {% endif %}
+  {% if foto %}
+  &lt;div class=&quot;celda&quot;&gt;&lt;img class=&quot;media&quot; src=&quot;{{ foto }}&quot; alt=&quot;Cómo hacer: {{ alt }} (posición inicial y final)&quot; loading=&quot;lazy&quot; onerror=&quot;this.parentNode.remove()&quot;&gt;&lt;/div&gt;
+  {% endif %}
+&lt;/div&gt;
+{% endif %}
+{% endmacro %}
+</code></pre></section>
+<section id="f5"><h2>templates/plan.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_nav.html&quot; import barra_nav %}
+{% block titulo %}Mi plan · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
 {% block contenido %}
 {% if not evaluacion %}
-  &lt;div class=&quot;tarjeta&quot;&gt;
-    &lt;h1&gt;Bienvenido a FLEXI&lt;/h1&gt;
-    &lt;p&gt;Empieza con un test rápido para conocer tu nivel de flexibilidad y recibir un plan a tu medida.&lt;/p&gt;
-    &lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Hacer el test&lt;/a&gt;
+  &lt;div class=&quot;tarjeta bienvenida&quot;&gt;
+    &lt;h1&gt;Empieza por el test&lt;/h1&gt;
+    &lt;p&gt;Son 8 preguntas cortas. Con tu resultado FLEXI te prepara un plan de 3 semanas con 3 sesiones por semana.&lt;/p&gt;
+    &lt;p&gt;&lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Hacer el test&lt;/a&gt;&lt;/p&gt;
+  &lt;/div&gt;
+{% elif not plan %}
+  &lt;div class=&quot;tarjeta bienvenida&quot;&gt;
+    &lt;h1&gt;Aún no hay plan para ti&lt;/h1&gt;
+    &lt;p&gt;No hemos encontrado un plan para tu nivel. Repite el test para generar uno nuevo.&lt;/p&gt;
+    &lt;p&gt;&lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Repetir el test&lt;/a&gt;&lt;/p&gt;
   &lt;/div&gt;
 {% else %}
-  &lt;div class=&quot;tarjeta&quot;&gt;
-    &lt;h1&gt;Tu plan&lt;/h1&gt;
-    &lt;p class=&quot;suave&quot;&gt;Nivel {{ evaluacion.nivel }} · Objetivo: {{ evaluacion.objetivo }}&lt;/p&gt;
-    {% if plan %}
-      &lt;h2&gt;{{ plan.nombre }}&lt;/h2&gt;
-      {% if sesiones %}
-        &lt;ul&gt;
-          {% for s in sesiones %}
-            &lt;li&gt;&lt;a href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=s.id) }}&quot;&gt;{{ s.nombre }}&lt;/a&gt;
-                {% if s.duracion %}&lt;span class=&quot;suave&quot;&gt;· {{ s.duracion }} min&lt;/span&gt;{% endif %}&lt;/li&gt;
-          {% endfor %}
-        &lt;/ul&gt;
-      {% else %}&lt;p class=&quot;suave&quot;&gt;Este plan todavía no tiene sesiones.&lt;/p&gt;{% endif %}
-    {% else %}
-      &lt;p&gt;No hay un plan disponible para tu nivel todavía.&lt;/p&gt;
-    {% endif %}
-    &lt;a href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;Repetir el test&lt;/a&gt;
+  &lt;div class=&quot;cabecera-plan&quot;&gt;
+    &lt;h1&gt;{{ plan.nombre }}&lt;/h1&gt;
+    &lt;p class=&quot;suave&quot;&gt;Plan de {{ plan.duracion or 3 }} semanas · 3 sesiones por semana (lun, mié y vie)&lt;/p&gt;
   &lt;/div&gt;
+
+  {% if siguiente %}
+  &lt;a class=&quot;hero {{ siguiente.cuando }}&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=siguiente.id) }}&quot;&gt;
+    &lt;div class=&quot;hero-texto&quot;&gt;
+      &lt;span class=&quot;hero-etiqueta&quot;&gt;{{ {&#x27;hoy&#x27;:&#x27;Te toca hoy&#x27;,&#x27;atrasada&#x27;:&#x27;Sesión pendiente&#x27;,&#x27;proxima&#x27;:&#x27;Tu próxima sesión&#x27;}[siguiente.cuando] }}&lt;/span&gt;
+      &lt;strong class=&quot;hero-titulo&quot;&gt;{{ siguiente.emoji }} {{ siguiente.zona }}&lt;/strong&gt;
+      &lt;span class=&quot;hero-meta&quot;&gt;Semana {{ siguiente.semana }}, sesión {{ siguiente.num }} · {{ siguiente.duracion }} min · {{ siguiente.dia_largo }} {{ siguiente.dia_num }} {{ siguiente.mes }}&lt;/span&gt;
+      &lt;span class=&quot;hero-boton&quot;&gt;{{ &#x27;Empezar sesión&#x27; if siguiente.cuando != &#x27;proxima&#x27; else &#x27;Empezar ya&#x27; }}&lt;/span&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;anillo-plan&quot; role=&quot;img&quot; aria-label=&quot;{{ hechas }} de {{ total }} sesiones hechas&quot;&gt;
+      &lt;svg viewBox=&quot;0 0 80 80&quot;&gt;&lt;circle cx=&quot;40&quot; cy=&quot;40&quot; r=&quot;34&quot; class=&quot;fondo&quot;/&gt;&lt;circle cx=&quot;40&quot; cy=&quot;40&quot; r=&quot;34&quot; class=&quot;valor&quot; style=&quot;stroke-dasharray:{{ (213.6 * hechas / total)|round(1) }} 213.6&quot;/&gt;&lt;/svg&gt;
+      &lt;b&gt;{{ hechas }}&lt;small&gt;/{{ total }}&lt;/small&gt;&lt;/b&gt;
+    &lt;/div&gt;
+  &lt;/a&gt;
+  {% endif %}
+
+  {% for sem in range(1, 4) %}
+  &lt;section class=&quot;semana&quot;&gt;
+    &lt;h2&gt;Semana {{ sem }}&lt;/h2&gt;
+    &lt;div class=&quot;dias&quot;&gt;
+      {% for s in sesiones if s.semana == sem %}
+      &lt;a class=&quot;dia {{ s.estado }}{{ &#x27; hoy&#x27; if s.es_hoy }}&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=s.id) }}&quot;
+         aria-label=&quot;Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, {{ s.dia_largo }} {{ s.dia_num }} {{ s.mes }}{{ &#x27;, hecha&#x27; if s.estado == &#x27;hecha&#x27; }}&quot;&gt;
+        &lt;span class=&quot;dia-fecha&quot;&gt;&lt;b&gt;{{ s.dia_corto }}&lt;/b&gt; {{ s.dia_num }}&lt;/span&gt;
+        &lt;span class=&quot;dia-emoji&quot;&gt;{{ s.emoji }}&lt;/span&gt;
+        &lt;span class=&quot;dia-zona&quot;&gt;{{ s.zona_corta }}&lt;/span&gt;
+        &lt;span class=&quot;dia-pie&quot;&gt;{% if s.estado == &#x27;hecha&#x27; %}Hecha {{ s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}&lt;/span&gt;
+      &lt;/a&gt;
+      {% endfor %}
+    &lt;/div&gt;
+  &lt;/section&gt;
+  {% endfor %}
+{% endif %}
+
+&lt;style&gt;
+  .cabecera-plan { margin:4px 0 12px; }
+  .cabecera-plan h1 { font-size:1.45rem; }
+  .bienvenida h1 { margin-bottom:6px; }
+
+  .hero { display:flex; align-items:center; gap:12px; justify-content:space-between; text-decoration:none; color:#fff;
+    background:linear-gradient(120deg, var(--acento-osc), var(--ciruela)); border-radius:20px; padding:16px; margin-bottom:14px; }
+  .hero.hoy { background:linear-gradient(120deg, #0a5c64, #3b2a5c); box-shadow:0 0 0 3px var(--mango); }
+  .hero.atrasada { background:linear-gradient(120deg, #8a3a2f, #3b2a5c); }
+  .hero-texto { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .hero-etiqueta { font-weight:600; color:var(--mango); }
+  .hero-titulo { font:800 1.45rem/1.15 var(--tit); }
+  .hero-meta { font-size:.88rem; opacity:.9; }
+  .hero-boton { align-self:flex-start; margin-top:8px; background:var(--mango); color:#3b2a1c; font-weight:700; padding:9px 16px; border-radius:12px; }
+  .anillo-plan { position:relative; width:74px; height:74px; flex:none; }
+  .anillo-plan svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .anillo-plan circle { fill:none; stroke-width:8; }
+  .anillo-plan .fondo { stroke:rgba(255,255,255,.22); }
+  .anillo-plan .valor { stroke:var(--mango); stroke-linecap:round; }
+  .anillo-plan b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 1.25rem var(--tit); }
+  .anillo-plan small { font-size:.7rem; opacity:.8; font-weight:600; }
+
+  .semana { margin-bottom:10px; }
+  .semana h2 { font-size:1rem; margin-bottom:6px; color:var(--suave); }
+  .dias { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .dia { display:flex; flex-direction:column; align-items:center; gap:1px; text-align:center; text-decoration:none; color:var(--texto);
+    background:var(--tarjeta); border:2px solid var(--borde); border-radius:16px; padding:8px 4px 8px; min-height:92px; }
+  .dia-fecha { font-size:.82rem; color:var(--suave); } .dia-fecha b { font-weight:700; color:var(--texto); text-transform:none; }
+  .dia-emoji { font-size:1.5rem; line-height:1.3; }
+  .dia-zona { font-size:.8rem; font-weight:600; line-height:1.15; }
+  .dia-pie { font-size:.74rem; color:var(--suave); margin-top:auto; }
+  .dia.hecha { background:var(--acento-claro); border-color:transparent; }
+  .dia.hecha .dia-pie { color:var(--acento-osc); font-weight:700; }
+  .dia.toca { border-color:var(--acento); }
+  .dia.hoy { background:var(--mango-claro); border-color:var(--mango); }
+  .dia.hoy .dia-pie { color:#8a5a00; font-weight:700; }
+  .dia.atrasada { border-style:dashed; border-color:var(--coral); }
+  @media (prefers-color-scheme: dark) { .dia.hoy .dia-pie { color:var(--mango); } }
+&lt;/style&gt;
+{% endblock %}
+{% block nav %}{{ barra_nav(&#x27;plan&#x27;) }}{% endblock %}
+</code></pre></section>
+<section id="f6"><h2>templates/sesion.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_media.html&quot; import media %}
+{% block titulo %}{{ zona }} · FLEXI{% endblock %}
+{% block bodyclass %}compacto{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;cab&quot;&gt;
+  &lt;a class=&quot;salir&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Salir de la sesión&quot;&gt;✕&lt;/a&gt;
+  &lt;span id=&quot;contador&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
+  &lt;span class=&quot;suave&quot;&gt;S{{ semana }} · {{ num }}&lt;/span&gt;
+&lt;/div&gt;
+&lt;div class=&quot;progreso&quot;&gt;&lt;div id=&quot;barra&quot; style=&quot;width:0&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;div id=&quot;pasos&quot;&gt;
+{% for t in tareas %}
+  {% set d = t.dosis %}
+  &lt;section class=&quot;tarjeta paso&quot; data-modo=&quot;{{ d.modo }}&quot; data-series=&quot;{{ d.series }}&quot; data-valor=&quot;{{ d.valor }}&quot;
+           data-lado=&quot;{{ 1 if d.lado else 0 }}&quot; data-ritmo=&quot;{{ d.ritmo or 0 }}&quot; {% if not loop.first %}hidden{% endif %}&gt;
+    &lt;h2&gt;{{ t.nombre }}&lt;/h2&gt;
+    {{ media(t.media_url, t.video_url, t.video_inicio, t.video_fin, t.nombre) }}
+    &lt;div class=&quot;crono&quot;&gt;
+      &lt;div class=&quot;anillo&quot; role=&quot;timer&quot; aria-live=&quot;off&quot;&gt;
+        &lt;svg viewBox=&quot;0 0 100 100&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;44&quot; class=&quot;fondo&quot;/&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;44&quot; class=&quot;valor&quot; stroke-dasharray=&quot;276.5&quot; stroke-dashoffset=&quot;0&quot;/&gt;&lt;/svg&gt;
+        &lt;b class=&quot;num&quot;&gt;{% if d.modo == &#x27;reps&#x27; %}0{% else %}{{ d.valor }}{% endif %}&lt;/b&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;info&quot;&gt;
+        &lt;strong class=&quot;fase&quot;&gt;
+          {%- if d.modo == &#x27;reps&#x27; %}{{ d.series }} × {{ d.valor }} repeticiones
+          {%- elif d.modo == &#x27;pnf&#x27; %}{{ d.series }} rondas de {{ d.valor }} s
+          {%- elif d.modo == &#x27;tiempo&#x27; %}{{ d.series }} × {{ d.valor }} s{% else %}Sin cronómetro{% endif %}
+          {%- if d.lado %} por lado{% endif %}&lt;/strong&gt;
+        &lt;span class=&quot;sub suave&quot;&gt;
+          {%- if d.modo == &#x27;reps&#x27; %}Ritmo {{ d.velocidad }}: un toque cada {{ d.ritmo }} s{% elif d.modo == &#x27;pnf&#x27; %}10 s estirar · 5 s contraer · resto profundizar{% elif d.modo == &#x27;tiempo&#x27; %}Mantén la postura sin rebotes{% endif %}&lt;/span&gt;
+      &lt;/div&gt;
+      {% if d.modo != &#x27;libre&#x27; %}
+      &lt;button type=&quot;button&quot; class=&quot;inicio&quot;&gt;Iniciar&lt;/button&gt;
+      {% endif %}
+    &lt;/div&gt;
+  &lt;/section&gt;
+{% else %}
+  &lt;p class=&quot;suave&quot;&gt;Esta sesión todavía no tiene tareas.&lt;/p&gt;
+{% endfor %}
+
+  &lt;section class=&quot;tarjeta paso final&quot; {% if tareas %}hidden{% endif %}&gt;
+    &lt;h2&gt;¿Cómo te ha resultado la sesión?&lt;/h2&gt;
+    &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;registrar_sesion&#x27;, sesion_id=sesion.id) }}&quot; id=&quot;registro&quot;&gt;
+      &lt;div class=&quot;caras&quot; role=&quot;radiogroup&quot; aria-label=&quot;Dificultad percibida&quot;&gt;
+        {% for n, (cara, texto) in caras.items() %}
+        &lt;label class=&quot;cara c{{ n }}&quot;&gt;
+          &lt;input type=&quot;radio&quot; name=&quot;dificultad&quot; value=&quot;{{ n }}&quot; required&gt;
+          &lt;span class=&quot;emo&quot;&gt;{{ cara }}&lt;/span&gt;&lt;span class=&quot;txt&quot;&gt;{{ texto }}&lt;/span&gt;
+        &lt;/label&gt;
+        {% endfor %}
+      &lt;/div&gt;
+      &lt;p id=&quot;eleccion&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;Toca la cara que mejor lo resume&lt;/p&gt;
+      &lt;button type=&quot;submit&quot; id=&quot;terminar&quot; disabled&gt;Terminar sesión&lt;/button&gt;
+    &lt;/form&gt;
+  &lt;/section&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;nav-pasos&quot; id=&quot;nav&quot;&gt;
+  &lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;ant&quot;&gt;← Anterior&lt;/button&gt;
+  &lt;button type=&quot;button&quot; id=&quot;sig&quot;&gt;Siguiente →&lt;/button&gt;
+&lt;/div&gt;
+
+&lt;style&gt;
+  .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
+  #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
+  .nav-pasos { display:flex; gap:10px; } .nav-pasos button { flex:1; }
+  .crono { display:grid; grid-template-columns:84px 1fr; gap:4px 12px; align-items:center; padding-top:4px; }
+  .crono .inicio { grid-column:1 / -1; padding:14px; font-size:1.1rem; }
+  .anillo { position:relative; width:84px; height:84px; }
+  .anillo svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .anillo circle { fill:none; stroke-width:9; }
+  .anillo .fondo { stroke:var(--borde); }
+  .anillo .valor { stroke:var(--acento); stroke-linecap:round; transition:stroke-dashoffset .12s linear; }
+  .anillo .num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 1.9rem var(--tit); font-variant-numeric:tabular-nums; }
+  .info { display:flex; flex-direction:column; gap:2px; min-width:0; } .info .sub { font-size:.85rem; }
+  .paso.trabajo .anillo .valor { stroke:var(--acento); } .paso.trabajo .fase { color:var(--acento-osc); }
+  .paso.descanso .anillo .valor { stroke:var(--mango); } .paso.descanso .fase { color:#8a5a00; }
+  .paso.contraccion .anillo .valor { stroke:var(--coral); } .paso.contraccion .fase { color:var(--coral); }
+  .paso.prep .anillo .valor { stroke:var(--ciruela); }
+  .paso.hecho .anillo .valor { stroke:var(--verde); }
+  @media (prefers-color-scheme: dark) { .paso.descanso .fase, .paso.trabajo .fase { color:var(--mango); } }
+
+  .final form { flex:1; display:flex; flex-direction:column; justify-content:center; gap:14px; }
+  .caras { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .cara { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0 8px; border:2px solid var(--borde);
+    border-radius:16px; background:var(--tarjeta); cursor:pointer; transition:transform .15s, background .15s, border-color .15s; }
+  .cara input { position:absolute; opacity:0; inset:0; cursor:pointer; }
+  .cara .emo { font-size:2rem; line-height:1; } .cara .txt { font-size:.68rem; font-weight:600; color:var(--suave); text-align:center; line-height:1.1; }
+  .cara:has(input:checked) { transform:translateY(-6px) scale(1.08); border-color:var(--texto); }
+  .cara:has(input:checked) .txt { color:var(--texto); }
+  .cara:has(input:focus-visible) { outline:3px solid var(--mango); outline-offset:2px; }
+  .cara.c1:has(input:checked) { background:#c9f0dc; } .cara.c2:has(input:checked) { background:#e2f3c8; }
+  .cara.c3:has(input:checked) { background:#fff1cf; } .cara.c4:has(input:checked) { background:#ffd9b8; }
+  .cara.c5:has(input:checked) { background:#ffc4bb; }
+  .cara:has(input:checked) .txt { color:#0f2a3d; }
+  #eleccion { text-align:center; margin:0; min-height:1.3em; }
+  @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
+&lt;/style&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;sesion.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f7"><h2>templates/progreso.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_nav.html&quot; import barra_nav %}
+{% block titulo %}Progreso · FLEXI{% endblock %}
+{% block bodyclass %}conNav fijo{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;resumen&quot;&gt;
+  &lt;div&gt;&lt;b&gt;{{ sesiones|length }}&lt;/b&gt;&lt;span&gt;sesiones&lt;/span&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;b&gt;{{ ((sesiones|sum(attribute=&#x27;dificultad&#x27;)) / sesiones|length)|round(1) if sesiones else &#x27;–&#x27; }}&lt;/b&gt;&lt;span&gt;dificultad media&lt;/span&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;b&gt;{{ niveles|length }}&lt;/b&gt;&lt;span&gt;tests&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;tabs&quot; role=&quot;tablist&quot;&gt;
+  &lt;button type=&quot;button&quot; role=&quot;tab&quot; aria-selected=&quot;true&quot; data-g=&quot;g1&quot;&gt;Sesiones y dificultad&lt;/button&gt;
+  &lt;button type=&quot;button&quot; role=&quot;tab&quot; aria-selected=&quot;false&quot; data-g=&quot;g2&quot;&gt;Niveles y planes&lt;/button&gt;
+&lt;/div&gt;
+&lt;div class=&quot;graficas&quot;&gt;
+  &lt;div id=&quot;g1&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Dificultad de cada sesión&quot;&gt;&lt;/div&gt;
+  &lt;div id=&quot;g2&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Evolución de tu puntuación y planes&quot; hidden&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones&lt;/h2&gt;
+&lt;ol class=&quot;registro&quot; id=&quot;registro&quot;&gt;
+  {% for s in sesiones|reverse %}
+  &lt;li data-n=&quot;{{ s.n }}&quot; class=&quot;d{{ s.dificultad }}&quot;&gt;
+    &lt;span class=&quot;r-cara&quot;&gt;{{ s.cara }}&lt;/span&gt;
+    &lt;span class=&quot;r-txt&quot;&gt;&lt;b&gt;{{ s.emoji }} {{ s.zona }}&lt;/b&gt;&lt;small&gt;Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}&lt;/small&gt;&lt;/span&gt;
+    &lt;span class=&quot;r-niv&quot;&gt;{{ s.texto }}&lt;/span&gt;
+  &lt;/li&gt;
+  {% else %}
+  &lt;li class=&quot;vacio&quot;&gt;Aún no has registrado ninguna sesión. Cuando termines una, aparecerá aquí con su dificultad.&lt;/li&gt;
+  {% endfor %}
+&lt;/ol&gt;
+
+&lt;script&gt;window.FLEXI_DATOS = {{ {&#x27;sesiones&#x27;: sesiones, &#x27;niveles&#x27;: niveles}|tojson }};&lt;/script&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;progreso.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+
+&lt;style&gt;
+  body.fijo { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+  body.fijo main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:84px; }
+  .resumen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
+  .resumen div { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:6px; text-align:center; display:flex; flex-direction:column; }
+  .resumen b { font:800 1.35rem var(--tit); } .resumen span { font-size:.72rem; color:var(--suave); }
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+  .tabs button { background:var(--tarjeta); color:var(--suave); border:2px solid var(--borde); padding:8px 4px; font-size:.82rem; border-radius:12px; }
+  .tabs button[aria-selected=true] { background:var(--acento-claro); color:var(--acento-osc); border-color:var(--acento); }
+  .grafica { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:6px 4px 2px; }
+  .grafica svg { display:block; width:100%; height:auto; max-height:26vh; }
+  .grafica .vacio { padding:26px 12px; text-align:center; color:var(--suave); }
+  .reg-tit { font-size:1rem; margin:10px 0 6px; }
+  .registro { list-style:none; margin:0; padding:0; flex:1; min-height:90px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+  .registro li { display:flex; align-items:center; gap:10px; background:var(--tarjeta); border:1px solid var(--borde); border-left:6px solid var(--borde); border-radius:12px; padding:7px 10px; transition:background .2s; }
+  .registro li.vacio { color:var(--suave); display:block; border-left-width:1px; }
+  .registro li.d1{border-left-color:#2e9e6a} .registro li.d2{border-left-color:#8cc84b} .registro li.d3{border-left-color:#ffb627}
+  .registro li.d4{border-left-color:#ff8a3d} .registro li.d5{border-left-color:#ff4d4d}
+  .registro li.sel { background:var(--mango-claro); }
+  .r-cara { font-size:1.6rem; } .r-txt { display:flex; flex-direction:column; flex:1; min-width:0; } .r-txt small { color:var(--suave); }
+  .r-niv { font-size:.78rem; font-weight:600; color:var(--suave); }
+&lt;/style&gt;
+{% endblock %}
+{% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
+</code></pre></section>
+<section id="f8"><h2>templates/perfil.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_nav.html&quot; import barra_nav %}
+{% block titulo %}Perfil · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;perfil-cab&quot;&gt;
+  &lt;div class=&quot;avatar&quot; aria-hidden=&quot;true&quot;&gt;{{ (session.get(&#x27;nombre&#x27;) or &#x27;?&#x27;)[:1]|upper }}&lt;/div&gt;
+  &lt;div&gt;
+    &lt;h1&gt;{{ session.get(&#x27;nombre&#x27;) }}&lt;/h1&gt;
+    &lt;p class=&quot;suave&quot;&gt;{{ correo or &#x27;&#x27; }}&lt;/p&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+{% if evaluacion %}
+&lt;div class=&quot;nivel nivel-{{ evaluacion.nivel }}&quot;&gt;
+  &lt;span class=&quot;nivel-etq&quot;&gt;Tu nivel actual&lt;/span&gt;
+  &lt;strong&gt;{{ {&#x27;bajo&#x27;:&#x27;🌱&#x27;,&#x27;medio&#x27;:&#x27;🌿&#x27;,&#x27;alto&#x27;:&#x27;🌳&#x27;}.get(evaluacion.nivel, &#x27;&#x27;) }} {{ evaluacion.nivel|capitalize }}&lt;/strong&gt;
+  &lt;span class=&quot;nivel-pts&quot;&gt;{{ evaluacion.puntuacion_final }} de 21 puntos&lt;/span&gt;
+&lt;/div&gt;
+&lt;div class=&quot;datos&quot;&gt;
+  &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Objetivo&lt;/span&gt;&lt;b&gt;{{ evaluacion.objetivo }}&lt;/b&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Plan&lt;/span&gt;&lt;b&gt;{{ plan.nombre if plan else &#x27;Sin plan&#x27; }}&lt;/b&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Sesiones&lt;/span&gt;&lt;b&gt;{{ hechas }} de {{ total }} hechas&lt;/b&gt;&lt;/div&gt;
+&lt;/div&gt;
+{% else %}
+&lt;div class=&quot;tarjeta&quot;&gt;&lt;p&gt;Todavía no has hecho el test. Con él FLEXI calcula tu nivel y tu objetivo.&lt;/p&gt;&lt;/div&gt;
 {% endif %}
 
 &lt;div class=&quot;tarjeta&quot;&gt;
-  &lt;h2&gt;Últimas sesiones&lt;/h2&gt;
-  {% if registros %}
-    &lt;ul&gt;
-      {% for r in registros %}
-        &lt;li&gt;{{ r.sesiones.nombre }} · {{ r.fecha_sesion[:10] }}
-            &lt;span class=&quot;suave&quot;&gt;· dificultad {{ r.dificultad_percibida }}/5&lt;/span&gt;&lt;/li&gt;
-      {% endfor %}
-    &lt;/ul&gt;
-  {% else %}&lt;p class=&quot;suave&quot;&gt;Aún no has registrado ninguna sesión.&lt;/p&gt;{% endif %}
+  &lt;h2&gt;Datos de la cuenta&lt;/h2&gt;
+  &lt;dl class=&quot;cuenta&quot;&gt;
+    &lt;dt&gt;Usuario&lt;/dt&gt;&lt;dd&gt;{{ session.get(&#x27;nombre&#x27;) }}&lt;/dd&gt;
+    &lt;dt&gt;Correo&lt;/dt&gt;&lt;dd&gt;{{ correo or &#x27;—&#x27; }}&lt;/dd&gt;
+  &lt;/dl&gt;
+&lt;/div&gt;
+
+&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot; onclick=&quot;return confirm(&#x27;Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?&#x27;)&quot;&gt;🔁 Repetir el test&lt;/a&gt;
+&lt;a class=&quot;boton sec&quot; href=&quot;{{ url_for(&#x27;salir&#x27;) }}&quot;&gt;Cerrar sesión&lt;/a&gt;
+
+&lt;style&gt;
+  .perfil-cab { display:flex; align-items:center; gap:14px; margin:4px 0 14px; }
+  .avatar { width:62px; height:62px; border-radius:50%; background:linear-gradient(135deg,var(--acento),var(--ciruela)); color:#fff;
+    display:flex; align-items:center; justify-content:center; font:800 1.9rem var(--tit); flex:none; }
+  .perfil-cab h1 { font-size:1.4rem; margin:0; } .perfil-cab p { margin:0; word-break:break-all; }
+  .nivel { display:flex; flex-direction:column; border-radius:20px; padding:16px; color:#fff; margin-bottom:10px;
+    background:linear-gradient(120deg,#0a5c64,#3b2a5c); }
+  .nivel strong { font:800 1.9rem var(--tit); } .nivel-etq { color:var(--mango); font-weight:600; } .nivel-pts { opacity:.85; font-size:.9rem; }
+  .datos { display:grid; gap:8px; margin-bottom:12px; }
+  .datos div { display:flex; justify-content:space-between; gap:12px; background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:10px 14px; }
+  .datos b { text-align:right; font-weight:600; }
+  .cuenta { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:8px 0 0; } .cuenta dt { color:var(--suave); } .cuenta dd { margin:0; font-weight:600; word-break:break-all; }
+  .boton { display:block; text-align:center; text-decoration:none; margin-bottom:8px; }
+  .boton.rep { background:var(--mango); color:#3b2a1c; font-weight:700; }
+&lt;/style&gt;
+{% endblock %}
+{% block nav %}{{ barra_nav(&#x27;perfil&#x27;) }}{% endblock %}
+</code></pre></section>
+<section id="f9"><h2>templates/test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_media.html&quot; import media %}
+{% block titulo %}Test · FLEXI{% endblock %}
+{% block bodyclass %}compacto{% endblock %}
+{% block contenido %}
+&lt;p class=&quot;suave&quot; style=&quot;display:flex;justify-content:space-between;margin:0 0 4px&quot;&gt;
+  &lt;span&gt;Pregunta {{ n }} de {{ total }}&lt;/span&gt;
+  {% if n &gt; 1 %}&lt;a class=&quot;suave&quot; href=&quot;{{ url_for(&#x27;test_paso&#x27;, n=n - 1) }}&quot;&gt;← Anterior&lt;/a&gt;{% endif %}
+&lt;/p&gt;
+&lt;div class=&quot;progreso&quot; role=&quot;progressbar&quot; aria-valuemin=&quot;1&quot; aria-valuemax=&quot;{{ total }}&quot; aria-valuenow=&quot;{{ n }}&quot;&gt;
+  &lt;div style=&quot;width: {{ (n / total * 100)|round|int }}%&quot;&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;form method=&quot;post&quot; id=&quot;paso&quot;&gt;
+  &lt;div class=&quot;tarjeta&quot;&gt;
+    &lt;h2 style=&quot;font-size:.9rem;font-weight:600;line-height:1.3&quot;&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
+    {{ media(foto, video, v_ini, v_fin, titulo[:60]) }}
+    {% for o in opciones %}
+      &lt;label class=&quot;opcion&quot;&gt;
+        &lt;input type=&quot;radio&quot; name=&quot;opcion&quot; value=&quot;{{ o.valor }}&quot; {% if o.valor == actual %}checked{% endif %}
+               required onclick=&quot;document.getElementById(&#x27;paso&#x27;).submit()&quot;&gt;
+        &lt;span&gt;{{ o.texto }}&lt;/span&gt;
+      &lt;/label&gt;
+    {% endfor %}
+  &lt;/div&gt;
+  &lt;noscript&gt;&lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
+&lt;/form&gt;
+{% endblock %}
+</code></pre></section>
+<section id="f10"><h2>templates/resultado.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}Resultado · FLEXI{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;tarjeta&quot;&gt;
+  &lt;h1&gt;Tu nivel: {{ evaluacion.nivel }}&lt;/h1&gt;
+  &lt;p&gt;Puntuación: {{ evaluacion.puntuacion_final }} · Objetivo: {{ evaluacion.objetivo }}&lt;/p&gt;
+  {% if plan %}
+    &lt;p&gt;Plan asignado: &lt;strong&gt;{{ plan.nombre }}&lt;/strong&gt;&lt;/p&gt;
+  {% else %}
+    &lt;p class=&quot;suave&quot;&gt;Todavía no hay un plan para este nivel.&lt;/p&gt;
+  {% endif %}
+  &lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;Ir a mi plan&lt;/a&gt;
 &lt;/div&gt;
 {% endblock %}
 </code></pre></section>
-<section id="f4"><h2>templates/login.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+<section id="f11"><h2>templates/login.html</h2><pre><code>{% extends &quot;base.html&quot; %}
 {% block titulo %}Entrar · FLEXI{% endblock %}
 {% block contenido %}
 &lt;div class=&quot;tarjeta&quot;&gt;
@@ -464,7 +1023,7 @@ gunicorn&gt;=22.0
 &lt;/div&gt;
 {% endblock %}
 </code></pre></section>
-<section id="f5"><h2>templates/registro.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+<section id="f12"><h2>templates/registro.html</h2><pre><code>{% extends &quot;base.html&quot; %}
 {% block titulo %}Registro · FLEXI{% endblock %}
 {% block contenido %}
 &lt;div class=&quot;tarjeta&quot;&gt;
@@ -482,83 +1041,284 @@ gunicorn&gt;=22.0
 &lt;/div&gt;
 {% endblock %}
 </code></pre></section>
-<section id="f6"><h2>templates/test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% block titulo %}Test · FLEXI{% endblock %}
-{% block contenido %}
-&lt;p class=&quot;suave&quot;&gt;Pregunta {{ n }} de {{ total }}&lt;/p&gt;
-&lt;div class=&quot;progreso&quot; role=&quot;progressbar&quot; aria-valuemin=&quot;1&quot; aria-valuemax=&quot;{{ total }}&quot; aria-valuenow=&quot;{{ n }}&quot;&gt;
-  &lt;div style=&quot;width: {{ (n / total * 100)|round|int }}%&quot;&gt;&lt;/div&gt;
-&lt;/div&gt;
+<section id="f13"><h2>static/sesion.js</h2><pre><code>/* FLEXI · sesión guiada: cronómetro, contador con sonido y registro de dificultad */
+(function () {
+  &quot;use strict&quot;;
+  var pasos = Array.prototype.slice.call(document.querySelectorAll(&quot;#pasos .paso&quot;));
+  var n = pasos.length, i = 0;
+  var ant = document.getElementById(&quot;ant&quot;), sig = document.getElementById(&quot;sig&quot;),
+      cont = document.getElementById(&quot;contador&quot;), barra = document.getElementById(&quot;barra&quot;);
+  var ctx = null, wake = null, activo = null;
 
-&lt;form method=&quot;post&quot; id=&quot;paso&quot;&gt;
-  &lt;div class=&quot;tarjeta&quot;&gt;
-    &lt;h2&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
-    {% if foto %}&lt;img class=&quot;media&quot; src=&quot;{{ foto }}&quot; alt=&quot;Imagen del ejercicio&quot; onerror=&quot;this.remove()&quot;&gt;{% endif %}
-    {% for o in opciones %}
-      &lt;label class=&quot;opcion&quot;&gt;
-        &lt;input type=&quot;radio&quot; name=&quot;opcion&quot; value=&quot;{{ o.valor }}&quot; {% if o.valor == actual %}checked{% endif %}
-               required onclick=&quot;document.getElementById(&#x27;paso&#x27;).submit()&quot;&gt;
-        &lt;span&gt;{{ o.texto }}&lt;/span&gt;
-      &lt;/label&gt;
-    {% endfor %}
-  &lt;/div&gt;
-  {% if n &gt; 1 %}&lt;p&gt;&lt;a class=&quot;suave&quot; href=&quot;{{ url_for(&#x27;test_paso&#x27;, n=n - 1) }}&quot;&gt;← Anterior&lt;/a&gt;&lt;/p&gt;{% endif %}
-  &lt;noscript&gt;&lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
-&lt;/form&gt;
-{% endblock %}
+  /* ---------- sonido ---------- */
+  function audio() {
+    if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) ctx = new AC(); }
+    if (ctx &amp;&amp; ctx.state === &quot;suspended&quot;) ctx.resume();
+    return ctx;
+  }
+  function pitido(freq, dur, vol) {
+    var a = audio(); if (!a) return;
+    var o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+    o.type = &quot;sine&quot;; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.35, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  var sonido = {
+    tic: function () { pitido(660, 0.09, 0.3); },
+    acento: function () { pitido(880, 0.14, 0.45); },
+    cuenta: function () { pitido(520, 0.1, 0.3); },
+    cambio: function () { pitido(740, 0.18, 0.4); },
+    fin: function () { pitido(660, 0.15, 0.4); setTimeout(function () { pitido(880, 0.15, 0.4); }, 160);
+                       setTimeout(function () { pitido(1175, 0.3, 0.4); }, 320); }
+  };
+  function vibrar(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+  function pantallaEncendida(on) {
+    try {
+      if (on &amp;&amp; navigator.wakeLock) navigator.wakeLock.request(&quot;screen&quot;).then(function (w) { wake = w; }, function () {});
+      else if (!on &amp;&amp; wake) { wake.release(); wake = null; }
+    } catch (e) {}
+  }
+
+  /* ---------- fases de un ejercicio ---------- */
+  var LADOS = [&quot;lado derecho&quot;, &quot;lado izquierdo&quot;];
+  function construirFases(p) {
+    var modo = p.dataset.modo, series = +p.dataset.series || 1, valor = +p.dataset.valor || 0,
+        lado = p.dataset.lado === &quot;1&quot;, ritmo = +p.dataset.ritmo || 3, f = [];
+    var unidades = [];
+    for (var s = 1; s &lt;= series; s++) for (var l = 0; l &lt; (lado ? 2 : 1); l++)
+      unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
+    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: 3, sub: &quot;Colócate en la postura&quot; });
+    unidades.forEach(function (u, k) {
+      var et = &quot;Serie &quot; + u.serie + &quot; de &quot; + series + (u.lado ? &quot; · &quot; + u.lado : &quot;&quot;);
+      if (modo === &quot;tiempo&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;¡Mantén!&quot;, dur: valor, sub: et });
+      else if (modo === &quot;pnf&quot;) {
+        var prof = Math.max(valor - 15, 5);
+        f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Estira&quot;, dur: 10, sub: et });
+        f.push({ tipo: &quot;contraccion&quot;, nombre: &quot;Contrae suave&quot;, dur: 5, sub: et });
+        f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Profundiza&quot;, dur: prof, sub: et });
+      } else if (modo === &quot;reps&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Sigue el ritmo&quot;, dur: valor * ritmo, reps: valor, ritmo: ritmo, sub: et });
+      if (k &lt; unidades.length - 1) {
+        var cambia = u.serie === unidades[k + 1].serie;
+        f.push({ tipo: &quot;descanso&quot;, nombre: cambia ? &quot;Cambia de lado&quot; : &quot;Descansa&quot;, dur: cambia ? 5 : 8, sub: &quot;Siguiente: &quot; + (function () { var q = unidades[k + 1]; return &quot;serie &quot; + q.serie + (q.lado ? &quot; · &quot; + q.lado : &quot;&quot;); })() });
+      }
+    });
+    return f;
+  }
+
+  /* ---------- cronómetro ---------- */
+  function Crono(p) {
+    var self = this;
+    this.p = p; this.fases = construirFases(p); this.k = 0; this.estado = &quot;parado&quot;;
+    this.ini = 0; this.acum = 0; this.ult = -1; this.timer = null;
+    this.btn = p.querySelector(&quot;.inicio&quot;); this.num = p.querySelector(&quot;.num&quot;);
+    this.fase = p.querySelector(&quot;.fase&quot;); this.sub = p.querySelector(&quot;.sub&quot;);
+    this.aro = p.querySelector(&quot;.anillo .valor&quot;);
+    this.total = this.fases.reduce(function (a, x) { return a + x.dur; }, 0);
+    if (this.btn) this.btn.onclick = function () { self.alternar(); };
+  }
+  Crono.prototype.alternar = function () {
+    if (this.estado === &quot;parado&quot; || this.estado === &quot;hecho&quot;) {
+      audio(); pantallaEncendida(true);
+      if (this.estado === &quot;hecho&quot;) { this.k = 0; }
+      this.acum = 0; this.ult = -1; this.arrancar(); sonido.cambio();
+    } else if (this.estado === &quot;corre&quot;) {
+      this.acum += (performance.now() - this.ini) / 1000; this.estado = &quot;pausa&quot;;
+      clearInterval(this.timer); this.btn.textContent = &quot;Continuar&quot;; this.p.classList.remove(&quot;trabajo&quot;);
+    } else { audio(); this.arrancar(); }
+  };
+  Crono.prototype.arrancar = function () {
+    var self = this; this.estado = &quot;corre&quot;; this.ini = performance.now();
+    this.btn.textContent = &quot;Pausar&quot;; this.pintarFase();
+    clearInterval(this.timer); this.timer = setInterval(function () { self.tic(); }, 100);
+  };
+  Crono.prototype.pintarFase = function () {
+    var f = this.fases[this.k]; if (!f) return;
+    this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;, &quot;hecho&quot;);
+    this.p.classList.add(f.tipo);
+    this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
+  };
+  Crono.prototype.tic = function () {
+    var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
+    if (t &gt;= f.dur) {
+      this.k++; this.acum = 0; this.ini = performance.now(); this.ult = -1;
+      if (this.k &gt;= this.fases.length) return this.terminar();
+      f = this.fases[this.k]; this.pintarFase();
+      if (f.tipo === &quot;trabajo&quot; || f.tipo === &quot;contraccion&quot;) { sonido.cambio(); vibrar(60); } else sonido.cuenta();
+      t = 0;
+    }
+    var restante = Math.ceil(f.dur - t);
+    if (f.reps) {
+      var hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1), pulso = Math.floor(t / f.ritmo);
+      this.num.textContent = hechas + &quot;/&quot; + f.reps;
+      if (pulso !== this.ult) { this.ult = pulso; (pulso === 0 ? sonido.acento : sonido.tic)(); }
+    } else {
+      this.num.textContent = restante;
+      if (restante !== this.ult) {
+        this.ult = restante;
+        if (restante &gt; 0 &amp;&amp; restante &lt;= 3) sonido.cuenta();
+      }
+    }
+    var fr = f.reps ? (t % f.ritmo) / f.ritmo : t / f.dur;
+    this.aro.style.strokeDashoffset = (276.5 * (f.reps ? 1 - fr : fr)).toFixed(1);
+  };
+  Crono.prototype.terminar = function () {
+    clearInterval(this.timer); this.estado = &quot;hecho&quot;; pantallaEncendida(false);
+    this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;); this.p.classList.add(&quot;hecho&quot;);
+    this.fase.textContent = &quot;¡Ejercicio completado! ✓&quot;; this.sub.textContent = &quot;Pulsa Siguiente para continuar&quot;;
+    this.num.textContent = &quot;✓&quot;; this.aro.style.strokeDashoffset = &quot;0&quot;;
+    this.btn.textContent = &quot;Repetir&quot;; sonido.fin(); vibrar([120, 60, 120]);
+  };
+  Crono.prototype.parar = function () {
+    clearInterval(this.timer);
+    if (this.estado !== &quot;parado&quot;) pantallaEncendida(false);
+    this.estado = &quot;parado&quot;; this.k = 0; this.acum = 0;
+    this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;, &quot;hecho&quot;);
+    this.aro.style.strokeDashoffset = &quot;0&quot;;
+    var p = this.p, modo = p.dataset.modo;
+    this.num.textContent = modo === &quot;reps&quot; ? &quot;0&quot; : p.dataset.valor;
+    if (this.btn) this.btn.textContent = &quot;Iniciar&quot;;
+  };
+  var cronos = pasos.map(function (p) { return p.dataset.modo &amp;&amp; p.dataset.modo !== &quot;libre&quot; ? new Crono(p) : null; });
+  // guardar el texto inicial para restaurarlo al volver a un ejercicio parado
+  var textos = pasos.map(function (p) { var f = p.querySelector(&quot;.fase&quot;), s = p.querySelector(&quot;.sub&quot;);
+    return f ? [f.textContent, s ? s.textContent : &quot;&quot;] : null; });
+
+  /* ---------- navegación ---------- */
+  function mostrar() {
+    for (var k = 0; k &lt; n; k++) pasos[k].hidden = k !== i;
+    var ultimo = i === n - 1;
+    cont.textContent = ultimo ? &quot;Final de la sesión&quot; : &quot;Ejercicio &quot; + (i + 1) + &quot; de &quot; + (n - 1);
+    barra.style.width = Math.round((i + 1) / n * 100) + &quot;%&quot;;
+    ant.disabled = i === 0; sig.hidden = ultimo; ant.style.flex = ultimo ? &quot;1&quot; : &quot;&quot;;
+  }
+  function ir(d) {
+    var c = cronos[i]; if (c) { c.parar(); if (textos[i]) { c.fase.textContent = textos[i][0]; c.sub.textContent = textos[i][1]; } }
+    i = Math.max(0, Math.min(n - 1, i + d)); mostrar();
+  }
+  ant.onclick = function () { ir(-1); };
+  sig.onclick = function () { ir(1); };
+  if (n) mostrar();
+  document.addEventListener(&quot;visibilitychange&quot;, function () {
+    if (!document.hidden &amp;&amp; cronos[i] &amp;&amp; cronos[i].estado === &quot;corre&quot;) pantallaEncendida(true);
+  });
+
+  /* ---------- registro de dificultad ---------- */
+  var form = document.getElementById(&quot;registro&quot;);
+  if (form) {
+    var btn = document.getElementById(&quot;terminar&quot;), txt = document.getElementById(&quot;eleccion&quot;);
+    form.addEventListener(&quot;change&quot;, function (e) {
+      if (e.target.name !== &quot;dificultad&quot;) return;
+      btn.disabled = false;
+      txt.textContent = e.target.parentNode.querySelector(&quot;.txt&quot;).textContent + &quot; · ¡anotado!&quot;;
+    });
+  }
+})();
 </code></pre></section>
-<section id="f7"><h2>templates/resultado.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% block titulo %}Resultado · FLEXI{% endblock %}
-{% block contenido %}
-&lt;div class=&quot;tarjeta&quot;&gt;
-  &lt;h1&gt;Tu nivel: {{ evaluacion.nivel }}&lt;/h1&gt;
-  &lt;p&gt;Puntuación: {{ evaluacion.puntuacion_final }} · Objetivo: {{ evaluacion.objetivo }}&lt;/p&gt;
-  {% if plan %}
-    &lt;p&gt;Plan asignado: &lt;strong&gt;{{ plan.nombre }}&lt;/strong&gt;&lt;/p&gt;
-  {% else %}
-    &lt;p class=&quot;suave&quot;&gt;Todavía no hay un plan para este nivel.&lt;/p&gt;
-  {% endif %}
-  &lt;a class=&quot;boton&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;Ir a mi plan&lt;/a&gt;
-&lt;/div&gt;
-{% endblock %}
-</code></pre></section>
-<section id="f8"><h2>templates/sesion.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% block titulo %}{{ sesion.nombre }} · FLEXI{% endblock %}
-{% block contenido %}
-&lt;h1&gt;{{ sesion.nombre }}&lt;/h1&gt;
-&lt;p class=&quot;suave&quot;&gt;
-  {% if sesion.duracion %}{{ sesion.duracion }} min · {% endif %}Nivel {{ sesion.nivel }}
-  {% if sesion.objetivo %}· {{ sesion.objetivo }}{% endif %}
-&lt;/p&gt;
+<section id="f14"><h2>static/progreso.js</h2><pre><code>/* FLEXI · gráficas de progreso (SVG sin librerías) */
+(function () {
+  &quot;use strict&quot;;
+  var D = window.FLEXI_DATOS || { sesiones: [], niveles: [] };
+  var NS = &quot;http://www.w3.org/2000/svg&quot;;
+  var COL = { 1: &quot;#2e9e6a&quot;, 2: &quot;#8cc84b&quot;, 3: &quot;#ffb627&quot;, 4: &quot;#ff8a3d&quot;, 5: &quot;#ff4d4d&quot; };
+  var css = getComputedStyle(document.documentElement);
+  function v(n, d) { return (css.getPropertyValue(n) || d).trim() || d; }
+  var TXT = v(&quot;--texto&quot;, &quot;#0f2a3d&quot;), SUAVE = v(&quot;--suave&quot;, &quot;#5a7184&quot;), BORDE = v(&quot;--borde&quot;, &quot;#d9e5e4&quot;), AC = v(&quot;--acento&quot;, &quot;#0e7c86&quot;);
 
-{% for t in tareas %}
-  &lt;div class=&quot;tarjeta&quot;&gt;
-    &lt;h2&gt;{{ loop.index }}. {{ t.nombre }}&lt;/h2&gt;
-    {% if t.repeticiones %}
-      &lt;p&gt;&lt;strong&gt;{{ t.repeticiones.numero_repeticiones }} repeticiones&lt;/strong&gt;
-         {% if t.repeticiones.velocidad %}· velocidad {{ t.repeticiones.velocidad }}{% endif %}&lt;/p&gt;
-    {% endif %}
-    {% if t.tiempos %}&lt;p&gt;&lt;strong&gt;{{ t.tiempos.tiempo_segundos }} segundos&lt;/strong&gt;&lt;/p&gt;{% endif %}
-    {% if t.descripcion %}&lt;p&gt;{{ t.descripcion }}&lt;/p&gt;{% endif %}
-    {% if t.media_url %}&lt;img class=&quot;media&quot; src=&quot;{{ t.media_url }}&quot; alt=&quot;Cómo hacer: {{ t.nombre }} (posición inicial y final)&quot; loading=&quot;lazy&quot;&gt;{% endif %}
-    {% if t.video_url %}&lt;p&gt;&lt;a href=&quot;{{ t.video_url }}&quot; target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot;&gt;▶ Ver vídeo de apoyo&lt;/a&gt;&lt;/p&gt;{% endif %}
-  &lt;/div&gt;
-{% else %}
-  &lt;p class=&quot;suave&quot;&gt;Esta sesión todavía no tiene tareas.&lt;/p&gt;
-{% endfor %}
+  function el(tag, attrs, txt, padre) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (txt != null) e.textContent = txt;
+    if (padre) padre.appendChild(e);
+    return e;
+  }
+  function vacio(cont, msg) { var d = document.createElement(&quot;div&quot;); d.className = &quot;vacio&quot;; d.textContent = msg; cont.appendChild(d); }
 
-&lt;div class=&quot;tarjeta&quot;&gt;
-  &lt;h2&gt;¿Has terminado?&lt;/h2&gt;
-  &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;registrar_sesion&#x27;, sesion_id=sesion.id) }}&quot;&gt;
-    &lt;label for=&quot;dificultad&quot;&gt;¿Qué dificultad te ha parecido? (1 = muy fácil, 5 = muy difícil)&lt;/label&gt;
-    &lt;select id=&quot;dificultad&quot; name=&quot;dificultad&quot; required&gt;
-      &lt;option value=&quot;&quot;&gt;Elige…&lt;/option&gt;
-      {% for n in range(1, 6) %}&lt;option value=&quot;{{ n }}&quot;&gt;{{ n }}&lt;/option&gt;{% endfor %}
-    &lt;/select&gt;
-    &lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Registrar sesión&lt;/button&gt;&lt;/p&gt;
-  &lt;/form&gt;
-&lt;/div&gt;
-{% endblock %}
+  /* --- gráfica 1: dificultad de cada sesión --- */
+  function grafSesiones(cont) {
+    var s = D.sesiones.slice(-18);
+    if (!s.length) return vacio(cont, &quot;Haz tu primera sesión y verás aquí cómo evoluciona la dificultad.&quot;);
+    var W = 340, H = 168, L = 24, R = 8, T = 26, B = 22, iw = W - L - R, ih = H - T - B;
+    var svg = el(&quot;svg&quot;, { viewBox: &quot;0 0 &quot; + W + &quot; &quot; + H });
+    for (var y = 1; y &lt;= 5; y++) {
+      var yy = T + ih - (y - 1) / 4 * ih;
+      el(&quot;line&quot;, { x1: L, x2: W - R, y1: yy, y2: yy, stroke: BORDE, &quot;stroke-width&quot;: 1 }, null, svg);
+      el(&quot;text&quot;, { x: L - 6, y: yy + 4, &quot;text-anchor&quot;: &quot;end&quot;, &quot;font-size&quot;: 10, fill: SUAVE }, y, svg);
+    }
+    var paso = iw / s.length, bw = Math.min(26, paso * 0.62), suma = 0, pts = [];
+    s.forEach(function (it, i) {
+      var cx = L + paso * (i + .5), h = (it.dificultad - 0.4) / 4.6 * ih, top = T + ih - h;
+      var g = el(&quot;g&quot;, { &quot;data-n&quot;: it.n, style: &quot;cursor:pointer&quot; }, null, svg);
+      el(&quot;rect&quot;, { x: cx - bw / 2, y: top, width: bw, height: h, rx: 6, fill: COL[it.dificultad] }, null, g);
+      el(&quot;text&quot;, { x: cx, y: Math.max(top - 4, 14), &quot;text-anchor&quot;: &quot;middle&quot;, &quot;font-size&quot;: s.length &gt; 12 ? 12 : 15 }, it.cara, g);
+      el(&quot;text&quot;, { x: cx, y: H - 6, &quot;text-anchor&quot;: &quot;middle&quot;, &quot;font-size&quot;: 10, fill: SUAVE }, it.n, g);
+      el(&quot;rect&quot;, { x: cx - paso / 2, y: 0, width: paso, height: H, fill: &quot;transparent&quot; }, null, g);
+      g.addEventListener(&quot;click&quot;, function () { resaltar(it.n, true); });
+      suma += it.dificultad; pts.push([cx, T + ih - ((suma / (i + 1)) - 1) / 4 * ih]);
+    });
+    if (pts.length &gt; 1)
+      el(&quot;polyline&quot;, { points: pts.map(function (p) { return p[0].toFixed(1) + &quot;,&quot; + p[1].toFixed(1); }).join(&quot; &quot;),
+        fill: &quot;none&quot;, stroke: TXT, &quot;stroke-width&quot;: 2, &quot;stroke-dasharray&quot;: &quot;4 3&quot;, opacity: .7 }, null, svg);
+    el(&quot;text&quot;, { x: W - R, y: 10, &quot;text-anchor&quot;: &quot;end&quot;, &quot;font-size&quot;: 10, fill: SUAVE }, &quot;- - media acumulada · nº de sesión abajo&quot;, svg);
+    cont.appendChild(svg);
+  }
+
+  /* --- gráfica 2: puntuación del test, nivel y plan en cada repetición --- */
+  function grafNiveles(cont) {
+    var e = D.niveles.slice(-8);
+    if (!e.length) return vacio(cont, &quot;Haz el test para empezar a ver tu evolución de nivel.&quot;);
+    var W = 340, H = 168, L = 30, R = 12, T = 12, B = 40, iw = W - L - R, ih = H - T - B;
+    var svg = el(&quot;svg&quot;, { viewBox: &quot;0 0 &quot; + W + &quot; &quot; + H });
+    function Y(p) { return T + ih - (p - 7) / 14 * ih; }
+    [[&quot;alto&quot;, 17, 21, &quot;#d4eeee&quot;], [&quot;medio&quot;, 12, 17, &quot;#fff1cf&quot;], [&quot;bajo&quot;, 7, 12, &quot;#ffe0dc&quot;]].forEach(function (b) {
+      el(&quot;rect&quot;, { x: L, y: Y(b[2]), width: iw, height: Y(b[1]) - Y(b[2]), fill: b[3], opacity: .55 }, null, svg);
+      el(&quot;text&quot;, { x: L + 4, y: Y(b[2]) + 12, &quot;font-size&quot;: 10, fill: &quot;#0f2a3d&quot;, opacity: .7 }, b[0], svg);
+    });
+    [7, 12, 17, 21].forEach(function (p) { el(&quot;text&quot;, { x: L - 5, y: Y(p) + 4, &quot;text-anchor&quot;: &quot;end&quot;, &quot;font-size&quot;: 10, fill: SUAVE }, p, svg); });
+    var paso = e.length &gt; 1 ? iw / (e.length - 1) : 0, pts = e.map(function (it, i) {
+      return [e.length &gt; 1 ? L + paso * i : L + iw / 2, Y(it.puntos)];
+    });
+    if (pts.length &gt; 1)
+      el(&quot;polyline&quot;, { points: pts.map(function (p) { return p.join(&quot;,&quot;); }).join(&quot; &quot;), fill: &quot;none&quot;, stroke: AC, &quot;stroke-width&quot;: 3, &quot;stroke-linejoin&quot;: &quot;round&quot; }, null, svg);
+    e.forEach(function (it, i) {
+      var p = pts[i], ancla = i === 0 &amp;&amp; e.length &gt; 1 ? &quot;start&quot; : (i === e.length - 1 &amp;&amp; e.length &gt; 1 ? &quot;end&quot; : &quot;middle&quot;);
+      el(&quot;circle&quot;, { cx: p[0], cy: p[1], r: 6, fill: &quot;#fff&quot;, stroke: AC, &quot;stroke-width&quot;: 3 }, null, svg);
+      el(&quot;text&quot;, { x: p[0], y: p[1] - 10, &quot;text-anchor&quot;: ancla, &quot;font-size&quot;: 11, &quot;font-weight&quot;: 700, fill: TXT }, it.puntos, svg);
+      el(&quot;text&quot;, { x: p[0], y: H - 22, &quot;text-anchor&quot;: ancla, &quot;font-size&quot;: 10, fill: TXT, &quot;font-weight&quot;: 600 }, it.nivel, svg);
+      el(&quot;text&quot;, { x: p[0], y: H - 9, &quot;text-anchor&quot;: ancla, &quot;font-size&quot;: 9.5, fill: SUAVE }, it.fecha, svg);
+    });
+    cont.appendChild(svg);
+    if (e.length === 1) { var d = document.createElement(&quot;div&quot;); d.className = &quot;vacio&quot;; d.style.padding = &quot;2px 8px 8px&quot;;
+      d.textContent = &quot;Cuando repitas el test verás aquí cómo cambia tu nivel.&quot;; cont.appendChild(d); }
+  }
+
+  /* --- gráfica y registro enlazados --- */
+  function resaltar(n, desplazar) {
+    var lis = document.querySelectorAll(&quot;#registro li[data-n]&quot;);
+    Array.prototype.forEach.call(lis, function (li) {
+      var on = +li.dataset.n === n; li.classList.toggle(&quot;sel&quot;, on);
+      if (on &amp;&amp; desplazar) li.scrollIntoView({ block: &quot;nearest&quot;, behavior: &quot;smooth&quot; });
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(&quot;#registro li[data-n]&quot;), function (li) {
+    li.addEventListener(&quot;click&quot;, function () { resaltar(+li.dataset.n, false); });
+  });
+
+  grafSesiones(document.getElementById(&quot;g1&quot;));
+  grafNiveles(document.getElementById(&quot;g2&quot;));
+
+  /* --- pestañas --- */
+  var tabs = document.querySelectorAll(&quot;.tabs button&quot;);
+  Array.prototype.forEach.call(tabs, function (b) {
+    b.addEventListener(&quot;click&quot;, function () {
+      Array.prototype.forEach.call(tabs, function (o) {
+        var on = o === b; o.setAttribute(&quot;aria-selected&quot;, on);
+        document.getElementById(o.dataset.g).hidden = !on;
+      });
+    });
+  });
+})();
 </code></pre></section>
 </body>
 </html>

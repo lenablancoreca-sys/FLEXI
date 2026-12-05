@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_nav.html" import barra_nav %}
+{% block titulo %}Perfil · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+<div class="perfil-cab">
+  <div class="avatar" aria-hidden="true">{{ (session.get('nombre') or '?')[:1]|upper }}</div>
+  <div>
+    <h1>{{ session.get('nombre') }}</h1>
+    <p class="suave">{{ correo or '' }}</p>
+  </div>
+</div>
+
+{% if evaluacion %}
+<div class="nivel nivel-{{ evaluacion.nivel }}">
+  <span class="nivel-etq">Tu nivel actual</span>
+  <strong>{{ {'bajo':'🌱','medio':'🌿','alto':'🌳'}.get(evaluacion.nivel, '') }} {{ evaluacion.nivel|capitalize }}</strong>
+  <span class="nivel-pts">{{ evaluacion.puntuacion_final }} de 21 puntos</span>
+</div>
+<div class="datos">
+  <div><span class="suave">Objetivo</span><b>{{ evaluacion.objetivo }}</b></div>
+  <div><span class="suave">Plan</span><b>{{ plan.nombre if plan else 'Sin plan' }}</b></div>
+  <div><span class="suave">Sesiones</span><b>{{ hechas }} de {{ total }} hechas</b></div>
+</div>
+{% else %}
+<div class="tarjeta"><p>Todavía no has hecho el test. Con él FLEXI calcula tu nivel y tu objetivo.</p></div>
+{% endif %}
+
+<div class="tarjeta">
+  <h2>Datos de la cuenta</h2>
+  <dl class="cuenta">
+    <dt>Usuario</dt><dd>{{ session.get('nombre') }}</dd>
+    <dt>Correo</dt><dd>{{ correo or '—' }}</dd>
+  </dl>
+</div>
+
+<a class="boton rep" href="{{ url_for('test') }}" onclick="return confirm('Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?')">🔁 Repetir el test</a>
+<a class="boton sec" href="{{ url_for('salir') }}">Cerrar sesión</a>
+
+<style>
+  .perfil-cab { display:flex; align-items:center; gap:14px; margin:4px 0 14px; }
+  .avatar { width:62px; height:62px; border-radius:50%; background:linear-gradient(135deg,var(--acento),var(--ciruela)); color:#fff;
+    display:flex; align-items:center; justify-content:center; font:800 1.9rem var(--tit); flex:none; }
+  .perfil-cab h1 { font-size:1.4rem; margin:0; } .perfil-cab p { margin:0; word-break:break-all; }
+  .nivel { display:flex; flex-direction:column; border-radius:20px; padding:16px; color:#fff; margin-bottom:10px;
+    background:linear-gradient(120deg,#0a5c64,#3b2a5c); }
+  .nivel strong { font:800 1.9rem var(--tit); } .nivel-etq { color:var(--mango); font-weight:600; } .nivel-pts { opacity:.85; font-size:.9rem; }
+  .datos { display:grid; gap:8px; margin-bottom:12px; }
+  .datos div { display:flex; justify-content:space-between; gap:12px; background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:10px 14px; }
+  .datos b { text-align:right; font-weight:600; }
+  .cuenta { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:8px 0 0; } .cuenta dt { color:var(--suave); } .cuenta dd { margin:0; font-weight:600; word-break:break-all; }
+  .boton { display:block; text-align:center; text-decoration:none; margin-bottom:8px; }
+  .boton.rep { background:var(--mango); color:#3b2a1c; font-weight:700; }
+</style>
+{% endblock %}
+{% block nav %}{{ barra_nav('perfil') }}{% endblock %}

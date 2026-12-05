@@ -1,6 +1,7 @@
 import os
 import re
 import time
+from datetime import date, datetime, timedelta
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -90,6 +91,133 @@ def primero(valor):
     return valor
 
 
+# ---------------------------------------------------------------- Plan y calendario
+DIAS_CORTOS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
+EMOJIS_ZONA = [("cadera", "🦵"), ("pierna", "🦵"), ("espalda", "🧘"), ("hombro", "💪"),
+               ("integra", "🔄"), ("cuerpo", "🔄")]
+CARAS = {1: ("😄", "Muy fácil"), 2: ("🙂", "Fácil"), 3: ("😐", "Normal"),
+         4: ("😓", "Difícil"), 5: ("🥵", "Muy difícil")}
+
+
+def hoy():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/Madrid")).date()
+    except Exception:
+        return (datetime.utcnow() + timedelta(hours=1)).date()
+
+
+def parse_fecha(valor):
+    """Fecha (date) a partir de un timestamp ISO de Supabase, en hora de Madrid."""
+    if not valor:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+    except ValueError:
+        return date.fromisoformat(str(valor)[:10])
+    try:
+        from zoneinfo import ZoneInfo
+        return dt.astimezone(ZoneInfo("Europe/Madrid")).date()
+    except Exception:
+        return dt.date()
+
+
+def dias_entreno(desde, n):
+    """Las n primeras fechas de lunes/miércoles/viernes a partir de 'desde' (incluida)."""
+    fechas, d = [], desde
+    while len(fechas) < n:
+        if d.weekday() in DIAS_ENTRENO:
+            fechas.append(d)
+        d += timedelta(days=1)
+    return fechas
+
+
+def datos_sesion(nombre):
+    """'Semana 2 · Sesión 3: Integración' -> (2, 3, 'Integración')."""
+    m = re.match(r"Semana (\d+) · Sesión (\d+): (.+)", nombre or "")
+    return (int(m.group(1)), int(m.group(2)), m.group(3)) if m else (1, 1, nombre or "")
+
+
+def emoji_zona(zona):
+    z = zona.lower()
+    return next((e for k, e in EMOJIS_ZONA if k in z), "🤸")
+
+
+def zona_corta(zona):
+    return zona.replace("Integración de movimientos", "Integración").replace("Cadera y miembro inferior", "Cadera y piernas")
+
+
+def ultima_evaluacion(c):
+    return primero(
+        c.table("evaluaciones").select("*, planes(*)")
+        .eq("usuario_id", session["user_id"])
+        .order("fecha_evaluacion", desc=True).limit(1).execute().data)
+
+
+def estado_plan(c):
+    """Todo lo que necesitan Plan, Perfil y Progreso sobre el plan actual del usuario."""
+    ev = ultima_evaluacion(c)
+    res = {"evaluacion": ev, "plan": None, "sesiones": [], "siguiente": None,
+           "hechas": 0, "total": 0, "completado": False, "hoy": hoy()}
+    if not ev or not ev.get("plan_id"):
+        return res
+    plan = primero(ev["planes"])
+    sesiones = (c.table("sesiones").select("*").eq("plan_id", ev["plan_id"]).order("id").execute().data)
+    f_eval = parse_fecha(ev["fecha_evaluacion"]) or res["hoy"]
+    regs = (c.table("registros_sesion").select("sesion_id, dificultad_percibida, fecha_sesion")
+            .eq("usuario_id", session["user_id"]).gte("fecha_sesion", ev["fecha_evaluacion"])
+            .order("fecha_sesion").execute().data)
+    por_sesion = {}
+    for r in regs:
+        por_sesion[r["sesion_id"]] = r  # el último registro manda
+    fechas = dias_entreno(f_eval, len(sesiones))
+    hoy_ = res["hoy"]
+    lista = []
+    for s, f in zip(sesiones, fechas):
+        sem, num, zona = datos_sesion(s["nombre"])
+        r = por_sesion.get(s["id"])
+        lista.append({
+            "id": s["id"], "semana": sem, "num": num, "zona": zona, "zona_corta": zona_corta(zona),
+            "emoji": emoji_zona(zona), "duracion": s.get("duracion") or 0, "fecha": f,
+            "dia_corto": DIAS_CORTOS[f.weekday()], "dia_largo": DIAS_LARGOS[f.weekday()],
+            "dia_num": f.day, "mes": MESES[f.month - 1], "es_hoy": f == hoy_,
+            "estado": "hecha" if r else "toca",
+            "dificultad": r["dificultad_percibida"] if r else None,
+            "dificultad_emoji": CARAS.get(r["dificultad_percibida"], ("", ""))[0] if r else "",
+        })
+    pendientes = [s for s in lista if s["estado"] != "hecha"]
+    for s in pendientes:
+        if s["fecha"] < hoy_:
+            s["estado"] = "atrasada"
+    if pendientes:
+        sig = pendientes[0]
+        sig["cuando"] = "hoy" if sig["fecha"] == hoy_ else ("atrasada" if sig["fecha"] < hoy_ else "proxima")
+        res["siguiente"] = sig
+    res.update(plan=plan, sesiones=lista, hechas=len(lista) - len(pendientes),
+               total=len(lista), completado=bool(lista) and not pendientes)
+    return res
+
+
+def tarea_dosis(t):
+    """Interpreta una tarea para el cronómetro o el contador: series, tiempos y ritmo."""
+    desc = t.get("descripcion") or ""
+    m = re.match(r"(\d+) (?:series?|rondas) de (\d+)", desc)
+    series = int(m.group(1)) if m else 1
+    lado = "por lado" in (t.get("nombre") or "")
+    tiempo, reps = t.get("tiempos"), t.get("repeticiones")
+    if tiempo:
+        modo = "pnf" if desc.startswith(("2 rondas", "1 ronda", "3 rondas", "4 rondas")) or " rondas de " in desc else "tiempo"
+        return {"modo": modo, "series": series, "valor": tiempo["tiempo_segundos"], "lado": lado}
+    if reps:
+        ritmo = {"lenta": 4, "moderada": 3, "rápida": 2, "mantenida": 7}.get((reps.get("velocidad") or "").lower(), 3)
+        return {"modo": "reps", "series": series, "valor": reps["numero_repeticiones"], "lado": lado,
+                "ritmo": ritmo, "velocidad": reps.get("velocidad") or ""}
+    return {"modo": "libre", "series": 1, "valor": 0, "lado": False}
+
+
 # ---------------------------------------------------------------- Cuentas
 @app.route("/registro", methods=["GET", "POST"])
 def registro():
@@ -141,26 +269,49 @@ def salir():
     return redirect(url_for("login"))
 
 
-# ---------------------------------------------------------------- Inicio
+# ---------------------------------------------------------------- Inicio, perfil y progreso
 @app.route("/")
 @login_required
 def inicio():
+    e = estado_plan(db())
+    if e["completado"]:
+        flash("¡Has completado tu plan! Repite el test para recibir el siguiente.")
+        return redirect(url_for("test"))
+    return render_template("plan.html", **e)
+
+
+@app.route("/perfil")
+@login_required
+def perfil():
     c = db()
-    evaluacion = primero(
-        c.table("evaluaciones").select("*, planes(*)")
-        .eq("usuario_id", session["user_id"])
-        .order("fecha_evaluacion", desc=True).limit(1).execute().data
-    )
-    sesiones, registros = [], []
-    if evaluacion and evaluacion.get("plan_id"):
-        sesiones = (c.table("sesiones").select("*")
-                    .eq("plan_id", evaluacion["plan_id"]).order("id").execute().data)
-    registros = (c.table("registros_sesion").select("*, sesiones(nombre)")
-                 .eq("usuario_id", session["user_id"])
-                 .order("fecha_sesion", desc=True).limit(10).execute().data)
-    return render_template("inicio.html", evaluacion=evaluacion,
-                           plan=primero(evaluacion["planes"]) if evaluacion else None,
-                           sesiones=sesiones, registros=registros)
+    e = estado_plan(c)
+    cuenta = primero(c.table("usuarios").select("*").eq("id", session["user_id"]).execute().data) or {}
+    return render_template("perfil.html", correo=cuenta.get("correo"), **e)
+
+
+@app.route("/progreso")
+@login_required
+def progreso():
+    c = db()
+    regs = (c.table("registros_sesion").select("sesion_id, dificultad_percibida, fecha_sesion, sesiones(nombre)")
+            .eq("usuario_id", session["user_id"]).order("fecha_sesion").execute().data)
+    evals = (c.table("evaluaciones").select("fecha_evaluacion, puntuacion_final, nivel, objetivo, planes(nombre)")
+             .eq("usuario_id", session["user_id"]).order("fecha_evaluacion").execute().data)
+    sesiones = []
+    for i, r in enumerate(regs, start=1):
+        sem, num, zona = datos_sesion((primero(r["sesiones"]) or {}).get("nombre"))
+        f = parse_fecha(r["fecha_sesion"])
+        d = r["dificultad_percibida"]
+        sesiones.append({"n": i, "zona": zona, "emoji": emoji_zona(zona), "semana": sem, "num": num,
+                         "fecha": "%s %d %s" % (DIAS_CORTOS[f.weekday()], f.day, MESES[f.month - 1]) if f else "",
+                         "dificultad": d, "cara": CARAS.get(d, ("", ""))[0], "texto": CARAS.get(d, ("", ""))[1]})
+    niveles = []
+    for ev in evals:
+        f = parse_fecha(ev["fecha_evaluacion"])
+        niveles.append({"fecha": "%d %s" % (f.day, MESES[f.month - 1]) if f else "",
+                        "puntos": ev["puntuacion_final"], "nivel": ev["nivel"], "objetivo": ev["objetivo"],
+                        "plan": (primero(ev["planes"]) or {}).get("nombre", "")})
+    return render_template("progreso.html", sesiones=sesiones, niveles=niveles, e=estado_plan(c))
 
 
 # ---------------------------------------------------------------- Test
@@ -315,7 +466,10 @@ def sesion(sesion_id):
     for t in tareas:
         t["repeticiones"] = primero(t["repeticiones"])
         t["tiempos"] = primero(t["tiempos"])
-    return render_template("sesion.html", sesion=datos, tareas=tareas)
+        t["dosis"] = tarea_dosis(t)
+    sem, num, zona = datos_sesion(datos["nombre"])
+    return render_template("sesion.html", sesion=datos, tareas=tareas, zona=zona, semana=sem, num=num,
+                           caras=CARAS)
 
 
 @app.route("/sesion/<int:sesion_id>/registrar", methods=["POST"])
@@ -326,13 +480,16 @@ def registrar_sesion(sesion_id):
     except (KeyError, ValueError):
         dificultad = 0
     if not 1 <= dificultad <= 5:
-        flash("Indica la dificultad percibida de 1 a 5.")
+        flash("Elige cómo te ha resultado la sesión.")
         return redirect(url_for("sesion", sesion_id=sesion_id))
     db().table("registros_sesion").insert({
         "usuario_id": session["user_id"],
         "sesion_id": sesion_id,
         "dificultad_percibida": dificultad,
     }).execute()
+    if estado_plan(db())["completado"]:
+        flash("¡Has completado tu plan! Repite el test para recibir el siguiente.")
+        return redirect(url_for("test"))
     flash("Sesión registrada. ¡Buen trabajo!")
     return redirect(url_for("inicio"))
 

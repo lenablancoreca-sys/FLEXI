@@ -1,69 +1,103 @@
 {% extends "base.html" %}
 {% from "_media.html" import media %}
-{% block titulo %}{{ sesion.nombre }} · FLEXI{% endblock %}
+{% block titulo %}{{ zona }} · FLEXI{% endblock %}
 {% block bodyclass %}compacto{% endblock %}
 {% block contenido %}
-<h1>{{ sesion.nombre }}</h1>
-<p class="suave">
-  {% if sesion.duracion %}{{ sesion.duracion }} min · {% endif %}Nivel {{ sesion.nivel }}
-  {% if sesion.objetivo %}· {{ sesion.objetivo }}{% endif %}
-</p>
-
-{% set total = tareas|length + 1 %}
-<p class="suave" style="display:flex;justify-content:space-between;margin:0 0 4px"><span id="contador"></span><a class="suave" href="{{ url_for('inicio') }}">← Inicio</a></p>
+<div class="cab">
+  <a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión">✕</a>
+  <span id="contador" class="suave" aria-live="polite"></span>
+  <span class="suave">S{{ semana }} · {{ num }}</span>
+</div>
 <div class="progreso"><div id="barra" style="width:0"></div></div>
 
 <div id="pasos">
 {% for t in tareas %}
-  <div class="tarjeta paso">
-    <h2>{{ loop.index }}. {{ t.nombre }}</h2>
-    {% if t.repeticiones %}
-      <p><strong>{{ t.repeticiones.numero_repeticiones }} repeticiones</strong>
-         {% if t.repeticiones.velocidad %}· velocidad {{ t.repeticiones.velocidad }}{% endif %}</p>
-    {% endif %}
-    {% if t.tiempos %}<p><strong>{{ t.tiempos.tiempo_segundos }} segundos</strong></p>{% endif %}
-    {% if t.descripcion %}<p style="font-size:14.5px">{{ t.descripcion }}</p>{% endif %}
+  {% set d = t.dosis %}
+  <section class="tarjeta paso" data-modo="{{ d.modo }}" data-series="{{ d.series }}" data-valor="{{ d.valor }}"
+           data-lado="{{ 1 if d.lado else 0 }}" data-ritmo="{{ d.ritmo or 0 }}" {% if not loop.first %}hidden{% endif %}>
+    <h2>{{ t.nombre }}</h2>
     {{ media(t.media_url, t.video_url, t.video_inicio, t.video_fin, t.nombre) }}
-  </div>
+    <div class="crono">
+      <div class="anillo" role="timer" aria-live="off">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="fondo"/><circle cx="50" cy="50" r="44" class="valor" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
+        <b class="num">{% if d.modo == 'reps' %}0{% else %}{{ d.valor }}{% endif %}</b>
+      </div>
+      <div class="info">
+        <strong class="fase">
+          {%- if d.modo == 'reps' %}{{ d.series }} × {{ d.valor }} repeticiones
+          {%- elif d.modo == 'pnf' %}{{ d.series }} rondas de {{ d.valor }} s
+          {%- elif d.modo == 'tiempo' %}{{ d.series }} × {{ d.valor }} s{% else %}Sin cronómetro{% endif %}
+          {%- if d.lado %} por lado{% endif %}</strong>
+        <span class="sub suave">
+          {%- if d.modo == 'reps' %}Ritmo {{ d.velocidad }}: un toque cada {{ d.ritmo }} s{% elif d.modo == 'pnf' %}10 s estirar · 5 s contraer · resto profundizar{% elif d.modo == 'tiempo' %}Mantén la postura sin rebotes{% endif %}</span>
+      </div>
+      {% if d.modo != 'libre' %}
+      <button type="button" class="inicio">Iniciar</button>
+      {% endif %}
+    </div>
+  </section>
 {% else %}
   <p class="suave">Esta sesión todavía no tiene tareas.</p>
 {% endfor %}
 
-  <div class="tarjeta paso">
-    <h2>¿Has terminado?</h2>
-    <form method="post" action="{{ url_for('registrar_sesion', sesion_id=sesion.id) }}">
-      <label for="dificultad">¿Qué dificultad te ha parecido? (1 = muy fácil, 5 = muy difícil)</label>
-      <select id="dificultad" name="dificultad" required>
-        <option value="">Elige…</option>
-        {% for n in range(1, 6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
-      </select>
-      <p><button type="submit">Registrar sesión</button></p>
+  <section class="tarjeta paso final" {% if tareas %}hidden{% endif %}>
+    <h2>¿Cómo te ha resultado la sesión?</h2>
+    <form method="post" action="{{ url_for('registrar_sesion', sesion_id=sesion.id) }}" id="registro">
+      <div class="caras" role="radiogroup" aria-label="Dificultad percibida">
+        {% for n, (cara, texto) in caras.items() %}
+        <label class="cara c{{ n }}">
+          <input type="radio" name="dificultad" value="{{ n }}" required>
+          <span class="emo">{{ cara }}</span><span class="txt">{{ texto }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <p id="eleccion" class="suave" aria-live="polite">Toca la cara que mejor lo resume</p>
+      <button type="submit" id="terminar" disabled>Terminar sesión</button>
     </form>
-  </div>
+  </section>
 </div>
 
-<div class="nav-pasos" id="nav" hidden>
+<div class="nav-pasos" id="nav">
   <button type="button" class="sec" id="ant">← Anterior</button>
   <button type="button" id="sig">Siguiente →</button>
 </div>
 
-<script>
-  (function () {
-    var pasos = document.querySelectorAll("#pasos .paso"), i = 0, n = pasos.length;
-    if (n < 2) return;
-    var ant = document.getElementById("ant"), sig = document.getElementById("sig"),
-        cont = document.getElementById("contador"), barra = document.getElementById("barra");
-    document.getElementById("nav").hidden = false;
-    function mostrar() {
-      for (var k = 0; k < n; k++) pasos[k].hidden = k !== i;
-      cont.textContent = i < n - 1 ? "Ejercicio " + (i + 1) + " de " + (n - 1) : "Final de la sesión";
-      barra.style.width = Math.round((i + 1) / n * 100) + "%";
-      ant.disabled = i === 0; sig.hidden = i === n - 1;
-    }
-    ant.onclick = function () { if (i > 0) { i--; mostrar(); } };
-    sig.onclick = function () { if (i < n - 1) { i++; mostrar(); } };
-    mostrar();
-  })();
-</script>
-<noscript><style>#contador,.progreso{display:none}</style></noscript>
+<style>
+  .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
+  #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
+  .nav-pasos { display:flex; gap:10px; } .nav-pasos button { flex:1; }
+  .crono { display:grid; grid-template-columns:84px 1fr; gap:4px 12px; align-items:center; padding-top:4px; }
+  .crono .inicio { grid-column:1 / -1; padding:14px; font-size:1.1rem; }
+  .anillo { position:relative; width:84px; height:84px; }
+  .anillo svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .anillo circle { fill:none; stroke-width:9; }
+  .anillo .fondo { stroke:var(--borde); }
+  .anillo .valor { stroke:var(--acento); stroke-linecap:round; transition:stroke-dashoffset .12s linear; }
+  .anillo .num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 1.9rem var(--tit); font-variant-numeric:tabular-nums; }
+  .info { display:flex; flex-direction:column; gap:2px; min-width:0; } .info .sub { font-size:.85rem; }
+  .paso.trabajo .anillo .valor { stroke:var(--acento); } .paso.trabajo .fase { color:var(--acento-osc); }
+  .paso.descanso .anillo .valor { stroke:var(--mango); } .paso.descanso .fase { color:#8a5a00; }
+  .paso.contraccion .anillo .valor { stroke:var(--coral); } .paso.contraccion .fase { color:var(--coral); }
+  .paso.prep .anillo .valor { stroke:var(--ciruela); }
+  .paso.hecho .anillo .valor { stroke:var(--verde); }
+  @media (prefers-color-scheme: dark) { .paso.descanso .fase, .paso.trabajo .fase { color:var(--mango); } }
+
+  .final form { flex:1; display:flex; flex-direction:column; justify-content:center; gap:14px; }
+  .caras { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .cara { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0 8px; border:2px solid var(--borde);
+    border-radius:16px; background:var(--tarjeta); cursor:pointer; transition:transform .15s, background .15s, border-color .15s; }
+  .cara input { position:absolute; opacity:0; inset:0; cursor:pointer; }
+  .cara .emo { font-size:2rem; line-height:1; } .cara .txt { font-size:.68rem; font-weight:600; color:var(--suave); text-align:center; line-height:1.1; }
+  .cara:has(input:checked) { transform:translateY(-6px) scale(1.08); border-color:var(--texto); }
+  .cara:has(input:checked) .txt { color:var(--texto); }
+  .cara:has(input:focus-visible) { outline:3px solid var(--mango); outline-offset:2px; }
+  .cara.c1:has(input:checked) { background:#c9f0dc; } .cara.c2:has(input:checked) { background:#e2f3c8; }
+  .cara.c3:has(input:checked) { background:#fff1cf; } .cara.c4:has(input:checked) { background:#ffd9b8; }
+  .cara.c5:has(input:checked) { background:#ffc4bb; }
+  .cara:has(input:checked) .txt { color:#0f2a3d; }
+  #eleccion { text-align:center; margin:0; min-height:1.3em; }
+  @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
+</style>
+<script src="{{ url_for('static', filename='sesion.js') }}"></script>
 {% endblock %}

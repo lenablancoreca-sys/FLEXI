@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_nav.html" import barra_nav %}
+{% block titulo %}Progreso · FLEXI{% endblock %}
+{% block bodyclass %}conNav fijo{% endblock %}
+{% block contenido %}
+<div class="resumen">
+  <div><b>{{ sesiones|length }}</b><span>sesiones</span></div>
+  <div><b>{{ ((sesiones|sum(attribute='dificultad')) / sesiones|length)|round(1) if sesiones else '–' }}</b><span>dificultad media</span></div>
+  <div><b>{{ niveles|length }}</b><span>tests</span></div>
+</div>
+
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" aria-selected="true" data-g="g1">Sesiones y dificultad</button>
+  <button type="button" role="tab" aria-selected="false" data-g="g2">Niveles y planes</button>
+</div>
+<div class="graficas">
+  <div id="g1" class="grafica" role="img" aria-label="Dificultad de cada sesión"></div>
+  <div id="g2" class="grafica" role="img" aria-label="Evolución de tu puntuación y planes" hidden></div>
+</div>
+
+<h2 class="reg-tit">Registro de sesiones</h2>
+<ol class="registro" id="registro">
+  {% for s in sesiones|reverse %}
+  <li data-n="{{ s.n }}" class="d{{ s.dificultad }}">
+    <span class="r-cara">{{ s.cara }}</span>
+    <span class="r-txt"><b>{{ s.emoji }} {{ s.zona }}</b><small>Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}</small></span>
+    <span class="r-niv">{{ s.texto }}</span>
+  </li>
+  {% else %}
+  <li class="vacio">Aún no has registrado ninguna sesión. Cuando termines una, aparecerá aquí con su dificultad.</li>
+  {% endfor %}
+</ol>
+
+<script>window.FLEXI_DATOS = {{ {'sesiones': sesiones, 'niveles': niveles}|tojson }};</script>
+<script src="{{ url_for('static', filename='progreso.js') }}"></script>
+
+<style>
+  body.fijo { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+  body.fijo main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:84px; }
+  .resumen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
+  .resumen div { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:6px; text-align:center; display:flex; flex-direction:column; }
+  .resumen b { font:800 1.35rem var(--tit); } .resumen span { font-size:.72rem; color:var(--suave); }
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+  .tabs button { background:var(--tarjeta); color:var(--suave); border:2px solid var(--borde); padding:8px 4px; font-size:.82rem; border-radius:12px; }
+  .tabs button[aria-selected=true] { background:var(--acento-claro); color:var(--acento-osc); border-color:var(--acento); }
+  .grafica { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:6px 4px 2px; }
+  .grafica svg { display:block; width:100%; height:auto; max-height:26vh; }
+  .grafica .vacio { padding:26px 12px; text-align:center; color:var(--suave); }
+  .reg-tit { font-size:1rem; margin:10px 0 6px; }
+  .registro { list-style:none; margin:0; padding:0; flex:1; min-height:90px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+  .registro li { display:flex; align-items:center; gap:10px; background:var(--tarjeta); border:1px solid var(--borde); border-left:6px solid var(--borde); border-radius:12px; padding:7px 10px; transition:background .2s; }
+  .registro li.vacio { color:var(--suave); display:block; border-left-width:1px; }
+  .registro li.d1{border-left-color:#2e9e6a} .registro li.d2{border-left-color:#8cc84b} .registro li.d3{border-left-color:#ffb627}
+  .registro li.d4{border-left-color:#ff8a3d} .registro li.d5{border-left-color:#ff4d4d}
+  .registro li.sel { background:var(--mango-claro); }
+  .r-cara { font-size:1.6rem; } .r-txt { display:flex; flex-direction:column; flex:1; min-width:0; } .r-txt small { color:var(--suave); }
+  .r-niv { font-size:.78rem; font-weight:600; color:var(--suave); }
+</style>
+{% endblock %}
+{% block nav %}{{ barra_nav('progreso') }}{% endblock %}

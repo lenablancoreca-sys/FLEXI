@@ -1,0 +1,13 @@
+{% macro barra_nav(activo) %}
+<nav class="inferior" aria-label="Secciones">
+  <a href="{{ url_for('perfil') }}" class="{{ 'activo' if activo == 'perfil' }}" {% if activo == 'perfil' %}aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Perfil
+  </a>
+  <a href="{{ url_for('inicio') }}" class="{{ 'activo' if activo == 'plan' }}" {% if activo == 'plan' %}aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg>Plan
+  </a>
+  <a href="{{ url_for('progreso') }}" class="{{ 'activo' if activo == 'progreso' }}" {% if activo == 'progreso' %}aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="m4 15 5-5 4 4 7-8"/><path d="M16 6h4v4"/></svg>Progreso
+  </a>
+</nav>
+{% endmacro %}
