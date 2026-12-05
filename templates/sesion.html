@@ -6,7 +6,7 @@
 <div class="cab">
   <a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión">✕</a>
   <span id="contador" class="suave" aria-live="polite"></span>
-  <span class="suave">S{{ semana }} · {{ num }}</span>
+  <button type="button" id="voz" class="vozbtn" aria-pressed="true">🔊 Voz</button>
 </div>
 <div class="progreso"><div id="barra" style="width:0"></div></div>
 
@@ -64,6 +64,7 @@
 
 <style>
   .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .vozbtn { background:var(--acento-claro); color:var(--acento-osc); padding:6px 12px; border-radius:20px; font-size:.85rem; }
   .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
   #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
   .nav-pasos { display:flex; gap:10px; } .nav-pasos button { flex:1; }

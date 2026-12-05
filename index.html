@@ -749,7 +749,7 @@ gunicorn&gt;=22.0
 &lt;div class=&quot;cab&quot;&gt;
   &lt;a class=&quot;salir&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Salir de la sesión&quot;&gt;✕&lt;/a&gt;
   &lt;span id=&quot;contador&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
-  &lt;span class=&quot;suave&quot;&gt;S{{ semana }} · {{ num }}&lt;/span&gt;
+  &lt;button type=&quot;button&quot; id=&quot;voz&quot; class=&quot;vozbtn&quot; aria-pressed=&quot;true&quot;&gt;🔊 Voz&lt;/button&gt;
 &lt;/div&gt;
 &lt;div class=&quot;progreso&quot;&gt;&lt;div id=&quot;barra&quot; style=&quot;width:0&quot;&gt;&lt;/div&gt;&lt;/div&gt;
 
@@ -807,6 +807,7 @@ gunicorn&gt;=22.0
 
 &lt;style&gt;
   .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .vozbtn { background:var(--acento-claro); color:var(--acento-osc); padding:6px 12px; border-radius:20px; font-size:.85rem; }
   .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
   #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
   .nav-pasos { display:flex; gap:10px; } .nav-pasos button { flex:1; }
@@ -1073,6 +1074,38 @@ gunicorn&gt;=22.0
     fin: function () { pitido(660, 0.15, 0.4); setTimeout(function () { pitido(880, 0.15, 0.4); }, 160);
                        setTimeout(function () { pitido(1175, 0.3, 0.4); }, 320); }
   };
+  /* ---------- voz (síntesis del navegador) ---------- */
+  var voz = true, vozEs = null;
+  try { if (localStorage.getItem(&quot;flexi_voz&quot;) === &quot;0&quot;) voz = false; } catch (e) {}
+  var TTS = (&quot;speechSynthesis&quot; in window) &amp;&amp; window.SpeechSynthesisUtterance;
+  function elegirVoz() {
+    if (!TTS) return;
+    var vs = speechSynthesis.getVoices() || [];
+    vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] ||
+            vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
+  }
+  if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+  function di(texto, urgente) {
+    if (!voz || !TTS) return;
+    try {
+      if (urgente !== false) speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, &quot;, &quot;));
+      u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = 1.05; u.volume = 1;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function callar() { if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
+  var btnVoz = document.getElementById(&quot;voz&quot;);
+  function pintarVoz() { if (btnVoz) { btnVoz.textContent = voz ? &quot;🔊 Voz&quot; : &quot;🔇 Voz&quot;; btnVoz.setAttribute(&quot;aria-pressed&quot;, voz); } }
+  if (btnVoz) {
+    if (!TTS) btnVoz.hidden = true;
+    btnVoz.onclick = function () {
+      voz = !voz; try { localStorage.setItem(&quot;flexi_voz&quot;, voz ? &quot;1&quot; : &quot;0&quot;); } catch (e) {}
+      pintarVoz(); if (voz) di(&quot;Voz activada&quot;); else callar();
+    };
+    pintarVoz();
+  }
+
   function vibrar(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
   function pantallaEncendida(on) {
     try {
@@ -1089,7 +1122,7 @@ gunicorn&gt;=22.0
     var unidades = [];
     for (var s = 1; s &lt;= series; s++) for (var l = 0; l &lt; (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: 3, sub: &quot;Colócate en la postura&quot; });
+    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: 4, sub: &quot;Colócate en la postura&quot; });
     unidades.forEach(function (u, k) {
       var et = &quot;Serie &quot; + u.serie + &quot; de &quot; + series + (u.lado ? &quot; · &quot; + u.lado : &quot;&quot;);
       if (modo === &quot;tiempo&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;¡Mantén!&quot;, dur: valor, sub: et });
@@ -1122,10 +1155,10 @@ gunicorn&gt;=22.0
     if (this.estado === &quot;parado&quot; || this.estado === &quot;hecho&quot;) {
       audio(); pantallaEncendida(true);
       if (this.estado === &quot;hecho&quot;) { this.k = 0; }
-      this.acum = 0; this.ult = -1; this.arrancar(); sonido.cambio();
+      this.acum = 0; this.ult = -1; this.arrancar(); if (!voz || !TTS) sonido.cambio();
     } else if (this.estado === &quot;corre&quot;) {
       this.acum += (performance.now() - this.ini) / 1000; this.estado = &quot;pausa&quot;;
-      clearInterval(this.timer); this.btn.textContent = &quot;Continuar&quot;; this.p.classList.remove(&quot;trabajo&quot;);
+      clearInterval(this.timer); callar(); this.btn.textContent = &quot;Continuar&quot;; this.p.classList.remove(&quot;trabajo&quot;);
     } else { audio(); this.arrancar(); }
   };
   Crono.prototype.arrancar = function () {
@@ -1138,6 +1171,11 @@ gunicorn&gt;=22.0
     this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;, &quot;hecho&quot;);
     this.p.classList.add(f.tipo);
     this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
+    var dice = f.nombre;
+    if (f.tipo === &quot;trabajo&quot; &amp;&amp; !f.reps &amp;&amp; this.p.dataset.modo === &quot;tiempo&quot;) dice += &quot;. &quot; + f.dur + &quot; segundos&quot;;
+    if (f.reps) dice += &quot;. &quot; + f.reps + &quot; repeticiones&quot;;
+    if (f.tipo !== &quot;contraccion&quot; &amp;&amp; f.sub) dice += &quot;. &quot; + f.sub;
+    di(dice);
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -1145,19 +1183,26 @@ gunicorn&gt;=22.0
       this.k++; this.acum = 0; this.ini = performance.now(); this.ult = -1;
       if (this.k &gt;= this.fases.length) return this.terminar();
       f = this.fases[this.k]; this.pintarFase();
-      if (f.tipo === &quot;trabajo&quot; || f.tipo === &quot;contraccion&quot;) { sonido.cambio(); vibrar(60); } else sonido.cuenta();
+      if (f.tipo === &quot;trabajo&quot; || f.tipo === &quot;contraccion&quot;) { if (!voz || !TTS) sonido.cambio(); vibrar(60); }
+      else if (!voz || !TTS) sonido.cuenta();
       t = 0;
     }
     var restante = Math.ceil(f.dur - t);
     if (f.reps) {
       var hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1), pulso = Math.floor(t / f.ritmo);
       this.num.textContent = hechas + &quot;/&quot; + f.reps;
-      if (pulso !== this.ult) { this.ult = pulso; (pulso === 0 ? sonido.acento : sonido.tic)(); }
+      if (pulso !== this.ult) {
+        this.ult = pulso;
+        if (voz &amp;&amp; TTS) di(hechas === f.reps &amp;&amp; f.reps &gt; 1 ? hechas + &quot;, última&quot; : hechas);
+        else (pulso === 0 ? sonido.acento : sonido.tic)();
+      }
     } else {
       this.num.textContent = restante;
       if (restante !== this.ult) {
         this.ult = restante;
-        if (restante &gt; 0 &amp;&amp; restante &lt;= 3) sonido.cuenta();
+        if (restante &gt; 0 &amp;&amp; restante &lt;= 3) { if (voz &amp;&amp; TTS) di(restante); else sonido.cuenta(); }
+        else if (restante === 10 &amp;&amp; f.dur &gt;= 20 &amp;&amp; f.tipo === &quot;trabajo&quot;) di(&quot;Quedan diez segundos&quot;);
+        else if (restante === 20 &amp;&amp; f.dur &gt;= 40 &amp;&amp; f.tipo === &quot;trabajo&quot;) di(&quot;Veinte segundos&quot;);
       }
     }
     var fr = f.reps ? (t % f.ritmo) / f.ritmo : t / f.dur;
@@ -1169,9 +1214,10 @@ gunicorn&gt;=22.0
     this.fase.textContent = &quot;¡Ejercicio completado! ✓&quot;; this.sub.textContent = &quot;Pulsa Siguiente para continuar&quot;;
     this.num.textContent = &quot;✓&quot;; this.aro.style.strokeDashoffset = &quot;0&quot;;
     this.btn.textContent = &quot;Repetir&quot;; sonido.fin(); vibrar([120, 60, 120]);
+    setTimeout(function () { di(&quot;Ejercicio completado. Pulsa siguiente cuando quieras.&quot;); }, 700);
   };
   Crono.prototype.parar = function () {
-    clearInterval(this.timer);
+    clearInterval(this.timer); callar();
     if (this.estado !== &quot;parado&quot;) pantallaEncendida(false);
     this.estado = &quot;parado&quot;; this.k = 0; this.acum = 0;
     this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;, &quot;hecho&quot;);

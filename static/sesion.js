@@ -30,6 +30,38 @@
     fin: function () { pitido(660, 0.15, 0.4); setTimeout(function () { pitido(880, 0.15, 0.4); }, 160);
                        setTimeout(function () { pitido(1175, 0.3, 0.4); }, 320); }
   };
+  /* ---------- voz (síntesis del navegador) ---------- */
+  var voz = true, vozEs = null;
+  try { if (localStorage.getItem("flexi_voz") === "0") voz = false; } catch (e) {}
+  var TTS = ("speechSynthesis" in window) && window.SpeechSynthesisUtterance;
+  function elegirVoz() {
+    if (!TTS) return;
+    var vs = speechSynthesis.getVoices() || [];
+    vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] ||
+            vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
+  }
+  if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+  function di(texto, urgente) {
+    if (!voz || !TTS) return;
+    try {
+      if (urgente !== false) speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, ", "));
+      u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = 1.05; u.volume = 1;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function callar() { if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
+  var btnVoz = document.getElementById("voz");
+  function pintarVoz() { if (btnVoz) { btnVoz.textContent = voz ? "🔊 Voz" : "🔇 Voz"; btnVoz.setAttribute("aria-pressed", voz); } }
+  if (btnVoz) {
+    if (!TTS) btnVoz.hidden = true;
+    btnVoz.onclick = function () {
+      voz = !voz; try { localStorage.setItem("flexi_voz", voz ? "1" : "0"); } catch (e) {}
+      pintarVoz(); if (voz) di("Voz activada"); else callar();
+    };
+    pintarVoz();
+  }
+
   function vibrar(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
   function pantallaEncendida(on) {
     try {
@@ -46,7 +78,7 @@
     var unidades = [];
     for (var s = 1; s <= series; s++) for (var l = 0; l < (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: "prep", nombre: "Prepárate", dur: 3, sub: "Colócate en la postura" });
+    f.push({ tipo: "prep", nombre: "Prepárate", dur: 4, sub: "Colócate en la postura" });
     unidades.forEach(function (u, k) {
       var et = "Serie " + u.serie + " de " + series + (u.lado ? " · " + u.lado : "");
       if (modo === "tiempo") f.push({ tipo: "trabajo", nombre: "¡Mantén!", dur: valor, sub: et });
@@ -79,10 +111,10 @@
     if (this.estado === "parado" || this.estado === "hecho") {
       audio(); pantallaEncendida(true);
       if (this.estado === "hecho") { this.k = 0; }
-      this.acum = 0; this.ult = -1; this.arrancar(); sonido.cambio();
+      this.acum = 0; this.ult = -1; this.arrancar(); if (!voz || !TTS) sonido.cambio();
     } else if (this.estado === "corre") {
       this.acum += (performance.now() - this.ini) / 1000; this.estado = "pausa";
-      clearInterval(this.timer); this.btn.textContent = "Continuar"; this.p.classList.remove("trabajo");
+      clearInterval(this.timer); callar(); this.btn.textContent = "Continuar"; this.p.classList.remove("trabajo");
     } else { audio(); this.arrancar(); }
   };
   Crono.prototype.arrancar = function () {
@@ -95,6 +127,11 @@
     this.p.classList.remove("prep", "trabajo", "descanso", "contraccion", "hecho");
     this.p.classList.add(f.tipo);
     this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
+    var dice = f.nombre;
+    if (f.tipo === "trabajo" && !f.reps && this.p.dataset.modo === "tiempo") dice += ". " + f.dur + " segundos";
+    if (f.reps) dice += ". " + f.reps + " repeticiones";
+    if (f.tipo !== "contraccion" && f.sub) dice += ". " + f.sub;
+    di(dice);
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -102,19 +139,26 @@
       this.k++; this.acum = 0; this.ini = performance.now(); this.ult = -1;
       if (this.k >= this.fases.length) return this.terminar();
       f = this.fases[this.k]; this.pintarFase();
-      if (f.tipo === "trabajo" || f.tipo === "contraccion") { sonido.cambio(); vibrar(60); } else sonido.cuenta();
+      if (f.tipo === "trabajo" || f.tipo === "contraccion") { if (!voz || !TTS) sonido.cambio(); vibrar(60); }
+      else if (!voz || !TTS) sonido.cuenta();
       t = 0;
     }
     var restante = Math.ceil(f.dur - t);
     if (f.reps) {
       var hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1), pulso = Math.floor(t / f.ritmo);
       this.num.textContent = hechas + "/" + f.reps;
-      if (pulso !== this.ult) { this.ult = pulso; (pulso === 0 ? sonido.acento : sonido.tic)(); }
+      if (pulso !== this.ult) {
+        this.ult = pulso;
+        if (voz && TTS) di(hechas === f.reps && f.reps > 1 ? hechas + ", última" : hechas);
+        else (pulso === 0 ? sonido.acento : sonido.tic)();
+      }
     } else {
       this.num.textContent = restante;
       if (restante !== this.ult) {
         this.ult = restante;
-        if (restante > 0 && restante <= 3) sonido.cuenta();
+        if (restante > 0 && restante <= 3) { if (voz && TTS) di(restante); else sonido.cuenta(); }
+        else if (restante === 10 && f.dur >= 20 && f.tipo === "trabajo") di("Quedan diez segundos");
+        else if (restante === 20 && f.dur >= 40 && f.tipo === "trabajo") di("Veinte segundos");
       }
     }
     var fr = f.reps ? (t % f.ritmo) / f.ritmo : t / f.dur;
@@ -126,9 +170,10 @@
     this.fase.textContent = "¡Ejercicio completado! ✓"; this.sub.textContent = "Pulsa Siguiente para continuar";
     this.num.textContent = "✓"; this.aro.style.strokeDashoffset = "0";
     this.btn.textContent = "Repetir"; sonido.fin(); vibrar([120, 60, 120]);
+    setTimeout(function () { di("Ejercicio completado. Pulsa siguiente cuando quieras."); }, 700);
   };
   Crono.prototype.parar = function () {
-    clearInterval(this.timer);
+    clearInterval(this.timer); callar();
     if (this.estado !== "parado") pantallaEncendida(false);
     this.estado = "parado"; this.k = 0; this.acum = 0;
     this.p.classList.remove("prep", "trabajo", "descanso", "contraccion", "hecho");
