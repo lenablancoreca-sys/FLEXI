@@ -624,7 +624,7 @@ gunicorn&gt;=22.0
     &lt;svg viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3&quot; y=&quot;5&quot; width=&quot;18&quot; height=&quot;16&quot; rx=&quot;3&quot;/&gt;&lt;path d=&quot;M3 10h18M8 3v4M16 3v4&quot;/&gt;&lt;path d=&quot;m9 15 2 2 4-4&quot;/&gt;&lt;/svg&gt;Plan
   &lt;/a&gt;
   &lt;a href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; class=&quot;{{ &#x27;activo&#x27; if activo == &#x27;progreso&#x27; }}&quot; {% if activo == &#x27;progreso&#x27; %}aria-current=&quot;page&quot;{% endif %}&gt;
-    &lt;svg viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 20h18&quot;/&gt;&lt;path d=&quot;m4 15 5-5 4 4 7-8&quot;/&gt;&lt;path d=&quot;M16 6h4v4&quot;/&gt;&lt;/svg&gt;Progreso
+    &lt;svg viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 20h18&quot;/&gt;&lt;path d=&quot;m4 15 5-5 4 4 7-8&quot;/&gt;&lt;path d=&quot;M16 6h4v4&quot;/&gt;&lt;/svg&gt;Registro
   &lt;/a&gt;
 &lt;/nav&gt;
 {% endmacro %}
@@ -847,7 +847,7 @@ gunicorn&gt;=22.0
 </code></pre></section>
 <section id="f7"><h2>templates/progreso.html</h2><pre><code>{% extends &quot;base.html&quot; %}
 {% from &quot;_nav.html&quot; import barra_nav %}
-{% block titulo %}Progreso · FLEXI{% endblock %}
+{% block titulo %}Registro · FLEXI{% endblock %}
 {% block bodyclass %}conNav fijo{% endblock %}
 {% block contenido %}
 &lt;div class=&quot;resumen&quot;&gt;
