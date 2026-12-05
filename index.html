@@ -1077,9 +1077,9 @@ gunicorn&gt;=22.0
     if (ctx &amp;&amp; ctx.state === &quot;suspended&quot;) ctx.resume();
     return ctx;
   }
-  function pitido(freq, dur, vol) {
+  function pitido(freq, dur, vol, espera) {
     var a = audio(); if (!a) return;
-    var o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+    var o = a.createOscillator(), g = a.createGain(), t = a.currentTime + (espera || 0);
     o.type = &quot;sine&quot;; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol || 0.35, t + 0.01);
@@ -1105,12 +1105,12 @@ gunicorn&gt;=22.0
             vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
   }
   if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
-  function di(texto, urgente) {
+  function di(texto, urgente, rapido) {
     if (!voz || !TTS) return;
     try {
       if (urgente !== false) speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, &quot;, &quot;));
-      u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = 1.05; u.volume = 1;
+      u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
       speechSynthesis.speak(u);
     } catch (e) {}
   }
@@ -1142,7 +1142,7 @@ gunicorn&gt;=22.0
     var unidades = [];
     for (var s = 1; s &lt;= series; s++) for (var l = 0; l &lt; (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: 4, sub: &quot;Colócate en la postura&quot; });
+    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: modo === &quot;reps&quot; ? 6 : 4, sub: modo === &quot;reps&quot; ? series + &quot; series de &quot; + valor + &quot; repeticiones&quot; + (lado ? &quot; por lado&quot; : &quot;&quot;) : &quot;Colócate en la postura&quot; });
     unidades.forEach(function (u, k) {
       var et = &quot;Serie &quot; + u.serie + &quot; de &quot; + series + (u.lado ? &quot; · &quot; + u.lado : &quot;&quot;);
       if (modo === &quot;tiempo&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;¡Mantén!&quot;, dur: valor, sub: et });
@@ -1184,7 +1184,7 @@ gunicorn&gt;=22.0
   Crono.prototype.arrancar = function () {
     var self = this; this.estado = &quot;corre&quot;; this.ini = performance.now();
     this.btn.textContent = &quot;Pausar&quot;; this.pintarFase();
-    clearInterval(this.timer); this.timer = setInterval(function () { self.tic(); }, 100);
+    clearInterval(this.timer); this.timer = setInterval(function () { self.tic(); }, 30);
   };
   Crono.prototype.pintarFase = function () {
     var f = this.fases[this.k]; if (!f) return;
@@ -1195,7 +1195,7 @@ gunicorn&gt;=22.0
     if (f.tipo === &quot;trabajo&quot; &amp;&amp; !f.reps &amp;&amp; this.p.dataset.modo === &quot;tiempo&quot;) dice += &quot;. &quot; + f.dur + &quot; segundos&quot;;
     if (f.reps) dice += &quot;. &quot; + f.reps + &quot; repeticiones&quot;;
     if (f.tipo !== &quot;contraccion&quot; &amp;&amp; f.sub) dice += &quot;. &quot; + f.sub;
-    di(dice);
+    if (!f.reps) di(dice);
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -1209,12 +1209,17 @@ gunicorn&gt;=22.0
     }
     var restante = Math.ceil(f.dur - t);
     if (f.reps) {
-      var hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1), pulso = Math.floor(t / f.ritmo);
+      /* El pulso se adelanta LEAD s: la voz tarda en arrancar y el clic se programa en el reloj de audio */
+      var LEAD = 0.18, hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1),
+          proximo = Math.floor((t + LEAD) / f.ritmo);
       this.num.textContent = hechas + &quot;/&quot; + f.reps;
-      if (pulso !== this.ult) {
-        this.ult = pulso;
-        if (voz &amp;&amp; TTS) di(hechas === f.reps &amp;&amp; f.reps &gt; 1 ? hechas + &quot;, última&quot; : hechas);
-        else (pulso === 0 ? sonido.acento : sonido.tic)();
+      if (proximo !== this.ult &amp;&amp; proximo &lt; f.reps) {
+        this.ult = proximo;
+        var espera = Math.max(0, proximo * f.ritmo - t);
+        var num = proximo + 1;
+        if (voz &amp;&amp; TTS) di(num === f.reps &amp;&amp; f.reps &gt; 1 ? num + &quot;, última&quot; : num, true, f.ritmo &lt;= 3);
+        pitido(proximo === 0 ? 880 : 700, 0.07, voz &amp;&amp; TTS ? 0.12 : 0.4, espera);
+        if (f.ritmo &gt;= 3) pitido(440, 0.05, 0.1, espera + f.ritmo / 2);  // mitad: cambio de sentido
       }
     } else {
       this.num.textContent = restante;
