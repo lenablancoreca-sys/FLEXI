@@ -189,8 +189,10 @@ def estado_plan(c):
             "dificultad_emoji": CARAS.get(r["dificultad_percibida"], ("", ""))[0] if r else "",
         })
     pendientes = [s for s in lista if s["estado"] != "hecha"]
-    for s in pendientes:
-        if s["fecha"] < hoy_:
+    for k, s in enumerate(pendientes):
+        if k > 0:
+            s["estado"] = "bloqueada"  # hay que completar antes la anterior
+        elif s["fecha"] < hoy_:
             s["estado"] = "atrasada"
     if pendientes:
         sig = pendientes[0]
@@ -455,6 +457,10 @@ def resultado(evaluacion_id):
 @app.route("/sesion/<int:sesion_id>")
 @login_required
 def sesion(sesion_id):
+    actual = next((x for x in estado_plan(db())["sesiones"] if x["id"] == sesion_id), None)
+    if actual is None or actual["estado"] == "bloqueada":
+        flash("Completa primero la sesión anterior para desbloquear esta.")
+        return redirect(url_for("inicio"))
     datos = primero(
         db().table("sesiones")
         .select("*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))")
@@ -475,6 +481,10 @@ def sesion(sesion_id):
 @app.route("/sesion/<int:sesion_id>/registrar", methods=["POST"])
 @login_required
 def registrar_sesion(sesion_id):
+    sig = estado_plan(db())["siguiente"]
+    if not sig or sig["id"] != sesion_id:
+        flash("Esa sesión no es la que te toca ahora.")
+        return redirect(url_for("inicio"))
     try:
         dificultad = int(request.form["dificultad"])
     except (KeyError, ValueError):

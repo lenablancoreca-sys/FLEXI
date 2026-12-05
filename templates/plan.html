@@ -41,6 +41,14 @@
     <h2>Semana {{ sem }}</h2>
     <div class="dias">
       {% for s in sesiones if s.semana == sem %}
+      {% if s.estado == 'bloqueada' %}
+      <div class="dia bloqueada" aria-label="Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, bloqueada hasta completar la anterior">
+        <span class="dia-fecha"><b>{{ s.dia_corto }}</b> {{ s.dia_num }}</span>
+        <span class="dia-emoji">{{ s.emoji }}</span>
+        <span class="dia-zona">{{ s.zona_corta }}</span>
+        <span class="dia-pie">🔒 Bloqueada</span>
+      </div>
+      {% else %}
       <a class="dia {{ s.estado }}{{ ' hoy' if s.es_hoy }}" href="{{ url_for('sesion', sesion_id=s.id) }}"
          aria-label="Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, {{ s.dia_largo }} {{ s.dia_num }} {{ s.mes }}{{ ', hecha' if s.estado == 'hecha' }}">
         <span class="dia-fecha"><b>{{ s.dia_corto }}</b> {{ s.dia_num }}</span>
@@ -48,6 +56,7 @@
         <span class="dia-zona">{{ s.zona_corta }}</span>
         <span class="dia-pie">{% if s.estado == 'hecha' %}Hecha {{ s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}</span>
       </a>
+      {% endif %}
       {% endfor %}
     </div>
   </section>
@@ -90,6 +99,7 @@
   .dia.toca { border-color:var(--acento); }
   .dia.hoy { background:var(--mango-claro); border-color:var(--mango); }
   .dia.hoy .dia-pie { color:#8a5a00; font-weight:700; }
+  .dia.bloqueada { filter:grayscale(1); opacity:.5; background:transparent; border-style:dotted; cursor:not-allowed; }
   .dia.atrasada { border-style:dashed; border-color:var(--coral); }
   @media (prefers-color-scheme: dark) { .dia.hoy .dia-pie { color:var(--mango); } }
 </style>

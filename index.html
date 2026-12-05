@@ -210,8 +210,10 @@ def estado_plan(c):
             &quot;dificultad_emoji&quot;: CARAS.get(r[&quot;dificultad_percibida&quot;], (&quot;&quot;, &quot;&quot;))[0] if r else &quot;&quot;,
         })
     pendientes = [s for s in lista if s[&quot;estado&quot;] != &quot;hecha&quot;]
-    for s in pendientes:
-        if s[&quot;fecha&quot;] &lt; hoy_:
+    for k, s in enumerate(pendientes):
+        if k &gt; 0:
+            s[&quot;estado&quot;] = &quot;bloqueada&quot;  # hay que completar antes la anterior
+        elif s[&quot;fecha&quot;] &lt; hoy_:
             s[&quot;estado&quot;] = &quot;atrasada&quot;
     if pendientes:
         sig = pendientes[0]
@@ -476,6 +478,10 @@ def resultado(evaluacion_id):
 @app.route(&quot;/sesion/&lt;int:sesion_id&gt;&quot;)
 @login_required
 def sesion(sesion_id):
+    actual = next((x for x in estado_plan(db())[&quot;sesiones&quot;] if x[&quot;id&quot;] == sesion_id), None)
+    if actual is None or actual[&quot;estado&quot;] == &quot;bloqueada&quot;:
+        flash(&quot;Completa primero la sesión anterior para desbloquear esta.&quot;)
+        return redirect(url_for(&quot;inicio&quot;))
     datos = primero(
         db().table(&quot;sesiones&quot;)
         .select(&quot;*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))&quot;)
@@ -496,6 +502,10 @@ def sesion(sesion_id):
 @app.route(&quot;/sesion/&lt;int:sesion_id&gt;/registrar&quot;, methods=[&quot;POST&quot;])
 @login_required
 def registrar_sesion(sesion_id):
+    sig = estado_plan(db())[&quot;siguiente&quot;]
+    if not sig or sig[&quot;id&quot;] != sesion_id:
+        flash(&quot;Esa sesión no es la que te toca ahora.&quot;)
+        return redirect(url_for(&quot;inicio&quot;))
     try:
         dificultad = int(request.form[&quot;dificultad&quot;])
     except (KeyError, ValueError):
@@ -686,6 +696,14 @@ gunicorn&gt;=22.0
     &lt;h2&gt;Semana {{ sem }}&lt;/h2&gt;
     &lt;div class=&quot;dias&quot;&gt;
       {% for s in sesiones if s.semana == sem %}
+      {% if s.estado == &#x27;bloqueada&#x27; %}
+      &lt;div class=&quot;dia bloqueada&quot; aria-label=&quot;Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, bloqueada hasta completar la anterior&quot;&gt;
+        &lt;span class=&quot;dia-fecha&quot;&gt;&lt;b&gt;{{ s.dia_corto }}&lt;/b&gt; {{ s.dia_num }}&lt;/span&gt;
+        &lt;span class=&quot;dia-emoji&quot;&gt;{{ s.emoji }}&lt;/span&gt;
+        &lt;span class=&quot;dia-zona&quot;&gt;{{ s.zona_corta }}&lt;/span&gt;
+        &lt;span class=&quot;dia-pie&quot;&gt;🔒 Bloqueada&lt;/span&gt;
+      &lt;/div&gt;
+      {% else %}
       &lt;a class=&quot;dia {{ s.estado }}{{ &#x27; hoy&#x27; if s.es_hoy }}&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=s.id) }}&quot;
          aria-label=&quot;Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, {{ s.dia_largo }} {{ s.dia_num }} {{ s.mes }}{{ &#x27;, hecha&#x27; if s.estado == &#x27;hecha&#x27; }}&quot;&gt;
         &lt;span class=&quot;dia-fecha&quot;&gt;&lt;b&gt;{{ s.dia_corto }}&lt;/b&gt; {{ s.dia_num }}&lt;/span&gt;
@@ -693,6 +711,7 @@ gunicorn&gt;=22.0
         &lt;span class=&quot;dia-zona&quot;&gt;{{ s.zona_corta }}&lt;/span&gt;
         &lt;span class=&quot;dia-pie&quot;&gt;{% if s.estado == &#x27;hecha&#x27; %}Hecha {{ s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}&lt;/span&gt;
       &lt;/a&gt;
+      {% endif %}
       {% endfor %}
     &lt;/div&gt;
   &lt;/section&gt;
@@ -735,6 +754,7 @@ gunicorn&gt;=22.0
   .dia.toca { border-color:var(--acento); }
   .dia.hoy { background:var(--mango-claro); border-color:var(--mango); }
   .dia.hoy .dia-pie { color:#8a5a00; font-weight:700; }
+  .dia.bloqueada { filter:grayscale(1); opacity:.5; background:transparent; border-style:dotted; cursor:not-allowed; }
   .dia.atrasada { border-style:dashed; border-color:var(--coral); }
   @media (prefers-color-scheme: dark) { .dia.hoy .dia-pie { color:var(--mango); } }
 &lt;/style&gt;
