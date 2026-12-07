@@ -278,6 +278,8 @@ def salir():
 @login_required
 def inicio():
     e = estado_plan(db())
+    if not e["evaluacion"]:
+        return redirect(url_for("test"))  # primera vez: presentación del test
     if e["completado"]:
         flash("¡Has completado tu plan! Repite el test para recibir el siguiente.")
         return redirect(url_for("test"))
@@ -349,9 +351,19 @@ def paso_pendiente(preguntas, estado):
 @app.route("/test")
 @login_required
 def test():
-    """Empieza un test nuevo desde la pregunta 1."""
+    """Pantalla de presentación: avisa de que el test va a empezar."""
     if not cargar_preguntas():
         flash("Todavía no hay preguntas cargadas en la base de datos.")
+        return redirect(url_for("inicio"))
+    repite = ultima_evaluacion(db()) is not None
+    return render_template("test_intro.html", repite=repite, preguntas=len(cargar_preguntas()))
+
+
+@app.route("/test/empezar", methods=["POST"])
+@login_required
+def test_empezar():
+    """Empieza un test nuevo desde la pregunta 1."""
+    if not cargar_preguntas():
         return redirect(url_for("inicio"))
     session["test"] = {"respuestas": {}, "objetivo": None}
     return redirect(url_for("test_paso", n=1))

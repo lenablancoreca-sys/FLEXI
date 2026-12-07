@@ -17,7 +17,7 @@
   <strong>{{ {'bajo':'🌱','medio':'🌿','alto':'🌳'}.get(evaluacion.nivel, '') }} {{ evaluacion.nivel|capitalize }}</strong>
   <span class="nivel-pts">{{ evaluacion.puntuacion_final }} de 21 puntos</span>
 </div>
-<a class="boton rep" href="{{ url_for('test') }}" onclick="return confirm('Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?')">🔁 Repetir el test</a>
+<a class="boton rep" href="{{ url_for('test') }}">🔁 Repetir el test</a>
 <div class="datos">
   <div><span class="suave">Objetivo</span><b>{{ evaluacion.objetivo }}</b></div>
   <div><span class="suave">Plan</span><b>{{ plan.nombre if plan else 'Sin plan' }}</b></div>

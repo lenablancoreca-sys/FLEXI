@@ -18,7 +18,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
 import re
 import time
@@ -299,6 +299,8 @@ def salir():
 @login_required
 def inicio():
     e = estado_plan(db())
+    if not e[&quot;evaluacion&quot;]:
+        return redirect(url_for(&quot;test&quot;))  # primera vez: presentación del test
     if e[&quot;completado&quot;]:
         flash(&quot;¡Has completado tu plan! Repite el test para recibir el siguiente.&quot;)
         return redirect(url_for(&quot;test&quot;))
@@ -370,9 +372,19 @@ def paso_pendiente(preguntas, estado):
 @app.route(&quot;/test&quot;)
 @login_required
 def test():
-    &quot;&quot;&quot;Empieza un test nuevo desde la pregunta 1.&quot;&quot;&quot;
+    &quot;&quot;&quot;Pantalla de presentación: avisa de que el test va a empezar.&quot;&quot;&quot;
     if not cargar_preguntas():
         flash(&quot;Todavía no hay preguntas cargadas en la base de datos.&quot;)
+        return redirect(url_for(&quot;inicio&quot;))
+    repite = ultima_evaluacion(db()) is not None
+    return render_template(&quot;test_intro.html&quot;, repite=repite, preguntas=len(cargar_preguntas()))
+
+
+@app.route(&quot;/test/empezar&quot;, methods=[&quot;POST&quot;])
+@login_required
+def test_empezar():
+    &quot;&quot;&quot;Empieza un test nuevo desde la pregunta 1.&quot;&quot;&quot;
+    if not cargar_preguntas():
         return redirect(url_for(&quot;inicio&quot;))
     session[&quot;test&quot;] = {&quot;respuestas&quot;: {}, &quot;objetivo&quot;: None}
     return redirect(url_for(&quot;test_paso&quot;, n=1))
@@ -948,7 +960,7 @@ gunicorn&gt;=22.0
   &lt;strong&gt;{{ {&#x27;bajo&#x27;:&#x27;🌱&#x27;,&#x27;medio&#x27;:&#x27;🌿&#x27;,&#x27;alto&#x27;:&#x27;🌳&#x27;}.get(evaluacion.nivel, &#x27;&#x27;) }} {{ evaluacion.nivel|capitalize }}&lt;/strong&gt;
   &lt;span class=&quot;nivel-pts&quot;&gt;{{ evaluacion.puntuacion_final }} de 21 puntos&lt;/span&gt;
 &lt;/div&gt;
-&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot; onclick=&quot;return confirm(&#x27;Se calculará un nuevo nivel y un plan nuevo. ¿Repetir el test?&#x27;)&quot;&gt;🔁 Repetir el test&lt;/a&gt;
+&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;🔁 Repetir el test&lt;/a&gt;
 &lt;div class=&quot;datos&quot;&gt;
   &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Objetivo&lt;/span&gt;&lt;b&gt;{{ evaluacion.objetivo }}&lt;/b&gt;&lt;/div&gt;
   &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Plan&lt;/span&gt;&lt;b&gt;{{ plan.nombre if plan else &#x27;Sin plan&#x27; }}&lt;/b&gt;&lt;/div&gt;
@@ -986,6 +998,41 @@ gunicorn&gt;=22.0
 &lt;/style&gt;
 {% endblock %}
 {% block nav %}{{ barra_nav(&#x27;perfil&#x27;) }}{% endblock %}
+</code></pre></section>
+<section id="f_intro"><h2>templates/test_intro.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% block titulo %}Test de nivel · FLEXI{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;intro&quot;&gt;
+  &lt;div class=&quot;intro-cab&quot;&gt;
+    &lt;span class=&quot;intro-emo&quot; aria-hidden=&quot;true&quot;&gt;🧘&lt;/span&gt;
+    &lt;h1&gt;{{ &#x27;Vamos a repetir tu test&#x27; if repite else &#x27;Antes de empezar, un test&#x27; }}&lt;/h1&gt;
+    &lt;p&gt;{{ &#x27;Con él veremos cuánto has mejorado y te prepararemos un plan nuevo.&#x27; if repite else &#x27;En pocos minutos sabremos tu nivel de flexibilidad y te prepararemos un plan a tu medida.&#x27; }}&lt;/p&gt;
+  &lt;/div&gt;
+
+  &lt;ul class=&quot;intro-lista&quot;&gt;
+    &lt;li&gt;&lt;span&gt;📝&lt;/span&gt;&lt;div&gt;&lt;b&gt;{{ preguntas }} pruebas y 1 pregunta&lt;/b&gt;&lt;small&gt;Movimientos sencillos, con vídeo y dibujo para hacerlos bien.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;span&gt;⏱️&lt;/span&gt;&lt;div&gt;&lt;b&gt;Unos 5 minutos&lt;/b&gt;&lt;small&gt;Sin prisa: elige lo que mejor describa lo que logras.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;span&gt;👟&lt;/span&gt;&lt;div&gt;&lt;b&gt;Prepara un hueco libre&lt;/b&gt;&lt;small&gt;Ropa cómoda y espacio en el suelo, cerca de una pared. Si algo duele, para.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
+  &lt;/ul&gt;
+
+  &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;test_empezar&#x27;) }}&quot;&gt;
+    &lt;button type=&quot;submit&quot; class=&quot;intro-boton&quot;&gt;Empezar el test&lt;/button&gt;
+  &lt;/form&gt;
+  {% if repite %}&lt;a class=&quot;intro-salir&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;Ahora no, volver a mi plan&lt;/a&gt;{% endif %}
+&lt;/div&gt;
+
+&lt;style&gt;
+  .intro { min-height:calc(100dvh - 76px); display:flex; flex-direction:column; justify-content:center; gap:14px; }
+  .intro-cab { text-align:center; }
+  .intro-emo { font-size:3rem; line-height:1; display:block; margin-bottom:6px; }
+  .intro-cab h1 { font-size:1.6rem; margin-bottom:6px; } .intro-cab p { color:var(--suave); margin:0 auto; max-width:30ch; }
+  .intro-lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .intro-lista li { display:flex; gap:12px; align-items:center; background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:10px 14px; }
+  .intro-lista li &gt; span { font-size:1.6rem; } .intro-lista b { display:block; } .intro-lista small { color:var(--suave); font-size:.85rem; line-height:1.3; display:block; }
+  .intro-boton { width:100%; padding:16px; font-size:1.15rem; background:var(--mango); color:#3b2a1c; font-weight:800; }
+  .intro-salir { text-align:center; color:var(--suave); }
+&lt;/style&gt;
+{% endblock %}
 </code></pre></section>
 <section id="f9"><h2>templates/test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
 {% from &quot;_media.html&quot; import media %}

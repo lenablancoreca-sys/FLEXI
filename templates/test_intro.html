@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Test de nivel · FLEXI{% endblock %}
+{% block contenido %}
+<div class="intro">
+  <div class="intro-cab">
+    <span class="intro-emo" aria-hidden="true">🧘</span>
+    <h1>{{ 'Vamos a repetir tu test' if repite else 'Antes de empezar, un test' }}</h1>
+    <p>{{ 'Con él veremos cuánto has mejorado y te prepararemos un plan nuevo.' if repite else 'En pocos minutos sabremos tu nivel de flexibilidad y te prepararemos un plan a tu medida.' }}</p>
+  </div>
+
+  <ul class="intro-lista">
+    <li><span>📝</span><div><b>{{ preguntas }} pruebas y 1 pregunta</b><small>Movimientos sencillos, con vídeo y dibujo para hacerlos bien.</small></div></li>
+    <li><span>⏱️</span><div><b>Unos 5 minutos</b><small>Sin prisa: elige lo que mejor describa lo que logras.</small></div></li>
+    <li><span>👟</span><div><b>Prepara un hueco libre</b><small>Ropa cómoda y espacio en el suelo, cerca de una pared. Si algo duele, para.</small></div></li>
+  </ul>
+
+  <form method="post" action="{{ url_for('test_empezar') }}">
+    <button type="submit" class="intro-boton">Empezar el test</button>
+  </form>
+  {% if repite %}<a class="intro-salir" href="{{ url_for('inicio') }}">Ahora no, volver a mi plan</a>{% endif %}
+</div>
+
+<style>
+  .intro { min-height:calc(100dvh - 76px); display:flex; flex-direction:column; justify-content:center; gap:14px; }
+  .intro-cab { text-align:center; }
+  .intro-emo { font-size:3rem; line-height:1; display:block; margin-bottom:6px; }
+  .intro-cab h1 { font-size:1.6rem; margin-bottom:6px; } .intro-cab p { color:var(--suave); margin:0 auto; max-width:30ch; }
+  .intro-lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .intro-lista li { display:flex; gap:12px; align-items:center; background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:10px 14px; }
+  .intro-lista li > span { font-size:1.6rem; } .intro-lista b { display:block; } .intro-lista small { color:var(--suave); font-size:.85rem; line-height:1.3; display:block; }
+  .intro-boton { width:100%; padding:16px; font-size:1.15rem; background:var(--mango); color:#3b2a1c; font-weight:800; }
+  .intro-salir { text-align:center; color:var(--suave); }
+</style>
+{% endblock %}
