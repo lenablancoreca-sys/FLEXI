@@ -858,7 +858,9 @@ gunicorn&gt;=22.0
   &lt;/div&gt;
   {% endif %}
 
-  {% for sem in range(1, 4) %}
+  {% set sem_actual = siguiente.semana if siguiente else 1 %}
+  {% if sem_actual &gt; 1 %}&lt;p class=&quot;suave&quot; style=&quot;margin:0 0 6px;font-size:.85rem&quot;&gt;✅ {{ &#x27;Semana 1 completada&#x27; if sem_actual == 2 else &#x27;Semanas 1 a &#x27; ~ (sem_actual - 1) ~ &#x27; completadas&#x27; }} · puedes verlas en el calendario&lt;/p&gt;{% endif %}
+  {% for sem in range(sem_actual, 4) %}
   &lt;section class=&quot;semana&quot;&gt;
     &lt;h2&gt;Semana {{ sem }}&lt;/h2&gt;
     &lt;div class=&quot;dias&quot;&gt;

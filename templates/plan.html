@@ -48,7 +48,9 @@
   </div>
   {% endif %}
 
-  {% for sem in range(1, 4) %}
+  {% set sem_actual = siguiente.semana if siguiente else 1 %}
+  {% if sem_actual > 1 %}<p class="suave" style="margin:0 0 6px;font-size:.85rem">✅ {{ 'Semana 1 completada' if sem_actual == 2 else 'Semanas 1 a ' ~ (sem_actual - 1) ~ ' completadas' }} · puedes verlas en el calendario</p>{% endif %}
+  {% for sem in range(sem_actual, 4) %}
   <section class="semana">
     <h2>Semana {{ sem }}</h2>
     <div class="dias">
