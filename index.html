@@ -18,7 +18,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
 import re
 import time
@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 
 from dotenv import load_dotenv
-from flask import (Flask, flash, redirect, render_template, request,
+from flask import (Flask, flash, jsonify, redirect, render_template, request,
                    session, url_for)
 from supabase import create_client
 
@@ -196,12 +196,16 @@ def estado_plan(c):
     por_sesion = {}
     for r in regs:
         por_sesion[r[&quot;sesion_id&quot;]] = r  # el último registro manda
-    fechas = dias_entreno(f_eval, len(sesiones))
+    defecto = dias_entreno(f_eval, len(sesiones))
+    elegidas = {x[&quot;sesion_id&quot;]: date.fromisoformat(str(x[&quot;fecha&quot;])[:10])
+                for x in c.table(&quot;planificacion&quot;).select(&quot;sesion_id, fecha&quot;).eq(&quot;evaluacion_id&quot;, ev[&quot;id&quot;]).execute().data}
     hoy_ = res[&quot;hoy&quot;]
     lista = []
-    for s, f in zip(sesiones, fechas):
+    for s, f0 in zip(sesiones, defecto):
         sem, num, zona = datos_sesion(s[&quot;nombre&quot;])
         r = por_sesion.get(s[&quot;id&quot;])
+        # Hecha: el día en que se hizo. Pendiente: el día elegido en el calendario o, si no, lun-mié-vie.
+        f = (parse_fecha(r[&quot;fecha_sesion&quot;]) if r else None) or elegidas.get(s[&quot;id&quot;]) or f0
         lista.append({
             &quot;id&quot;: s[&quot;id&quot;], &quot;semana&quot;: sem, &quot;num&quot;: num, &quot;zona&quot;: zona, &quot;zona_corta&quot;: zona_corta(zona),
             &quot;emoji&quot;: emoji_zona(zona), &quot;duracion&quot;: s.get(&quot;duracion&quot;) or 0, &quot;fecha&quot;: f,
@@ -221,9 +225,37 @@ def estado_plan(c):
         sig = pendientes[0]
         sig[&quot;cuando&quot;] = &quot;hoy&quot; if sig[&quot;fecha&quot;] == hoy_ else (&quot;atrasada&quot; if sig[&quot;fecha&quot;] &lt; hoy_ else &quot;proxima&quot;)
         res[&quot;siguiente&quot;] = sig
-    res.update(plan=plan, sesiones=lista, hechas=len(lista) - len(pendientes),
+    res.update(plan=plan, sesiones=lista, defecto=defecto, hechas=len(lista) - len(pendientes),
                total=len(lista), completado=bool(lista) and not pendientes)
     return res
+
+
+def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
+    &quot;&quot;&quot;Mueve una sesión pendiente a &#x27;destino&#x27; sin romper el orden del plan.
+    Devuelve (cambios {sesion_id: fecha}, error). Las sesiones siguientes que queden antes o el mismo día
+    se empujan al día siguiente de la anterior.&quot;&quot;&quot;
+    ids = [x[&quot;id&quot;] for x in sesiones]
+    if sesion_id not in ids:
+        return None, &quot;Esa sesión no es de tu plan.&quot;
+    k = ids.index(sesion_id)
+    if sesiones[k][&quot;estado&quot;] == &quot;hecha&quot;:
+        return None, &quot;Esa sesión ya está hecha.&quot;
+    if destino &lt; hoy_:
+        return None, &quot;No puedes colocar una sesión en un día que ya pasó.&quot;
+    previas = [x[&quot;fecha&quot;] for x in sesiones[:k]]
+    if previas and destino &lt;= max(previas):
+        return None, &quot;Debe ir después de la sesión anterior.&quot;
+    cambios = {sesion_id: destino}
+    ultima = destino
+    for x in sesiones[k + 1:]:
+        if x[&quot;estado&quot;] == &quot;hecha&quot;:
+            continue
+        if x[&quot;fecha&quot;] &lt;= ultima:
+            ultima = ultima + timedelta(days=1)
+            cambios[x[&quot;id&quot;]] = ultima
+        else:
+            ultima = x[&quot;fecha&quot;]
+    return cambios, None
 
 
 def tarea_dosis(t):
@@ -304,7 +336,76 @@ def inicio():
     if e[&quot;completado&quot;]:
         flash(&quot;¡Has completado tu plan! Repite el test para recibir el siguiente.&quot;)
         return redirect(url_for(&quot;test&quot;))
-    return render_template(&quot;plan.html&quot;, **e)
+    # Mini calendario de la semana de la próxima sesión, para la caja azul del plan.
+    semana_mini = []
+    if e[&quot;siguiente&quot;]:
+        lunes_ = e[&quot;siguiente&quot;][&quot;fecha&quot;] - timedelta(days=e[&quot;siguiente&quot;][&quot;fecha&quot;].weekday())
+        for i in range(7):
+            f = lunes_ + timedelta(days=i)
+            semana_mini.append({&quot;letra&quot;: &quot;LMXJVSD&quot;[i], &quot;num&quot;: f.day, &quot;hoy&quot;: f == e[&quot;hoy&quot;],
+                                &quot;sesion&quot;: next((x for x in e[&quot;sesiones&quot;] if x[&quot;fecha&quot;] == f), None)})
+    return render_template(&quot;plan.html&quot;, semana_mini=semana_mini, **e)
+
+
+@app.route(&quot;/calendario&quot;)
+@login_required
+def calendario():
+    e = estado_plan(db())
+    if not e[&quot;evaluacion&quot;] or not e[&quot;sesiones&quot;]:
+        return redirect(url_for(&quot;inicio&quot;))
+    ses = e[&quot;sesiones&quot;]
+    lunes = lambda d: d - timedelta(days=d.weekday())
+    ini = lunes(min(x[&quot;fecha&quot;] for x in ses))
+    fin = lunes(max(x[&quot;fecha&quot;] for x in ses)) + timedelta(days=7)  # una semana libre al final para poder retrasar
+    semanas = []
+    d = ini
+    while d &lt;= fin:
+        dias = []
+        for i in range(7):
+            f = d + timedelta(days=i)
+            dias.append({&quot;fecha&quot;: f, &quot;iso&quot;: f.isoformat(), &quot;num&quot;: f.day,
+                         &quot;mes&quot;: MESES[f.month - 1] if (f.day == 1 or (d == ini and i == 0)) else &quot;&quot;,
+                         &quot;hoy&quot;: f == e[&quot;hoy&quot;], &quot;pasado&quot;: f &lt; e[&quot;hoy&quot;],
+                         &quot;sesion&quot;: next((x for x in ses if x[&quot;fecha&quot;] == f), None)})
+        semanas.append(dias)
+        d += timedelta(days=7)
+    datos = [{&quot;id&quot;: x[&quot;id&quot;], &quot;fecha&quot;: x[&quot;fecha&quot;].isoformat(), &quot;estado&quot;: x[&quot;estado&quot;], &quot;num&quot;: x[&quot;num&quot;], &quot;semana&quot;: x[&quot;semana&quot;],
+              &quot;zona&quot;: x[&quot;zona_corta&quot;], &quot;emoji&quot;: x[&quot;emoji&quot;]} for x in ses]
+    return render_template(&quot;calendario.html&quot;, semanas=semanas, datos=datos, hoy=e[&quot;hoy&quot;].isoformat(),
+                           dias_cab=[&quot;L&quot;, &quot;M&quot;, &quot;X&quot;, &quot;J&quot;, &quot;V&quot;, &quot;S&quot;, &quot;D&quot;], plan=e[&quot;plan&quot;])
+
+
+@app.route(&quot;/calendario/mover&quot;, methods=[&quot;POST&quot;])
+@login_required
+def calendario_mover():
+    c = db()
+    e = estado_plan(c)
+    try:
+        sesion_id = int(request.form[&quot;sesion_id&quot;])
+        destino = date.fromisoformat(request.form[&quot;fecha&quot;])
+    except (KeyError, ValueError):
+        return jsonify(ok=False, error=&quot;Datos no válidos.&quot;), 400
+    cambios, error = calcular_movimiento(e[&quot;sesiones&quot;], sesion_id, destino, e[&quot;hoy&quot;])
+    if error:
+        return jsonify(ok=False, error=error), 400
+    filas = [{&quot;evaluacion_id&quot;: e[&quot;evaluacion&quot;][&quot;id&quot;], &quot;sesion_id&quot;: sid, &quot;usuario_id&quot;: session[&quot;user_id&quot;],
+              &quot;fecha&quot;: f.isoformat()} for sid, f in cambios.items()]
+    c.table(&quot;planificacion&quot;).upsert(filas, on_conflict=&quot;evaluacion_id,sesion_id&quot;).execute()
+    return jsonify(ok=True, movidas=len(filas))
+
+
+@app.route(&quot;/calendario/restablecer&quot;, methods=[&quot;POST&quot;])
+@login_required
+def calendario_restablecer():
+    c = db()
+    e = estado_plan(c)
+    if e[&quot;evaluacion&quot;]:
+        pendientes = [x[&quot;id&quot;] for x in e[&quot;sesiones&quot;] if x[&quot;estado&quot;] != &quot;hecha&quot;]
+        if pendientes:
+            (c.table(&quot;planificacion&quot;).delete().eq(&quot;evaluacion_id&quot;, e[&quot;evaluacion&quot;][&quot;id&quot;])
+             .in_(&quot;sesion_id&quot;, pendientes).execute())
+    flash(&quot;Calendario restablecido: lunes, miércoles y viernes.&quot;)
+    return redirect(url_for(&quot;calendario&quot;))
 
 
 @app.route(&quot;/perfil&quot;)
@@ -687,22 +788,34 @@ gunicorn&gt;=22.0
 {% else %}
   &lt;div class=&quot;cabecera-plan&quot;&gt;
     &lt;h1&gt;{{ plan.nombre }}&lt;/h1&gt;
-    &lt;p class=&quot;suave&quot;&gt;Plan de {{ plan.duracion or 3 }} semanas · 3 sesiones por semana (lun, mié y vie)&lt;/p&gt;
+    &lt;p class=&quot;suave&quot;&gt;Plan de {{ plan.duracion or 3 }} semanas · 3 sesiones por semana&lt;/p&gt;
   &lt;/div&gt;
 
   {% if siguiente %}
-  &lt;a class=&quot;hero {{ siguiente.cuando }}&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=siguiente.id) }}&quot;&gt;
-    &lt;div class=&quot;hero-texto&quot;&gt;
-      &lt;span class=&quot;hero-etiqueta&quot;&gt;{{ {&#x27;hoy&#x27;:&#x27;Te toca hoy&#x27;,&#x27;atrasada&#x27;:&#x27;Sesión pendiente&#x27;,&#x27;proxima&#x27;:&#x27;Tu próxima sesión&#x27;}[siguiente.cuando] }}&lt;/span&gt;
-      &lt;strong class=&quot;hero-titulo&quot;&gt;{{ siguiente.emoji }} {{ siguiente.zona }}&lt;/strong&gt;
-      &lt;span class=&quot;hero-meta&quot;&gt;Semana {{ siguiente.semana }}, sesión {{ siguiente.num }} · {{ siguiente.duracion }} min · {{ siguiente.dia_largo }} {{ siguiente.dia_num }} {{ siguiente.mes }}&lt;/span&gt;
-      &lt;span class=&quot;hero-boton&quot;&gt;{{ &#x27;Empezar sesión&#x27; if siguiente.cuando != &#x27;proxima&#x27; else &#x27;Empezar ya&#x27; }}&lt;/span&gt;
+  &lt;div class=&quot;hero {{ siguiente.cuando }}&quot;&gt;
+    &lt;div class=&quot;hero-fila&quot;&gt;
+      &lt;div class=&quot;hero-texto&quot;&gt;
+        &lt;span class=&quot;hero-etiqueta&quot;&gt;{{ {&#x27;hoy&#x27;:&#x27;Te toca hoy&#x27;,&#x27;atrasada&#x27;:&#x27;Sesión pendiente&#x27;,&#x27;proxima&#x27;:&#x27;Tu próxima sesión&#x27;}[siguiente.cuando] }}&lt;/span&gt;
+        &lt;strong class=&quot;hero-titulo&quot;&gt;{{ siguiente.emoji }} {{ siguiente.zona }}&lt;/strong&gt;
+        &lt;span class=&quot;hero-meta&quot;&gt;Semana {{ siguiente.semana }}, sesión {{ siguiente.num }} · {{ siguiente.duracion }} min · {{ siguiente.dia_largo }} {{ siguiente.dia_num }} {{ siguiente.mes }}&lt;/span&gt;
+        &lt;a class=&quot;hero-boton&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=siguiente.id) }}&quot;&gt;{{ &#x27;Empezar sesión&#x27; if siguiente.cuando != &#x27;proxima&#x27; else &#x27;Empezar ya&#x27; }}&lt;/a&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;anillo-plan&quot; role=&quot;img&quot; aria-label=&quot;{{ hechas }} de {{ total }} sesiones hechas&quot;&gt;
+        &lt;svg viewBox=&quot;0 0 80 80&quot;&gt;&lt;circle cx=&quot;40&quot; cy=&quot;40&quot; r=&quot;34&quot; class=&quot;fondo&quot;/&gt;&lt;circle cx=&quot;40&quot; cy=&quot;40&quot; r=&quot;34&quot; class=&quot;valor&quot; style=&quot;stroke-dasharray:{{ (213.6 * hechas / total)|round(1) }} 213.6&quot;/&gt;&lt;/svg&gt;
+        &lt;b&gt;{{ hechas }}&lt;small&gt;/{{ total }}&lt;/small&gt;&lt;/b&gt;
+      &lt;/div&gt;
     &lt;/div&gt;
-    &lt;div class=&quot;anillo-plan&quot; role=&quot;img&quot; aria-label=&quot;{{ hechas }} de {{ total }} sesiones hechas&quot;&gt;
-      &lt;svg viewBox=&quot;0 0 80 80&quot;&gt;&lt;circle cx=&quot;40&quot; cy=&quot;40&quot; r=&quot;34&quot; class=&quot;fondo&quot;/&gt;&lt;circle cx=&quot;40&quot; cy=&quot;40&quot; r=&quot;34&quot; class=&quot;valor&quot; style=&quot;stroke-dasharray:{{ (213.6 * hechas / total)|round(1) }} 213.6&quot;/&gt;&lt;/svg&gt;
-      &lt;b&gt;{{ hechas }}&lt;small&gt;/{{ total }}&lt;/small&gt;&lt;/b&gt;
-    &lt;/div&gt;
-  &lt;/a&gt;
+    &lt;a class=&quot;mini-cal&quot; href=&quot;{{ url_for(&#x27;calendario&#x27;) }}&quot; aria-label=&quot;Abrir el calendario para organizar tus sesiones&quot;&gt;
+      &lt;span class=&quot;mini-dias&quot;&gt;
+        {% for d in semana_mini %}
+        &lt;span class=&quot;mini-dia{{ &#x27; hoy&#x27; if d.hoy }}{{ &#x27; con&#x27; if d.sesion }}{{ &#x27; hecha&#x27; if d.sesion and d.sesion.estado == &#x27;hecha&#x27; }}&quot;&gt;
+          &lt;small&gt;{{ d.letra }}&lt;/small&gt;&lt;b&gt;{{ d.num }}&lt;/b&gt;&lt;i&gt;{{ d.sesion.emoji if d.sesion else &#x27;&#x27; }}&lt;/i&gt;
+        &lt;/span&gt;
+        {% endfor %}
+      &lt;/span&gt;
+      &lt;span class=&quot;mini-pie&quot;&gt;📅 Organiza tus sesiones en el calendario&lt;/span&gt;
+    &lt;/a&gt;
+  &lt;/div&gt;
   {% endif %}
 
   {% for sem in range(1, 4) %}
@@ -736,11 +849,21 @@ gunicorn&gt;=22.0
   .cabecera-plan { margin:4px 0 12px; }
   .cabecera-plan h1 { font-size:1.45rem; }
   .bienvenida h1 { margin-bottom:6px; }
+  .cal-boton { display:inline-block; margin-top:8px; text-decoration:none; font-weight:600; color:var(--acento-osc); background:var(--acento-claro); padding:8px 14px; border-radius:12px; }
 
-  .hero { display:flex; align-items:center; gap:12px; justify-content:space-between; text-decoration:none; color:#fff;
+  .hero { display:flex; flex-direction:column; gap:12px; color:#fff;
     background:linear-gradient(120deg, var(--acento-osc), var(--ciruela)); border-radius:20px; padding:16px; margin-bottom:14px; }
   .hero.hoy { background:linear-gradient(120deg, #0a5c64, #3b2a5c); box-shadow:0 0 0 3px var(--mango); }
   .hero.atrasada { background:linear-gradient(120deg, #8a3a2f, #3b2a5c); }
+  .hero-fila { display:flex; align-items:center; gap:12px; justify-content:space-between; }
+  .hero-boton { text-decoration:none; }
+  .mini-cal { display:block; text-decoration:none; color:#fff; background:rgba(255,255,255,.12); border-radius:14px; padding:8px 8px 6px; }
+  .mini-dias { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .mini-dia { display:flex; flex-direction:column; align-items:center; border-radius:10px; padding:3px 0 2px; line-height:1.15; min-height:56px; }
+  .mini-dia small { font-size:.68rem; opacity:.75; font-weight:600; } .mini-dia b { font-size:.82rem; } .mini-dia i { font-style:normal; font-size:1.05rem; }
+  .mini-dia.con { background:rgba(255,255,255,.18); } .mini-dia.hecha { background:rgba(120,230,170,.35); }
+  .mini-dia.hoy { outline:2px solid var(--mango); }
+  .mini-pie { display:block; text-align:center; font-size:.8rem; font-weight:600; margin-top:6px; color:var(--mango); }
   .hero-texto { display:flex; flex-direction:column; gap:3px; min-width:0; }
   .hero-etiqueta { font-weight:600; color:var(--mango); }
   .hero-titulo { font:800 1.45rem/1.15 var(--tit); }
@@ -1440,6 +1563,126 @@ gunicorn&gt;=22.0
     });
   });
 })();
+</code></pre></section>
+<section id="f_cal"><h2>templates/calendario.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_nav.html&quot; import barra_nav %}
+{% block titulo %}Calendario · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;cal-cab&quot;&gt;
+  &lt;a class=&quot;cal-volver&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Volver al plan&quot;&gt;←&lt;/a&gt;
+  &lt;div&gt;&lt;h1&gt;Calendario&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Toca una sesión y luego el día al que quieras moverla.&lt;/p&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;cal&quot; id=&quot;cal&quot;&gt;
+  &lt;div class=&quot;cal-fila cal-letras&quot;&gt;{% for l in dias_cab %}&lt;span&gt;{{ l }}&lt;/span&gt;{% endfor %}&lt;/div&gt;
+  {% for dias in semanas %}
+  &lt;div class=&quot;cal-fila&quot;&gt;
+    {% for d in dias %}
+    {% set s = d.sesion %}
+    &lt;div class=&quot;cel{{ &#x27; hoy&#x27; if d.hoy }}{{ &#x27; pasado&#x27; if d.pasado }}&quot; data-fecha=&quot;{{ d.iso }}&quot; role=&quot;button&quot; tabindex=&quot;0&quot;
+         aria-label=&quot;{{ d.num }} {{ d.mes }}{% if s %}: semana {{ s.semana }}, sesión {{ s.num }}, {{ s.zona }}{{ &#x27;, hecha&#x27; if s.estado == &#x27;hecha&#x27; }}{% endif %}&quot;&gt;
+      &lt;span class=&quot;num&quot;&gt;{{ d.num }}{% if d.mes %}&lt;small&gt;{{ d.mes }}&lt;/small&gt;{% endif %}&lt;/span&gt;
+      {% if s %}
+      &lt;span class=&quot;chip {{ s.estado }}&quot; data-sesion=&quot;{{ s.id }}&quot;&gt;&lt;i&gt;{{ s.emoji }}&lt;/i&gt;&lt;b&gt;S{{ s.semana }}·{{ s.num }}&lt;/b&gt;{% if s.estado == &#x27;hecha&#x27; %}&lt;em&gt;✓&lt;/em&gt;{% endif %}&lt;/span&gt;
+      {% endif %}
+    &lt;/div&gt;
+    {% endfor %}
+  &lt;/div&gt;
+  {% endfor %}
+&lt;/div&gt;
+
+&lt;div class=&quot;leyenda&quot;&gt;
+  &lt;span&gt;&lt;i class=&quot;p hecha&quot;&gt;&lt;/i&gt;Hecha&lt;/span&gt;&lt;span&gt;&lt;i class=&quot;p toca&quot;&gt;&lt;/i&gt;Pendiente&lt;/span&gt;&lt;span&gt;&lt;i class=&quot;p hoyp&quot;&gt;&lt;/i&gt;Hoy&lt;/span&gt;
+&lt;/div&gt;
+&lt;p class=&quot;suave cal-ayuda&quot;&gt;S1·2 = semana 1, sesión 2. Las sesiones siempre van en orden: si mueves una, las siguientes se ajustan solas.&lt;/p&gt;
+&lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;calendario_restablecer&#x27;) }}&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec&quot;&gt;Volver a lunes, miércoles y viernes&lt;/button&gt;&lt;/form&gt;
+
+&lt;div class=&quot;aviso-mover&quot; id=&quot;aviso&quot; hidden&gt;
+  &lt;span id=&quot;aviso-txt&quot;&gt;&lt;/span&gt;&lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;cancelar&quot;&gt;Cancelar&lt;/button&gt;
+&lt;/div&gt;
+&lt;div class=&quot;toast&quot; id=&quot;toast&quot; role=&quot;status&quot; hidden&gt;&lt;/div&gt;
+
+&lt;style&gt;
+  .cal-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; }
+  .cal-cab h1 { font-size:1.4rem; margin:0; } .cal-cab p { margin:0; font-size:.88rem; }
+  .cal-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
+  .cal { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:6px; }
+  .cal-fila { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:4px; }
+  .cal-letras span { text-align:center; font-weight:700; color:var(--suave); font-size:.8rem; padding:2px 0; }
+  .cel { min-height:66px; border-radius:10px; background:var(--fondo, #f5f9f9); border:2px solid transparent; padding:3px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:default; position:relative; }
+  @media (prefers-color-scheme: dark) { .cel { background:rgba(255,255,255,.04); } }
+  .cel .num { font-size:.78rem; font-weight:600; color:var(--suave); align-self:flex-start; padding-left:3px; line-height:1.1; }
+  .cel .num small { display:block; font-size:.62rem; font-weight:700; color:var(--acento); text-transform:none; }
+  .cel.pasado .num { opacity:.5; }
+  .cel.hoy { border-color:var(--mango); background:var(--mango-claro); } .cel.hoy .num { color:#8a5a00; font-weight:800; }
+  .chip { display:flex; flex-direction:column; align-items:center; border-radius:9px; padding:2px 1px; width:100%; line-height:1.1; font-size:.68rem; }
+  .chip i { font-style:normal; font-size:1.2rem; } .chip b { font-weight:700; } .chip em { font-style:normal; font-weight:800; }
+  .chip.toca, .chip.atrasada, .chip.bloqueada { background:var(--acento-claro); color:var(--acento-osc); cursor:pointer; }
+  .chip.atrasada { background:#ffe0dc; color:#8a3a2f; }
+  .chip.hecha { background:#c9f0dc; color:#14633f; }
+  .chip.sel { outline:3px solid var(--texto); transform:scale(1.06); }
+  .modo .cel.valido { border:2px dashed var(--acento); cursor:pointer; background:var(--acento-claro); }
+  .modo .cel:not(.valido):not(.origen) { opacity:.45; }
+  .leyenda { display:flex; gap:14px; justify-content:center; margin:10px 0 4px; font-size:.8rem; color:var(--suave); }
+  .leyenda i.p { display:inline-block; width:12px; height:12px; border-radius:4px; margin-right:5px; vertical-align:-1px; }
+  .p.hecha { background:#c9f0dc; } .p.toca { background:var(--acento-claro); outline:1px solid var(--acento); } .p.hoyp { background:var(--mango); }
+  .cal-ayuda { font-size:.82rem; text-align:center; margin:4px 0 10px; }
+  .aviso-mover { position:fixed; left:12px; right:12px; bottom:88px; z-index:20; background:var(--texto); color:var(--tarjeta); border-radius:14px;
+    padding:10px 12px; display:flex; gap:10px; align-items:center; justify-content:space-between; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+  .aviso-mover[hidden], .toast[hidden] { display:none; }
+  .aviso-mover .sec { padding:6px 12px; }
+  .toast { position:fixed; left:12px; right:12px; bottom:150px; z-index:21; background:#8a3a2f; color:#fff; border-radius:12px; padding:10px 14px; text-align:center; }
+&lt;/style&gt;
+&lt;script&gt;
+(function () {
+  var SES = {{ datos|tojson }}, HOY = &quot;{{ hoy }}&quot;;
+  var cal = document.getElementById(&quot;cal&quot;), aviso = document.getElementById(&quot;aviso&quot;),
+      atxt = document.getElementById(&quot;aviso-txt&quot;), toast = document.getElementById(&quot;toast&quot;);
+  var sel = null;
+  function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
+  function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
+  function fechaMinima(s) {                       // la sesión debe ir después de la anterior y no antes de hoy
+    var i = SES.indexOf(s), m = HOY;
+    for (var k = 0; k &lt; i; k++) if (SES[k].fecha &gt;= m) { var d = new Date(SES[k].fecha + &quot;T12:00:00&quot;); d.setDate(d.getDate() + 1); m = d.toISOString().slice(0, 10); }
+    return m;
+  }
+  function limpiar() {
+    sel = null; cal.classList.remove(&quot;modo&quot;); aviso.hidden = true;
+    Array.prototype.forEach.call(cal.querySelectorAll(&quot;.cel&quot;), function (c) { c.classList.remove(&quot;valido&quot;, &quot;origen&quot;); });
+    Array.prototype.forEach.call(cal.querySelectorAll(&quot;.chip&quot;), function (c) { c.classList.remove(&quot;sel&quot;); });
+  }
+  function elegir(chip) {
+    var s = porId(+chip.dataset.sesion);
+    if (!s || s.estado === &quot;hecha&quot;) { msg(&quot;Las sesiones hechas no se pueden mover.&quot;); return; }
+    limpiar(); sel = s; chip.classList.add(&quot;sel&quot;); cal.classList.add(&quot;modo&quot;);
+    var min = fechaMinima(s);
+    Array.prototype.forEach.call(cal.querySelectorAll(&quot;.cel&quot;), function (c) {
+      if (c.dataset.fecha === s.fecha) c.classList.add(&quot;origen&quot;);
+      else if (c.dataset.fecha &gt;= min) c.classList.add(&quot;valido&quot;);
+    });
+    atxt.textContent = &quot;Mover S&quot; + s.semana + &quot;·&quot; + s.num + &quot; &quot; + s.emoji + &quot; — toca un día&quot;;
+    aviso.hidden = false;
+  }
+  function mover(fecha) {
+    var fd = new FormData(); fd.append(&quot;sesion_id&quot;, sel.id); fd.append(&quot;fecha&quot;, fecha);
+    fetch(&quot;{{ url_for(&#x27;calendario_mover&#x27;) }}&quot;, { method: &quot;POST&quot;, body: fd, credentials: &quot;same-origin&quot; })
+      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) { if (x[0] &amp;&amp; x[1].ok) location.reload(); else { msg(x[1].error || &quot;No se pudo mover.&quot;); limpiar(); } })
+      .catch(function () { msg(&quot;No se pudo guardar. Revisa tu conexión.&quot;); });
+  }
+  cal.addEventListener(&quot;click&quot;, function (e) {
+    var chip = e.target.closest(&quot;.chip&quot;), cel = e.target.closest(&quot;.cel&quot;);
+    if (sel &amp;&amp; cel &amp;&amp; cel.classList.contains(&quot;valido&quot;)) return mover(cel.dataset.fecha);
+    if (chip) return elegir(chip);
+    if (sel &amp;&amp; cel) msg(cel.classList.contains(&quot;origen&quot;) ? &quot;Esa es su posición actual.&quot; : &quot;Ese día no es posible: debe ir después de la sesión anterior y no en el pasado.&quot;);
+  });
+  cal.addEventListener(&quot;keydown&quot;, function (e) { if ((e.key === &quot;Enter&quot; || e.key === &quot; &quot;) &amp;&amp; e.target.classList.contains(&quot;cel&quot;)) { e.preventDefault(); e.target.click(); } });
+  document.getElementById(&quot;cancelar&quot;).onclick = limpiar;
+})();
+&lt;/script&gt;
+{% endblock %}
+{% block nav %}{{ barra_nav(&#x27;plan&#x27;) }}{% endblock %}
 </code></pre></section>
 </body>
 </html>

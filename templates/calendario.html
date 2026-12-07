@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_nav.html" import barra_nav %}
+{% block titulo %}Calendario · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+<div class="cal-cab">
+  <a class="cal-volver" href="{{ url_for('inicio') }}" aria-label="Volver al plan">←</a>
+  <div><h1>Calendario</h1><p class="suave">Toca una sesión y luego el día al que quieras moverla.</p></div>
+</div>
+
+<div class="cal" id="cal">
+  <div class="cal-fila cal-letras">{% for l in dias_cab %}<span>{{ l }}</span>{% endfor %}</div>
+  {% for dias in semanas %}
+  <div class="cal-fila">
+    {% for d in dias %}
+    {% set s = d.sesion %}
+    <div class="cel{{ ' hoy' if d.hoy }}{{ ' pasado' if d.pasado }}" data-fecha="{{ d.iso }}" role="button" tabindex="0"
+         aria-label="{{ d.num }} {{ d.mes }}{% if s %}: semana {{ s.semana }}, sesión {{ s.num }}, {{ s.zona }}{{ ', hecha' if s.estado == 'hecha' }}{% endif %}">
+      <span class="num">{{ d.num }}{% if d.mes %}<small>{{ d.mes }}</small>{% endif %}</span>
+      {% if s %}
+      <span class="chip {{ s.estado }}" data-sesion="{{ s.id }}"><i>{{ s.emoji }}</i><b>S{{ s.semana }}·{{ s.num }}</b>{% if s.estado == 'hecha' %}<em>✓</em>{% endif %}</span>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="leyenda">
+  <span><i class="p hecha"></i>Hecha</span><span><i class="p toca"></i>Pendiente</span><span><i class="p hoyp"></i>Hoy</span>
+</div>
+<p class="suave cal-ayuda">S1·2 = semana 1, sesión 2. Las sesiones siempre van en orden: si mueves una, las siguientes se ajustan solas.</p>
+<form method="post" action="{{ url_for('calendario_restablecer') }}"><button type="submit" class="sec">Volver a lunes, miércoles y viernes</button></form>
+
+<div class="aviso-mover" id="aviso" hidden>
+  <span id="aviso-txt"></span><button type="button" class="sec" id="cancelar">Cancelar</button>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<style>
+  .cal-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; }
+  .cal-cab h1 { font-size:1.4rem; margin:0; } .cal-cab p { margin:0; font-size:.88rem; }
+  .cal-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
+  .cal { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:6px; }
+  .cal-fila { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:4px; }
+  .cal-letras span { text-align:center; font-weight:700; color:var(--suave); font-size:.8rem; padding:2px 0; }
+  .cel { min-height:66px; border-radius:10px; background:var(--fondo, #f5f9f9); border:2px solid transparent; padding:3px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:default; position:relative; }
+  @media (prefers-color-scheme: dark) { .cel { background:rgba(255,255,255,.04); } }
+  .cel .num { font-size:.78rem; font-weight:600; color:var(--suave); align-self:flex-start; padding-left:3px; line-height:1.1; }
+  .cel .num small { display:block; font-size:.62rem; font-weight:700; color:var(--acento); text-transform:none; }
+  .cel.pasado .num { opacity:.5; }
+  .cel.hoy { border-color:var(--mango); background:var(--mango-claro); } .cel.hoy .num { color:#8a5a00; font-weight:800; }
+  .chip { display:flex; flex-direction:column; align-items:center; border-radius:9px; padding:2px 1px; width:100%; line-height:1.1; font-size:.68rem; }
+  .chip i { font-style:normal; font-size:1.2rem; } .chip b { font-weight:700; } .chip em { font-style:normal; font-weight:800; }
+  .chip.toca, .chip.atrasada, .chip.bloqueada { background:var(--acento-claro); color:var(--acento-osc); cursor:pointer; }
+  .chip.atrasada { background:#ffe0dc; color:#8a3a2f; }
+  .chip.hecha { background:#c9f0dc; color:#14633f; }
+  .chip.sel { outline:3px solid var(--texto); transform:scale(1.06); }
+  .modo .cel.valido { border:2px dashed var(--acento); cursor:pointer; background:var(--acento-claro); }
+  .modo .cel:not(.valido):not(.origen) { opacity:.45; }
+  .leyenda { display:flex; gap:14px; justify-content:center; margin:10px 0 4px; font-size:.8rem; color:var(--suave); }
+  .leyenda i.p { display:inline-block; width:12px; height:12px; border-radius:4px; margin-right:5px; vertical-align:-1px; }
+  .p.hecha { background:#c9f0dc; } .p.toca { background:var(--acento-claro); outline:1px solid var(--acento); } .p.hoyp { background:var(--mango); }
+  .cal-ayuda { font-size:.82rem; text-align:center; margin:4px 0 10px; }
+  .aviso-mover { position:fixed; left:12px; right:12px; bottom:88px; z-index:20; background:var(--texto); color:var(--tarjeta); border-radius:14px;
+    padding:10px 12px; display:flex; gap:10px; align-items:center; justify-content:space-between; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+  .aviso-mover[hidden], .toast[hidden] { display:none; }
+  .aviso-mover .sec { padding:6px 12px; }
+  .toast { position:fixed; left:12px; right:12px; bottom:150px; z-index:21; background:#8a3a2f; color:#fff; border-radius:12px; padding:10px 14px; text-align:center; }
+</style>
+<script>
+(function () {
+  var SES = {{ datos|tojson }}, HOY = "{{ hoy }}";
+  var cal = document.getElementById("cal"), aviso = document.getElementById("aviso"),
+      atxt = document.getElementById("aviso-txt"), toast = document.getElementById("toast");
+  var sel = null;
+  function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
+  function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
+  function fechaMinima(s) {                       // la sesión debe ir después de la anterior y no antes de hoy
+    var i = SES.indexOf(s), m = HOY;
+    for (var k = 0; k < i; k++) if (SES[k].fecha >= m) { var d = new Date(SES[k].fecha + "T12:00:00"); d.setDate(d.getDate() + 1); m = d.toISOString().slice(0, 10); }
+    return m;
+  }
+  function limpiar() {
+    sel = null; cal.classList.remove("modo"); aviso.hidden = true;
+    Array.prototype.forEach.call(cal.querySelectorAll(".cel"), function (c) { c.classList.remove("valido", "origen"); });
+    Array.prototype.forEach.call(cal.querySelectorAll(".chip"), function (c) { c.classList.remove("sel"); });
+  }
+  function elegir(chip) {
+    var s = porId(+chip.dataset.sesion);
+    if (!s || s.estado === "hecha") { msg("Las sesiones hechas no se pueden mover."); return; }
+    limpiar(); sel = s; chip.classList.add("sel"); cal.classList.add("modo");
+    var min = fechaMinima(s);
+    Array.prototype.forEach.call(cal.querySelectorAll(".cel"), function (c) {
+      if (c.dataset.fecha === s.fecha) c.classList.add("origen");
+      else if (c.dataset.fecha >= min) c.classList.add("valido");
+    });
+    atxt.textContent = "Mover S" + s.semana + "·" + s.num + " " + s.emoji + " — toca un día";
+    aviso.hidden = false;
+  }
+  function mover(fecha) {
+    var fd = new FormData(); fd.append("sesion_id", sel.id); fd.append("fecha", fecha);
+    fetch("{{ url_for('calendario_mover') }}", { method: "POST", body: fd, credentials: "same-origin" })
+      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) { if (x[0] && x[1].ok) location.reload(); else { msg(x[1].error || "No se pudo mover."); limpiar(); } })
+      .catch(function () { msg("No se pudo guardar. Revisa tu conexión."); });
+  }
+  cal.addEventListener("click", function (e) {
+    var chip = e.target.closest(".chip"), cel = e.target.closest(".cel");
+    if (sel && cel && cel.classList.contains("valido")) return mover(cel.dataset.fecha);
+    if (chip) return elegir(chip);
+    if (sel && cel) msg(cel.classList.contains("origen") ? "Esa es su posición actual." : "Ese día no es posible: debe ir después de la sesión anterior y no en el pasado.");
+  });
+  cal.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("cel")) { e.preventDefault(); e.target.click(); } });
+  document.getElementById("cancelar").onclick = limpiar;
+})();
+</script>
+{% endblock %}
+{% block nav %}{{ barra_nav('plan') }}{% endblock %}

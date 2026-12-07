@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 
 from dotenv import load_dotenv
-from flask import (Flask, flash, redirect, render_template, request,
+from flask import (Flask, flash, jsonify, redirect, render_template, request,
                    session, url_for)
 from supabase import create_client
 
@@ -175,12 +175,16 @@ def estado_plan(c):
     por_sesion = {}
     for r in regs:
         por_sesion[r["sesion_id"]] = r  # el último registro manda
-    fechas = dias_entreno(f_eval, len(sesiones))
+    defecto = dias_entreno(f_eval, len(sesiones))
+    elegidas = {x["sesion_id"]: date.fromisoformat(str(x["fecha"])[:10])
+                for x in c.table("planificacion").select("sesion_id, fecha").eq("evaluacion_id", ev["id"]).execute().data}
     hoy_ = res["hoy"]
     lista = []
-    for s, f in zip(sesiones, fechas):
+    for s, f0 in zip(sesiones, defecto):
         sem, num, zona = datos_sesion(s["nombre"])
         r = por_sesion.get(s["id"])
+        # Hecha: el día en que se hizo. Pendiente: el día elegido en el calendario o, si no, lun-mié-vie.
+        f = (parse_fecha(r["fecha_sesion"]) if r else None) or elegidas.get(s["id"]) or f0
         lista.append({
             "id": s["id"], "semana": sem, "num": num, "zona": zona, "zona_corta": zona_corta(zona),
             "emoji": emoji_zona(zona), "duracion": s.get("duracion") or 0, "fecha": f,
@@ -200,9 +204,37 @@ def estado_plan(c):
         sig = pendientes[0]
         sig["cuando"] = "hoy" if sig["fecha"] == hoy_ else ("atrasada" if sig["fecha"] < hoy_ else "proxima")
         res["siguiente"] = sig
-    res.update(plan=plan, sesiones=lista, hechas=len(lista) - len(pendientes),
+    res.update(plan=plan, sesiones=lista, defecto=defecto, hechas=len(lista) - len(pendientes),
                total=len(lista), completado=bool(lista) and not pendientes)
     return res
+
+
+def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
+    """Mueve una sesión pendiente a 'destino' sin romper el orden del plan.
+    Devuelve (cambios {sesion_id: fecha}, error). Las sesiones siguientes que queden antes o el mismo día
+    se empujan al día siguiente de la anterior."""
+    ids = [x["id"] for x in sesiones]
+    if sesion_id not in ids:
+        return None, "Esa sesión no es de tu plan."
+    k = ids.index(sesion_id)
+    if sesiones[k]["estado"] == "hecha":
+        return None, "Esa sesión ya está hecha."
+    if destino < hoy_:
+        return None, "No puedes colocar una sesión en un día que ya pasó."
+    previas = [x["fecha"] for x in sesiones[:k]]
+    if previas and destino <= max(previas):
+        return None, "Debe ir después de la sesión anterior."
+    cambios = {sesion_id: destino}
+    ultima = destino
+    for x in sesiones[k + 1:]:
+        if x["estado"] == "hecha":
+            continue
+        if x["fecha"] <= ultima:
+            ultima = ultima + timedelta(days=1)
+            cambios[x["id"]] = ultima
+        else:
+            ultima = x["fecha"]
+    return cambios, None
 
 
 def tarea_dosis(t):
@@ -283,7 +315,76 @@ def inicio():
     if e["completado"]:
         flash("¡Has completado tu plan! Repite el test para recibir el siguiente.")
         return redirect(url_for("test"))
-    return render_template("plan.html", **e)
+    # Mini calendario de la semana de la próxima sesión, para la caja azul del plan.
+    semana_mini = []
+    if e["siguiente"]:
+        lunes_ = e["siguiente"]["fecha"] - timedelta(days=e["siguiente"]["fecha"].weekday())
+        for i in range(7):
+            f = lunes_ + timedelta(days=i)
+            semana_mini.append({"letra": "LMXJVSD"[i], "num": f.day, "hoy": f == e["hoy"],
+                                "sesion": next((x for x in e["sesiones"] if x["fecha"] == f), None)})
+    return render_template("plan.html", semana_mini=semana_mini, **e)
+
+
+@app.route("/calendario")
+@login_required
+def calendario():
+    e = estado_plan(db())
+    if not e["evaluacion"] or not e["sesiones"]:
+        return redirect(url_for("inicio"))
+    ses = e["sesiones"]
+    lunes = lambda d: d - timedelta(days=d.weekday())
+    ini = lunes(min(x["fecha"] for x in ses))
+    fin = lunes(max(x["fecha"] for x in ses)) + timedelta(days=7)  # una semana libre al final para poder retrasar
+    semanas = []
+    d = ini
+    while d <= fin:
+        dias = []
+        for i in range(7):
+            f = d + timedelta(days=i)
+            dias.append({"fecha": f, "iso": f.isoformat(), "num": f.day,
+                         "mes": MESES[f.month - 1] if (f.day == 1 or (d == ini and i == 0)) else "",
+                         "hoy": f == e["hoy"], "pasado": f < e["hoy"],
+                         "sesion": next((x for x in ses if x["fecha"] == f), None)})
+        semanas.append(dias)
+        d += timedelta(days=7)
+    datos = [{"id": x["id"], "fecha": x["fecha"].isoformat(), "estado": x["estado"], "num": x["num"], "semana": x["semana"],
+              "zona": x["zona_corta"], "emoji": x["emoji"]} for x in ses]
+    return render_template("calendario.html", semanas=semanas, datos=datos, hoy=e["hoy"].isoformat(),
+                           dias_cab=["L", "M", "X", "J", "V", "S", "D"], plan=e["plan"])
+
+
+@app.route("/calendario/mover", methods=["POST"])
+@login_required
+def calendario_mover():
+    c = db()
+    e = estado_plan(c)
+    try:
+        sesion_id = int(request.form["sesion_id"])
+        destino = date.fromisoformat(request.form["fecha"])
+    except (KeyError, ValueError):
+        return jsonify(ok=False, error="Datos no válidos."), 400
+    cambios, error = calcular_movimiento(e["sesiones"], sesion_id, destino, e["hoy"])
+    if error:
+        return jsonify(ok=False, error=error), 400
+    filas = [{"evaluacion_id": e["evaluacion"]["id"], "sesion_id": sid, "usuario_id": session["user_id"],
+              "fecha": f.isoformat()} for sid, f in cambios.items()]
+    c.table("planificacion").upsert(filas, on_conflict="evaluacion_id,sesion_id").execute()
+    return jsonify(ok=True, movidas=len(filas))
+
+
+@app.route("/calendario/restablecer", methods=["POST"])
+@login_required
+def calendario_restablecer():
+    c = db()
+    e = estado_plan(c)
+    if e["evaluacion"]:
+        pendientes = [x["id"] for x in e["sesiones"] if x["estado"] != "hecha"]
+        if pendientes:
+            (c.table("planificacion").delete().eq("evaluacion_id", e["evaluacion"]["id"])
+             .in_("sesion_id", pendientes).execute())
+    flash("Calendario restablecido: lunes, miércoles y viernes.")
+    return redirect(url_for("calendario"))
 
 
 @app.route("/perfil")
