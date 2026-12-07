@@ -137,6 +137,31 @@ def dias_entreno(desde, n):
     return fechas
 
 
+def lunes_de(d):
+    return d - timedelta(days=d.weekday())
+
+
+def fechas_por_defecto(semanas, f_eval):
+    """Reparte las sesiones de cada semana del plan dentro de su semana natural (lunes a domingo).
+    La semana 1 es la de la evaluación (o la siguiente si ya es sábado o domingo).
+    Se prefieren lunes, miércoles y viernes; en la semana 1 solo valen los días desde la evaluación."""
+    ancla = lunes_de(f_eval) + (timedelta(days=7) if f_eval.weekday() > 4 else timedelta())
+    res = {}
+    for w in sorted(set(semanas)):
+        ini = ancla + timedelta(days=7 * (w - 1))
+        n = semanas.count(w)
+        libres = [ini + timedelta(days=i) for i in range(7) if ini + timedelta(days=i) >= f_eval]
+        pref = [d for d in libres if d.weekday() in DIAS_ENTRENO]
+        elegidos = pref[:n]
+        for d in libres:
+            if len(elegidos) >= n:
+                break
+            if d not in elegidos:
+                elegidos.append(d)
+        res[w] = (sorted(elegidos), ini, ini + timedelta(days=6))
+    return res
+
+
 def datos_sesion(nombre):
     """'Semana 2 · Sesión 3: Integración' -> (2, 3, 'Integración')."""
     m = re.match(r"Semana (\d+) · Sesión (\d+): (.+)", nombre or "")
@@ -175,7 +200,14 @@ def estado_plan(c):
     por_sesion = {}
     for r in regs:
         por_sesion[r["sesion_id"]] = r  # el último registro manda
-    defecto = dias_entreno(f_eval, len(sesiones))
+    meta = [datos_sesion(x["nombre"]) for x in sesiones]
+    por_semana = fechas_por_defecto([m[0] for m in meta], f_eval)
+    cursor = {}
+    defecto = []
+    for m in meta:
+        k = cursor.get(m[0], 0)
+        cursor[m[0]] = k + 1
+        defecto.append(por_semana[m[0]][0][k])
     elegidas = {x["sesion_id"]: date.fromisoformat(str(x["fecha"])[:10])
                 for x in c.table("planificacion").select("sesion_id, fecha").eq("evaluacion_id", ev["id"]).execute().data}
     hoy_ = res["hoy"]
@@ -186,6 +218,7 @@ def estado_plan(c):
         # Hecha: el día en que se hizo. Pendiente: el día elegido en el calendario o, si no, lun-mié-vie.
         f = (parse_fecha(r["fecha_sesion"]) if r else None) or elegidas.get(s["id"]) or f0
         lista.append({
+            "sem_ini": por_semana[sem][1], "sem_fin": por_semana[sem][2],
             "id": s["id"], "semana": sem, "num": num, "zona": zona, "zona_corta": zona_corta(zona),
             "emoji": emoji_zona(zona), "duracion": s.get("duracion") or 0, "fecha": f,
             "dia_corto": DIAS_CORTOS[f.weekday()], "dia_largo": DIAS_LARGOS[f.weekday()],
@@ -210,27 +243,33 @@ def estado_plan(c):
 
 
 def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
-    """Mueve una sesión pendiente a 'destino' sin romper el orden del plan.
-    Devuelve (cambios {sesion_id: fecha}, error). Las sesiones siguientes que queden antes o el mismo día
-    se empujan al día siguiente de la anterior."""
+    """Mueve una sesión pendiente a 'destino', siempre dentro de su semana (lunes a domingo) y sin romper
+    el orden. Las siguientes de la misma semana que queden antes o el mismo día se empujan al día siguiente.
+    Devuelve (cambios {sesion_id: fecha}, error)."""
     ids = [x["id"] for x in sesiones]
     if sesion_id not in ids:
         return None, "Esa sesión no es de tu plan."
     k = ids.index(sesion_id)
-    if sesiones[k]["estado"] == "hecha":
+    me = sesiones[k]
+    if me["estado"] == "hecha":
         return None, "Esa sesión ya está hecha."
+    if not (me["sem_ini"] <= destino <= me["sem_fin"]):
+        return None, "Cada sesión solo se puede mover dentro de su semana."
     if destino < hoy_:
         return None, "No puedes colocar una sesión en un día que ya pasó."
-    previas = [x["fecha"] for x in sesiones[:k]]
+    misma = [x for x in sesiones if x["semana"] == me["semana"]]
+    previas = [x["fecha"] for x in misma if ids.index(x["id"]) < k]
     if previas and destino <= max(previas):
-        return None, "Debe ir después de la sesión anterior."
+        return None, "Debe ir después de la sesión anterior de esa semana."
     cambios = {sesion_id: destino}
     ultima = destino
-    for x in sesiones[k + 1:]:
-        if x["estado"] == "hecha":
+    for x in misma:
+        if ids.index(x["id"]) <= k or x["estado"] == "hecha":
             continue
         if x["fecha"] <= ultima:
             ultima = ultima + timedelta(days=1)
+            if ultima > me["sem_fin"]:
+                return None, "No caben las demás sesiones de la semana después de ese día."
             cambios[x["id"]] = ultima
         else:
             ultima = x["fecha"]
@@ -333,22 +372,23 @@ def calendario():
     if not e["evaluacion"] or not e["sesiones"]:
         return redirect(url_for("inicio"))
     ses = e["sesiones"]
-    lunes = lambda d: d - timedelta(days=d.weekday())
-    ini = lunes(min(x["fecha"] for x in ses))
-    fin = lunes(max(x["fecha"] for x in ses)) + timedelta(days=7)  # una semana libre al final para poder retrasar
+    inicios = {x["sem_ini"]: x["semana"] for x in ses}
+    desde = min(list(inicios) + [lunes_de(x["fecha"]) for x in ses])
+    hasta = max(list(inicios) + [lunes_de(x["fecha"]) for x in ses])
     semanas = []
-    d = ini
-    while d <= fin:
+    d = desde
+    while d <= hasta:
         dias = []
         for i in range(7):
             f = d + timedelta(days=i)
             dias.append({"fecha": f, "iso": f.isoformat(), "num": f.day,
-                         "mes": MESES[f.month - 1] if (f.day == 1 or (d == ini and i == 0)) else "",
+                         "mes": MESES[f.month - 1] if (f.day == 1 or (d == desde and i == 0)) else "",
                          "hoy": f == e["hoy"], "pasado": f < e["hoy"],
                          "sesion": next((x for x in ses if x["fecha"] == f), None)})
-        semanas.append(dias)
+        semanas.append({"num": inicios.get(d), "dias": dias})
         d += timedelta(days=7)
     datos = [{"id": x["id"], "fecha": x["fecha"].isoformat(), "estado": x["estado"], "num": x["num"], "semana": x["semana"],
+              "ini": x["sem_ini"].isoformat(), "fin": x["sem_fin"].isoformat(),
               "zona": x["zona_corta"], "emoji": x["emoji"]} for x in ses]
     return render_template("calendario.html", semanas=semanas, datos=datos, hoy=e["hoy"].isoformat(),
                            dias_cab=["L", "M", "X", "J", "V", "S", "D"], plan=e["plan"])

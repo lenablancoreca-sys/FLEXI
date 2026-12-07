@@ -5,14 +5,15 @@
 {% block contenido %}
 <div class="cal-cab">
   <a class="cal-volver" href="{{ url_for('inicio') }}" aria-label="Volver al plan">←</a>
-  <div><h1>Calendario</h1><p class="suave">Toca una sesión y luego el día al que quieras moverla.</p></div>
+  <div><h1>Calendario</h1><p class="suave">Toca una sesión y luego el día al que quieras moverla. Cada sesión solo se puede mover dentro de su semana.</p></div>
 </div>
 
 <div class="cal" id="cal">
   <div class="cal-fila cal-letras">{% for l in dias_cab %}<span>{{ l }}</span>{% endfor %}</div>
-  {% for dias in semanas %}
+  {% for sem in semanas %}
+  <div class="cal-sem">{% if sem.num %}Semana {{ sem.num }}{% endif %}</div>
   <div class="cal-fila">
-    {% for d in dias %}
+    {% for d in sem.dias %}
     {% set s = d.sesion %}
     <div class="cel{{ ' hoy' if d.hoy }}{{ ' pasado' if d.pasado }}" data-fecha="{{ d.iso }}" role="button" tabindex="0"
          aria-label="{{ d.num }} {{ d.mes }}{% if s %}: semana {{ s.semana }}, sesión {{ s.num }}, {{ s.zona }}{{ ', hecha' if s.estado == 'hecha' }}{% endif %}">
@@ -29,7 +30,7 @@
 <div class="leyenda">
   <span><i class="p hecha"></i>Hecha</span><span><i class="p toca"></i>Pendiente</span><span><i class="p hoyp"></i>Hoy</span>
 </div>
-<p class="suave cal-ayuda">S1·2 = semana 1, sesión 2. Las sesiones siempre van en orden: si mueves una, las siguientes se ajustan solas.</p>
+<p class="suave cal-ayuda">S1·2 = semana 1, sesión 2. Las sesiones de una semana van en orden: si mueves una, las siguientes de esa semana se ajustan solas.</p>
 <form method="post" action="{{ url_for('calendario_restablecer') }}"><button type="submit" class="sec">Volver a lunes, miércoles y viernes</button></form>
 
 <div class="aviso-mover" id="aviso" hidden>
@@ -42,6 +43,7 @@
   .cal-cab h1 { font-size:1.4rem; margin:0; } .cal-cab p { margin:0; font-size:.88rem; }
   .cal-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
   .cal { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:6px; }
+  .cal-sem { font-size:.78rem; font-weight:700; color:var(--acento-osc); margin:2px 4px 2px; min-height:1em; }
   .cal-fila { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:4px; }
   .cal-letras span { text-align:center; font-weight:700; color:var(--suave); font-size:.8rem; padding:2px 0; }
   .cel { min-height:66px; border-radius:10px; background:var(--fondo, #f5f9f9); border:2px solid transparent; padding:3px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:default; position:relative; }
@@ -76,10 +78,17 @@
   var sel = null;
   function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
   function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
-  function fechaMinima(s) {                       // la sesión debe ir después de la anterior y no antes de hoy
-    var i = SES.indexOf(s), m = HOY;
-    for (var k = 0; k < i; k++) if (SES[k].fecha >= m) { var d = new Date(SES[k].fecha + "T12:00:00"); d.setDate(d.getDate() + 1); m = d.toISOString().slice(0, 10); }
-    return m;
+  function sumar(f, n) { var d = new Date(f + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+  function valido(s, f) {                         // misma lógica que el servidor
+    if (f < s.ini || f > s.fin || f < HOY) return false;
+    var misma = SES.filter(function (x) { return x.semana === s.semana; }), i = misma.indexOf(s), k;
+    for (k = 0; k < i; k++) if (f <= misma[k].fecha) return false;
+    var ultima = f;
+    for (k = i + 1; k < misma.length; k++) {
+      if (misma[k].estado === "hecha") continue;
+      if (misma[k].fecha <= ultima) { ultima = sumar(ultima, 1); if (ultima > s.fin) return false; } else ultima = misma[k].fecha;
+    }
+    return true;
   }
   function limpiar() {
     sel = null; cal.classList.remove("modo"); aviso.hidden = true;
@@ -90,10 +99,9 @@
     var s = porId(+chip.dataset.sesion);
     if (!s || s.estado === "hecha") { msg("Las sesiones hechas no se pueden mover."); return; }
     limpiar(); sel = s; chip.classList.add("sel"); cal.classList.add("modo");
-    var min = fechaMinima(s);
     Array.prototype.forEach.call(cal.querySelectorAll(".cel"), function (c) {
       if (c.dataset.fecha === s.fecha) c.classList.add("origen");
-      else if (c.dataset.fecha >= min) c.classList.add("valido");
+      else if (valido(s, c.dataset.fecha)) c.classList.add("valido");
     });
     atxt.textContent = "Mover S" + s.semana + "·" + s.num + " " + s.emoji + " — toca un día";
     aviso.hidden = false;
@@ -109,7 +117,7 @@
     var chip = e.target.closest(".chip"), cel = e.target.closest(".cel");
     if (sel && cel && cel.classList.contains("valido")) return mover(cel.dataset.fecha);
     if (chip) return elegir(chip);
-    if (sel && cel) msg(cel.classList.contains("origen") ? "Esa es su posición actual." : "Ese día no es posible: debe ir después de la sesión anterior y no en el pasado.");
+    if (sel && cel) msg(cel.classList.contains("origen") ? "Esa es su posición actual." : "Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior.");
   });
   cal.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("cel")) { e.preventDefault(); e.target.click(); } });
   document.getElementById("cancelar").onclick = limpiar;
