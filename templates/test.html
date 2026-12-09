@@ -41,16 +41,10 @@
     <p class="m-estado"></p>
     <button type="button" class="sec m-ahora">📸 Hacer la foto ya</button></div>
   <div class="m-caja m-analiza"><img class="m-foto-prev" alt="Foto hecha"><p>📸 Foto hecha. Midiendo…</p></div>
-  <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p>
-    <div class="m-gauge" aria-label="Hueco entre las manos"><div class="m-g-verde"></div><div class="m-g-ambar"></div><div class="m-g-marca"></div></div>
-    <div class="m-g-leyenda"><span>Se agarran</span><span>Rozan</span><span>Lejos</span></div>
-    <dl class="m-datos">
-      <div><dt>Entre las manos</dt><dd class="m-d-manos"></dd></div>
-      <div><dt>Medida con</dt><dd class="m-d-fuente"></dd></div>
-      <div><dt>Codos (arriba / abajo)</dt><dd><span class="m-d-arriba"></span> / <span class="m-d-abajo"></span></dd></div>
-      <div><dt>Hombros inclinados</dt><dd class="m-d-hombros"></dd></div>
-      <div class="m-cal-fila"><dt>Calidad</dt><dd class="m-d-cal"></dd></div>
-    </dl>
+  <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p><p class="m-medida"></p>
+    <div class="m-gauge"><div class="m-g1"></div><div class="m-g2"></div><div class="m-g3"></div><div class="m-g-marca"></div></div>
+    <div class="m-g-leyenda"><span class="m-l1"></span><span class="m-l2"></span><span class="m-l3"></span></div>
+    <dl class="m-datos"></dl>
     <p class="m-aviso-cal" hidden>La medición es poco fiable, pero puedes usarla igualmente o repetir la foto.</p>
     <button type="button" class="m-usar">Usar este resultado</button>
     <button type="button" class="sec m-repetir">Repetir la foto</button></div>
@@ -81,7 +75,8 @@
   .m-res canvas { width:100%; max-height:30dvh; object-fit:contain; border-radius:12px; background:#000; }
   .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
   .m-gauge { position:relative; height:10px; border-radius:6px; background:#ff6b57; display:flex; margin-top:4px; }
-  .m-g-verde { background:#3ccf91; border-radius:6px 0 0 6px; } .m-g-ambar { background:#ffb627; }
+  .m-g1 { border-radius:6px 0 0 6px; } .m-g3 { border-radius:0 6px 6px 0; }
+  .m-medida { font-size:.85rem !important; opacity:.85; }
   .m-g-marca { position:absolute; top:-5px; width:6px; height:20px; margin-left:-3px; background:#fff; border-radius:3px; box-shadow:0 0 0 2px #0f2a3d; }
   .m-g-leyenda { display:flex; justify-content:space-between; font-size:.7rem; opacity:.7; margin-top:-2px; }
   .m-datos { margin:2px 0; display:grid; gap:2px; font-size:.82rem; }

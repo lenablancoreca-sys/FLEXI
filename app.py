@@ -471,7 +471,7 @@ def nivel_segun(puntos):
 
 
 # Preguntas que se pueden contestar midiendo con la cámara (id de pregunta -> tipo de medición).
-MEDIBLES = {7: "manos_espalda"}
+MEDIBLES = {1: "rodillas_talones", 2: "lunge", 3: "sit_reach", 4: "ely", 5: "thomas", 6: "flexion_pie", 7: "manos_espalda"}
 
 
 def cargar_preguntas():

@@ -492,7 +492,7 @@ def nivel_segun(puntos):
 
 
 # Preguntas que se pueden contestar midiendo con la cámara (id de pregunta -&gt; tipo de medición).
-MEDIBLES = {7: &quot;manos_espalda&quot;}
+MEDIBLES = {1: &quot;rodillas_talones&quot;, 2: &quot;lunge&quot;, 3: &quot;sit_reach&quot;, 4: &quot;ely&quot;, 5: &quot;thomas&quot;, 6: &quot;flexion_pie&quot;, 7: &quot;manos_espalda&quot;}
 
 
 def cargar_preguntas():
@@ -1270,16 +1270,10 @@ gunicorn&gt;=22.0
     &lt;p class=&quot;m-estado&quot;&gt;&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-ahora&quot;&gt;📸 Hacer la foto ya&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;img class=&quot;m-foto-prev&quot; alt=&quot;Foto hecha&quot;&gt;&lt;p&gt;📸 Foto hecha. Midiendo…&lt;/p&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;m-gauge&quot; aria-label=&quot;Hueco entre las manos&quot;&gt;&lt;div class=&quot;m-g-verde&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-ambar&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;div class=&quot;m-g-leyenda&quot;&gt;&lt;span&gt;Se agarran&lt;/span&gt;&lt;span&gt;Rozan&lt;/span&gt;&lt;span&gt;Lejos&lt;/span&gt;&lt;/div&gt;
-    &lt;dl class=&quot;m-datos&quot;&gt;
-      &lt;div&gt;&lt;dt&gt;Entre las manos&lt;/dt&gt;&lt;dd class=&quot;m-d-manos&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
-      &lt;div&gt;&lt;dt&gt;Medida con&lt;/dt&gt;&lt;dd class=&quot;m-d-fuente&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
-      &lt;div&gt;&lt;dt&gt;Codos (arriba / abajo)&lt;/dt&gt;&lt;dd&gt;&lt;span class=&quot;m-d-arriba&quot;&gt;&lt;/span&gt; / &lt;span class=&quot;m-d-abajo&quot;&gt;&lt;/span&gt;&lt;/dd&gt;&lt;/div&gt;
-      &lt;div&gt;&lt;dt&gt;Hombros inclinados&lt;/dt&gt;&lt;dd class=&quot;m-d-hombros&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
-      &lt;div class=&quot;m-cal-fila&quot;&gt;&lt;dt&gt;Calidad&lt;/dt&gt;&lt;dd class=&quot;m-d-cal&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
-    &lt;/dl&gt;
+  &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-medida&quot;&gt;&lt;/p&gt;
+    &lt;div class=&quot;m-gauge&quot;&gt;&lt;div class=&quot;m-g1&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g2&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g3&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-g-leyenda&quot;&gt;&lt;span class=&quot;m-l1&quot;&gt;&lt;/span&gt;&lt;span class=&quot;m-l2&quot;&gt;&lt;/span&gt;&lt;span class=&quot;m-l3&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;dl class=&quot;m-datos&quot;&gt;&lt;/dl&gt;
     &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;La medición es poco fiable, pero puedes usarla igualmente o repetir la foto.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;Usar este resultado&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;Repetir la foto&lt;/button&gt;&lt;/div&gt;
@@ -1310,7 +1304,8 @@ gunicorn&gt;=22.0
   .m-res canvas { width:100%; max-height:30dvh; object-fit:contain; border-radius:12px; background:#000; }
   .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
   .m-gauge { position:relative; height:10px; border-radius:6px; background:#ff6b57; display:flex; margin-top:4px; }
-  .m-g-verde { background:#3ccf91; border-radius:6px 0 0 6px; } .m-g-ambar { background:#ffb627; }
+  .m-g1 { border-radius:6px 0 0 6px; } .m-g3 { border-radius:0 6px 6px 0; }
+  .m-medida { font-size:.85rem !important; opacity:.85; }
   .m-g-marca { position:absolute; top:-5px; width:6px; height:20px; margin-left:-3px; background:#fff; border-radius:3px; box-shadow:0 0 0 2px #0f2a3d; }
   .m-g-leyenda { display:flex; justify-content:space-between; font-size:.7rem; opacity:.7; margin-top:-2px; }
   .m-datos { margin:2px 0; display:grid; gap:2px; font-size:.82rem; }
@@ -1892,22 +1887,13 @@ window.FlexiMedir = (function () {
   var CDN = &quot;https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14&quot;;
   var MODELO_POSE = &quot;https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task&quot;;
   var MODELO_MANO = &quot;https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task&quot;;
-  // Umbrales en centímetros: hueco entre las manos (negativo = las manos se solapan). Se ajustan con pruebas reales.
-  var UMBRALES = { manos_espalda: { agarran: -1.5, rozan: 2.5 } };
   // Proporciones antropométricas medias (fracción de la altura) para pasar de píxeles a centímetros.
-  var K = { hombros: 0.245, torso: 0.30 };
-  var TEXTOS = {
-    manos_espalda: {
-      pasos: &quot;Apoya el móvil de pie, a unos 2 m, y colócate de espaldas. Cuando empiece la cuenta atrás, lleva un brazo por arriba y otro por abajo e intenta juntar las manos. Te iré hablando.&quot;,
-      gauge: { min: -8, max: 12 }
-    }
-  };
+  var K = { hombros: 0.245, torso: 0.30, muslo: 0.245, tibia: 0.246, pierna: 0.49 };
   var L = { HI: 11, HD: 12, EI: 13, ED: 14, MI: 15, MD: 16, DI: 19, DD: 20, CI: 23, CD: 24 };
-  var PUNTAS = [4, 8, 12, 16, 20];
 
   /* ---------- cálculos (sin dependencias, se pueden probar con puntos inventados) ---------- */
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-  function ang(a, b, c) {
+  function ang(a, b, c) {                       // ángulo en b, en grados
     var v1 = [a.x - b.x, a.y - b.y], v2 = [c.x - b.x, c.y - b.y];
     var cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1])) || 1);
     return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
@@ -1919,47 +1905,163 @@ window.FlexiMedir = (function () {
   }
   function huecoCajas(a, b) {          // &gt;0: distancia entre las cajas de las manos; &lt;0: profundidad del solape
     var dx = Math.max(a.x0 - b.x1, b.x0 - a.x1), dy = Math.max(a.y0 - b.y1, b.y0 - a.y1);
-    if (dx &lt; 0 &amp;&amp; dy &lt; 0) return Math.max(dx, dy);        // solapadas: el menor solape (valor negativo)
+    if (dx &lt; 0 &amp;&amp; dy &lt; 0) return Math.max(dx, dy);
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
   }
+  var sgn = function (v) { return v &lt; 0 ? -1 : 1; };
+  var F1 = function (v) { return v.toFixed(1); };
+
+  /* Cada test define: pasos (instrucciones), req (grupos de puntos que deben verse), manos (usa detector de manos),
+     gauge (rango, cortes y textos) y ev(ctx) -&gt; {puntos, valor, texto, extras, postura}. */
+  var TESTS = {
+    rodillas_talones: {
+      pasos: &quot;Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición.&quot;,
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.06,
+      gauge: { min: 0, max: 1.4, cortes: [0.55, 0.9], mejorAlto: false, textos: [&quot;Sobre los talones&quot;, &quot;Cerca&quot;, &quot;Lejos&quot;] },
+      ev: function (c) {
+        var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), he = c.P(29 + s), to = c.P(31 + s);
+        var muslo = dist(hip, kn); if (muslo &lt; c.alto * 0.04) return { ok: false, motivo: &quot;Estás demasiado lejos. Acércate un poco al móvil.&quot; };
+        var talon = he.v &gt;= 0.3 ? he : an, r = dist(hip, talon) / muslo, cm = r * K.muslo * c.H, flex = ang(hip, kn, an);
+        return { puntos: r &lt;= 0.55 ? 3 : (r &lt;= 0.9 ? 2 : 1), valor: r, texto: F1(cm) + &quot; cm de glúteo a talón&quot;, postura: flex &lt;= 90,
+          extras: [[&quot;Glúteo–talón&quot;, F1(cm) + &quot; cm&quot;], [&quot;Flexión de rodilla&quot;, Math.round(flex) + &quot;°&quot;], [&quot;Tobillo (empeine)&quot;, Math.round(ang(kn, an, to)) + &quot;°&quot;]] };
+      }
+    },
+    lunge: {
+      pasos: &quot;Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén al final de la cuenta atrás.&quot;,
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
+      gauge: { min: -5, max: 18, cortes: [4, 10], mejorAlto: true, textos: [&quot;Lejos&quot;, &quot;Me aproximo&quot;, &quot;Toco la pared&quot;] },
+      ev: function (c) {
+        var mejor = null;
+        [0, 1].forEach(function (s) {
+          var kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
+          if (kn.v &lt; 0.3 || an.v &lt; 0.3 || to.v &lt; 0.3) return;
+          var dir = sgn(to.x - an.x), sh = dist(kn, an); if (sh &lt; c.alto * 0.04) return;
+          var cmPx = K.tibia * c.H / sh, adv = (kn.x - to.x) * dir * cmPx;
+          if (!mejor || adv &gt; mejor.adv) mejor = { s: s, adv: adv, kn: kn, an: an, to: to, dir: dir, cmPx: cmPx };
+        });
+        if (!mejor) return { ok: false, motivo: &quot;No veo bien tu pierna y tu pie. Colócate de perfil y que se vea el pie entero.&quot; };
+        var he = c.P(29 + mejor.s), pie = dist(he, mejor.to) || 1, talonArriba = he.v &gt;= 0.3 &amp;&amp; (mejor.to.y - he.y) / pie &gt; 0.25;
+        var tibia = Math.atan2((mejor.kn.x - mejor.an.x) * mejor.dir, mejor.an.y - mejor.kn.y) * 180 / Math.PI;
+        return { puntos: mejor.adv &gt;= 10 ? 3 : (mejor.adv &gt;= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + &quot; cm de rodilla pasada los dedos&quot;,
+          postura: !talonArriba,
+          extras: [[&quot;Rodilla pasa los dedos&quot;, F1(mejor.adv) + &quot; cm&quot;], [&quot;Inclinación de la tibia&quot;, Math.round(tibia) + &quot;°&quot;], [&quot;Talón&quot;, talonArriba ? &quot;levantado ⚠️&quot; : &quot;apoyado&quot;]] };
+      }
+    },
+    sit_reach: {
+      pasos: &quot;Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la posición al final de la cuenta atrás.&quot;,
+      req: [[11, 12], [23, 24], [25, 26], [27, 28]], sd: 0.08,
+      gauge: { min: 0, max: 1.2, cortes: [0.2, 0.95], mejorAlto: true, textos: [&quot;No paso rodillas&quot;, &quot;Entre rodillas y pies&quot;, &quot;Toco los pies&quot;] },
+      ev: function (c) {
+        var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
+        var largo = dist(hip, an); if (largo &lt; c.alto * 0.08) return { ok: false, motivo: &quot;Estás demasiado lejos o no veo tus piernas enteras.&quot; };
+        var dir = sgn(to.x - kn.x), den = (to.x - kn.x) * dir || 1;
+        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v &gt;= 0.3; });
+        if (!manos.length) return { ok: false, motivo: &quot;No veo tus manos. Que se vean durante todo el movimiento.&quot; };
+        var m = manos.reduce(function (a, b) { return (b.x * dir &gt; a.x * dir) ? b : a; });
+        var t = (m.x - kn.x) * dir / den, cmPx = K.pierna * c.H / largo, hastaPies = (m.x - to.x) * dir * cmPx, flex = ang(hip, kn, an);
+        return { puntos: t &gt;= 0.95 ? 3 : (t &gt;= 0.2 ? 2 : 1), valor: t, texto: (hastaPies &gt;= 0 ? &quot;pasas los pies &quot; : &quot;faltan &quot;) + F1(Math.abs(hastaPies)) + &quot; cm&quot;,
+          postura: flex &gt;= 150,
+          extras: [[hastaPies &gt;= 0 ? &quot;Pasas la punta de los pies&quot; : &quot;Hasta la punta de los pies&quot;, F1(Math.abs(hastaPies)) + &quot; cm&quot;], [&quot;Extensión de rodilla&quot;, Math.round(flex) + &quot;°&quot;]] };
+      }
+    },
+    ely: {
+      pasos: &quot;Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén al final de la cuenta atrás.&quot;,
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
+      gauge: { min: 0, max: 1.6, cortes: [0.6, 1.0], mejorAlto: false, textos: [&quot;Toco el glúteo&quot;, &quot;Cerca&quot;, &quot;No llego&quot;] },
+      ev: function (c) {
+        var pierna = function (s) { return { hip: c.P(23 + s), kn: c.P(25 + s), an: c.P(27 + s), he: c.P(29 + s) }; };
+        var a = pierna(0), b = pierna(1), ok = function (l) { return l.hip.v &gt;= 0.3 &amp;&amp; l.kn.v &gt;= 0.3 &amp;&amp; l.an.v &gt;= 0.3; };
+        var cand = [a, b].filter(ok);
+        if (!cand.length) return { ok: false, motivo: &quot;No veo bien tus piernas. Colócate de perfil y que se vean enteras.&quot; };
+        var f = cand.reduce(function (x, y) { return ang(y.hip, y.kn, y.an) &lt; ang(x.hip, x.kn, x.an) ? y : x; }), e = f === a ? b : a;
+        var muslo = dist(f.hip, f.kn); if (muslo &lt; c.alto * 0.04) return { ok: false, motivo: &quot;Estás demasiado lejos. Acércate un poco al móvil.&quot; };
+        var talon = f.he.v &gt;= 0.3 ? f.he : f.an, r = dist(f.hip, talon) / muslo, flex = ang(f.hip, f.kn, f.an);
+        var apoyo = e.kn.v &gt;= 0.3 ? e.kn : f.kn, elevada = (apoyo.y - f.hip.y) / muslo &gt; 0.4;
+        var cm = r * K.muslo * c.H;
+        return { puntos: r &lt;= 0.6 ? (elevada ? 2 : 3) : 1, valor: r, texto: F1(cm) + &quot; cm de talón a glúteo&quot; + (elevada ? &quot;, cadera levantada&quot; : &quot;&quot;),
+          postura: flex &lt; 130,
+          extras: [[&quot;Talón–glúteo&quot;, F1(cm) + &quot; cm&quot;], [&quot;Flexión de rodilla&quot;, Math.round(flex) + &quot;°&quot;], [&quot;Cadera&quot;, elevada ? &quot;levantada ⚠️&quot; : &quot;apoyada&quot;]] };
+      }
+    },
+    thomas: {
+      pasos: &quot;Apoya el móvil a unos 2 m, en horizontal. Túmbate de perfil en el borde de una cama o mesa, lleva las rodillas al pecho y extiende una pierna dejando el muslo apoyado. Agarra la otra rodilla. Mantén al final de la cuenta atrás.&quot;,
+      req: [[11, 12], [23, 24], [25, 26]], sd: 8,
+      gauge: { min: 100, max: 190, cortes: [140, 165], mejorAlto: true, textos: [&quot;No apoya&quot;, &quot;Casi&quot;, &quot;Muslo apoyado&quot;] },
+      ev: function (c) {
+        var sh = [c.P(11), c.P(12)].reduce(function (a, b) { return b.v &gt; a.v ? b : a; });
+        var legs = [0, 1].map(function (s) { var hip = c.P(23 + s), kn = c.P(25 + s); return { hip: hip, kn: kn, a: ang(sh, hip, kn), v: Math.min(hip.v, kn.v) }; }).filter(function (l) { return l.v &gt;= 0.3; });
+        if (legs.length &lt; 2) return { ok: false, motivo: &quot;No veo las dos rodillas. Colócate de perfil y que se vean las dos piernas.&quot; };
+        legs.sort(function (x, y) { return y.a - x.a; });
+        var cuelga = legs[0].a, sujeta = legs[1].a, apoya = cuelga &gt;= 165;
+        return { puntos: apoya ? (sujeta &lt;= 70 ? 3 : 2) : 1, valor: cuelga, texto: &quot;muslo a &quot; + Math.round(180 - cuelga) + &quot;° de la mesa&quot;,
+          postura: sujeta &lt;= 110,
+          extras: [[&quot;Muslo respecto a la mesa&quot;, Math.round(Math.max(0, 180 - cuelga)) + &quot;°&quot;], [&quot;Rodilla al pecho (cadera)&quot;, Math.round(sujeta) + &quot;°&quot;], [&quot;Muslo apoyado&quot;, apoya ? &quot;sí&quot; : &quot;no&quot;]] };
+      }
+    },
+    flexion_pie: {
+      pasos: &quot;Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén abajo al final de la cuenta atrás.&quot;,
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.12,
+      gauge: { min: -0.8, max: 1.0, cortes: [-0.15, 0.15], mejorAlto: true, textos: [&quot;Sobre rodillas&quot;, &quot;En rodillas&quot;, &quot;Bajo rodillas&quot;] },
+      ev: function (c) {
+        var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s);
+        var sh = dist(kn, an); if (sh &lt; c.alto * 0.04) return { ok: false, motivo: &quot;Estás demasiado lejos. Acércate un poco al móvil.&quot; };
+        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v &gt;= 0.3; });
+        if (!manos.length) return { ok: false, motivo: &quot;No veo tus manos. Que se vean durante todo el movimiento.&quot; };
+        var m = manos.reduce(function (a, b) { return b.y &gt; a.y ? b : a; });
+        var t = (m.y - kn.y) / (an.y - kn.y), cm = (m.y - kn.y) * (K.tibia * c.H / sh), recta = ang(hip, kn, an);
+        return { puntos: t &gt;= 0.15 ? 3 : (t &gt;= -0.15 ? 2 : 1), valor: t, texto: (cm &gt;= 0 ? &quot;manos &quot; + F1(cm) + &quot; cm bajo la rodilla&quot; : &quot;manos &quot; + F1(-cm) + &quot; cm sobre la rodilla&quot;),
+          postura: recta &gt;= 160,
+          extras: [[&quot;Manos respecto a la rodilla&quot;, (cm &gt;= 0 ? &quot;+&quot; : &quot;−&quot;) + F1(Math.abs(cm)) + &quot; cm&quot;], [&quot;Extensión de rodilla&quot;, Math.round(recta) + &quot;°&quot;]] };
+      }
+    },
+    manos_espalda: {
+      pasos: &quot;Apoya el móvil de pie, a unos 2 m, y colócate de espaldas. Cuando empiece la cuenta atrás, lleva un brazo por arriba y otro por abajo e intenta juntar las manos. Te iré hablando.&quot;,
+      req: [[11, 12], [15, 16]], manos: true, sd: 1.5,
+      gauge: { min: -8, max: 12, cortes: [-1.5, 2.5], mejorAlto: false, textos: [&quot;Se agarran&quot;, &quot;Rozan&quot;, &quot;Lejos&quot;] },
+      ev: function (c) {
+        var hi = c.P(11), hd = c.P(12), ci = c.P(23), cd = c.P(24), ei = c.P(13), ed = c.P(14), mi = c.P(15), md = c.P(16);
+        var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
+        var anchoH = dist(hi, hd), caderas = Math.min(ci.v, cd.v) &gt;= 0.3 &amp;&amp; cm.y &gt; hs.y, torsoPx = caderas ? dist(hs, cm) : null;
+        var e1 = K.hombros * c.H / anchoH, e2 = torsoPx ? K.torso * c.H / torsoPx : null, cmPx = e2 ? (e1 + e2) / 2 : e1;
+        var manos = (c.datos.manos || []).filter(function (m) { return m &amp;&amp; m.length &gt;= 21; });
+        var A, B, signed, fuente, cajas = null, pm = null;
+        if (manos.length &gt;= 2) {
+          pm = manos.slice(0, 2).map(function (m) { return m.map(function (p) { return { x: p.x * c.ancho, y: p.y * c.alto }; }); });
+          var up = (pm[0][0].y + pm[0][9].y) &lt;= (pm[1][0].y + pm[1][9].y), pa = up ? pm[0] : pm[1], pb = up ? pm[1] : pm[0];
+          cajas = [caja(pa), caja(pb)]; signed = huecoCajas(cajas[0], cajas[1]) * cmPx; fuente = &quot;dedos de ambas manos&quot;; A = pa[0]; B = pb[0];
+        } else {
+          var di = c.P(19), dd = c.P(20); A = di.v &gt;= 0.3 ? di : mi; B = dd.v &gt;= 0.3 ? dd : md;
+          signed = dist(A, B) * cmPx - 6; fuente = &quot;el cuerpo (estimado)&quot;;
+        }
+        var altoA = A.y &lt; B.y, arriba = altoA ? A : B, codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
+        return { puntos: signed &lt;= -1.5 ? 3 : (signed &lt;= 2.5 ? 2 : 1), valor: signed, estimado: !pm,
+          texto: signed &lt;= 0 ? &quot;las manos solapan &quot; + F1(-signed) + &quot; cm&quot; : &quot;hueco de &quot; + F1(signed) + &quot; cm&quot;,
+          postura: arriba.y &lt;= hs.y + 0.5 * (torsoPx || anchoH * 1.25), manosPts: pm || [], cajas: cajas,
+          extras: [[&quot;Entre las manos&quot;, signed &lt;= 0 ? &quot;solapan &quot; + F1(-signed) + &quot; cm&quot; : &quot;hueco &quot; + F1(signed) + &quot; cm&quot;], [&quot;Medido con&quot;, fuente],
+                   [&quot;Codos (arriba / abajo)&quot;, Math.round(altoA ? codoI : codoD) + &quot;° / &quot; + Math.round(altoA ? codoD : codoI) + &quot;°&quot;], [&quot;Hombros inclinados&quot;, F1(inclinacion(hi, hd)) + &quot;°&quot;]] };
+      }
+    }
+  };
 
   // datos = {pose: [33 puntos]|null, manos: [[21 puntos], ...]}, altura en cm
   function evaluar(tipo, datos, ancho, alto, alturaCm) {
-    var u = UMBRALES[tipo], lm = datos &amp;&amp; datos.pose;
-    if (!u || !lm) return { ok: false, motivo: &quot;No te he visto en la foto.&quot; };
+    var T = TESTS[tipo], lm = datos &amp;&amp; datos.pose;
+    if (!T || !lm) return { ok: false, motivo: &quot;No te he visto en la foto.&quot; };
     var P = function (i) { return { x: lm[i].x * ancho, y: lm[i].y * alto, v: lm[i].visibility == null ? 1 : lm[i].visibility }; };
-    var hi = P(L.HI), hd = P(L.HD), ci = P(L.CI), cd = P(L.CD), ei = P(L.EI), ed = P(L.ED), mi = P(L.MI), md = P(L.MD);
-    var anchoH = dist(hi, hd);
-    if (Math.min(hi.v, hd.v) &lt; 0.3 || anchoH &lt; ancho * 0.03) return { ok: false, motivo: &quot;No distingo bien tus hombros. Acércate un poco al móvil.&quot; };
-    var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
-    var caderas = Math.min(ci.v, cd.v) &gt;= 0.3 &amp;&amp; cm.y &gt; hs.y, torsoPx = caderas ? dist(hs, cm) : null;
-    // Escala px -&gt; cm a partir de la altura: media de la estimación por hombros y, si se ven, por torso.
-    var e1 = K.hombros * alturaCm / anchoH, e2 = torsoPx ? K.torso * alturaCm / torsoPx : null;
-    var cmPx = e2 ? (e1 + e2) / 2 : e1;
-
-    var manos = (datos.manos || []).filter(function (m) { return m &amp;&amp; m.length &gt;= 21; });
-    var A, B, signed, fuente, cajas = null;
-    var di = P(L.DI), dd = P(L.DD);
-    if (manos.length &gt;= 2) {
-      var pm = manos.slice(0, 2).map(function (m) { return m.map(function (p) { return { x: p.x * ancho, y: p.y * alto }; }); });
-      var arribaPrimero = (pm[0][0].y + pm[0][9].y) &lt;= (pm[1][0].y + pm[1][9].y);
-      var pa = arribaPrimero ? pm[0] : pm[1], pb = arribaPrimero ? pm[1] : pm[0];
-      cajas = [caja(pa), caja(pb)];
-      signed = huecoCajas(cajas[0], cajas[1]) * cmPx; fuente = &quot;manos&quot;;
-      A = pa[0]; B = pb[0];
-    } else {                                     // sin manos detectadas: se estima con los dedos índice del cuerpo
-      A = di.v &gt;= 0.3 ? di : mi; B = dd.v &gt;= 0.3 ? dd : md;
-      signed = dist(A, B) * cmPx - 6; fuente = &quot;cuerpo&quot;;   // -6 cm: tamaño medio de una mano
+    var lado = function (ids) {                  // de las dos piernas/brazos, el lado más visible (el más cercano a la cámara)
+      var v = [0, 0]; ids.forEach(function (i) { v[0] += P(i).v; v[1] += P(i + 1).v; }); return v[1] &gt; v[0] ? 1 : 0;
+    };
+    // Cobertura: de cada grupo de puntos necesarios debe verse al menos uno.
+    var visMin = 1;
+    for (var g = 0; g &lt; T.req.length; g++) {
+      var vv = Math.max(P(T.req[g][0]).v, P(T.req[g][1]).v); visMin = Math.min(visMin, vv);
+      if (vv &lt; 0.3) return { ok: false, motivo: &quot;No veo todo lo necesario (&quot; + [&quot;hombros&quot;, &quot;caderas&quot;, &quot;rodillas&quot;, &quot;pies&quot;, &quot;manos&quot;][Math.min(g, 4)] + &quot; incluidos). Aléjate un poco, colócate en el encuadre y busca más luz.&quot; };
     }
-    var arriba = A.y &lt; B.y ? A : B, altoA = A.y &lt; B.y;
-    var postura = arriba.y &lt;= hs.y + 0.5 * (torsoPx || anchoH * 1.25);
-    var puntos = signed &lt;= u.agarran ? 3 : (signed &lt;= u.rozan ? 2 : 1);
-    var codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
-    return { ok: true, puntos: puntos, cm: signed, fuente: fuente, postura: postura, caderas: caderas,
-      vis: Math.min(hi.v, hd.v, mi.v, md.v), escalaPx: cmPx,
-      codoArriba: Math.round(altoA ? codoI : codoD), codoAbajo: Math.round(altoA ? codoD : codoI),
-      incHombros: inclinacion(hi, hd), manosPts: manos, cajas: cajas,
-      pts: { HI: hi, HD: hd, EI: ei, ED: ed, MI: mi, MD: md, CI: ci, CD: cd } };
+    var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos });
+    if (r.ok === false) return r;
+    r.ok = true; r.vis = visMin; r.sd = T.sd; r.gauge = T.gauge; r.manosPts = r.manosPts || []; r.pts = {};
+    [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (P(i).v &gt;= 0.3) r.pts[i] = P(i); });
+    return r;
   }
 
   function brillo(cv) {
@@ -1972,36 +2074,39 @@ window.FlexiMedir = (function () {
   function desviacion(v) { var m = v.reduce(function (a, b) { return a + b; }, 0) / v.length; return Math.sqrt(v.reduce(function (a, b) { return a + Math.pow(b - m, 2); }, 0) / v.length); }
   function calidad(mejor, validos, total, luz, sd) {
     if (!mejor.postura) return &quot;Baja&quot;;
-    if (mejor.fuente === &quot;manos&quot; &amp;&amp; mejor.vis &gt;= 0.6 &amp;&amp; luz &gt;= 60 &amp;&amp; validos &gt;= Math.ceil(total * 0.6) &amp;&amp; sd &lt;= 1.5) return &quot;Alta&quot;;
-    if (validos &gt;= 2 &amp;&amp; (mejor.fuente === &quot;manos&quot; || mejor.vis &gt;= 0.4)) return &quot;Media&quot;;
+    if (!mejor.estimado &amp;&amp; mejor.vis &gt;= 0.6 &amp;&amp; luz &gt;= 60 &amp;&amp; validos &gt;= Math.ceil(total * 0.6) &amp;&amp; sd &lt;= mejor.sd) return &quot;Alta&quot;;
+    if (validos &gt;= 2 &amp;&amp; mejor.vis &gt;= 0.4) return &quot;Media&quot;;
     return &quot;Baja&quot;;
   }
 
   /* ---------- detectores MediaPipe ---------- */
-  var detectores = null;
-  function cargar() {
-    if (!detectores) detectores = import(CDN + &quot;/vision_bundle.mjs&quot;).then(function (m) {
-      return m.FilesetResolver.forVisionTasks(CDN + &quot;/wasm&quot;).then(function (fs) {
-        var crear = function (clase, modelo, extra, delegado) {
-          var o = Object.assign({ baseOptions: { modelAssetPath: modelo, delegate: delegado }, runningMode: &quot;VIDEO&quot; }, extra);
-          return clase.createFromOptions(fs, o);
-        };
-        var par = function (delegado) {
-          return Promise.all([crear(m.PoseLandmarker, MODELO_POSE, { numPoses: 1 }, delegado), crear(m.HandLandmarker, MODELO_MANO, { numHands: 2 }, delegado)]);
-        };
-        return par(&quot;GPU&quot;).catch(function () { return par(&quot;CPU&quot;); });   // si la GPU del móvil no vale, se usa la CPU
-      });
-    }).then(function (r) { return { pose: r[0], mano: r[1] }; });
-    detectores.catch(function () { detectores = null; });             // permite reintentar si falló la descarga
-    return detectores;
+  var detectores = {};
+  function cargar(conManos) {
+    var clave = conManos ? &quot;pm&quot; : &quot;p&quot;;
+    if (!detectores[clave]) {
+      detectores[clave] = import(CDN + &quot;/vision_bundle.mjs&quot;).then(function (m) {
+        return m.FilesetResolver.forVisionTasks(CDN + &quot;/wasm&quot;).then(function (fs) {
+          var crear = function (clase, modelo, extra, delegado) {
+            return clase.createFromOptions(fs, Object.assign({ baseOptions: { modelAssetPath: modelo, delegate: delegado }, runningMode: &quot;VIDEO&quot; }, extra));
+          };
+          var par = function (delegado) {
+            return Promise.all([crear(m.PoseLandmarker, MODELO_POSE, { numPoses: 1 }, delegado),
+                                conManos ? crear(m.HandLandmarker, MODELO_MANO, { numHands: 2 }, delegado) : null]);
+          };
+          return par(&quot;GPU&quot;).catch(function () { return par(&quot;CPU&quot;); });   // si la GPU del móvil no vale, se usa la CPU
+        });
+      }).then(function (r) { return { pose: r[0], mano: r[1] }; });
+      detectores[clave].catch(function () { delete detectores[clave]; });   // permite reintentar si falló la descarga
+    }
+    return detectores[clave];
   }
   var ultimoTs = 0;
-  function leer(fuente) {                       // -&gt; {pose, manos}
+  function leer(fuente, conManos) {              // -&gt; {pose, manos}
     if (FlexiMedir._detect) return Promise.resolve(FlexiMedir._detect(fuente));
-    return cargar().then(function (d) {
+    return cargar(conManos).then(function (d) {
       var ts = Math.max(performance.now(), ultimoTs + 1); ultimoTs = ts;
-      var p = d.pose.detectForVideo(fuente, ts), mm = d.mano.detectForVideo(fuente, ts + 0.001);
-      return { pose: p.landmarks &amp;&amp; p.landmarks[0], manos: mm.landmarks || [] };
+      var p = d.pose.detectForVideo(fuente, ts), mm = d.mano ? d.mano.detectForVideo(fuente, ts + 0.001) : null;
+      return { pose: p.landmarks &amp;&amp; p.landmarks[0], manos: (mm &amp;&amp; mm.landmarks) || [] };
     });
   }
 
@@ -2012,7 +2117,7 @@ window.FlexiMedir = (function () {
 
   /* ---------- pantalla ---------- */
   function iniciar(cfg) {            // cfg: {tipo, opciones:[{puntos,texto,valor}], altura, guardarAltura(cm), elegir(valor)}
-    var T = TEXTOS[cfg.tipo], ov = document.getElementById(&quot;med&quot;), q = function (s) { return ov.querySelector(s); };
+    var T = TESTS[cfg.tipo], ov = document.getElementById(&quot;med&quot;), q = function (s) { return ov.querySelector(s); };
     var video = q(&quot;video&quot;), live = q(&quot;.m-live&quot;), cv = q(&quot;.m-res canvas&quot;), stream = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = &quot;&quot;;
     var alturaIn = q(&quot;.m-altura&quot;);
     function ver(estado) { ov.dataset.estado = estado; }
@@ -2025,7 +2130,7 @@ window.FlexiMedir = (function () {
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-repetir&quot;), function (b) { b.onclick = empezar; });
     q(&quot;.m-empezar&quot;).onclick = empezar;
     q(&quot;.m-ahora&quot;).onclick = function () { clearInterval(timer); capturar(); };
-    if (!FlexiMedir._detect) cargar().catch(function () {});      // empieza a descargar los modelos ya
+    if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
 
     function altura() { var a = parseInt(alturaIn.value, 10); return a &gt;= 100 &amp;&amp; a &lt;= 230 ? a : null; }
 
@@ -2037,7 +2142,7 @@ window.FlexiMedir = (function () {
       if (h !== cfg.altura) { cfg.altura = h; try { cfg.guardarAltura(h); } catch (e) {} }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.&quot;);
       ver(&quot;carga&quot;);
-      var listo = FlexiMedir._detect ? Promise.resolve() : cargar();
+      var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
       listo.then(function () {
         return navigator.mediaDevices.getUserMedia({ video: { facingMode: &quot;user&quot;, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       }).then(function (s) {
@@ -2069,12 +2174,12 @@ window.FlexiMedir = (function () {
         var t = performance.now();
         if (t - ultimaLectura &lt; 180) return requestAnimationFrame(paso);
         ultimaLectura = t;
-        leer(video).then(function (d) {
+        leer(video, !!T.manos).then(function (d) {
           var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height);
           dibujarPuntos(c, d, live.width, live.height);
-          var ok = d.pose &amp;&amp; Math.min(d.pose[L.HI].visibility, d.pose[L.HD].visibility) &gt;= 0.3;
-          estadoVivo = !ok ? &quot;no&quot; : ((d.manos || []).length &gt;= 2 ? &quot;ok&quot; : &quot;manos&quot;);
-          q(&quot;.m-estado&quot;).textContent = estadoVivo === &quot;ok&quot; ? &quot;✅ Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;👀 Te veo, pero no distingo las dos manos&quot; : &quot;⚠️ No te veo: colócate en el encuadre&quot;);
+          var ok = !!d.pose &amp;&amp; T.req.every(function (g) { return Math.max(d.pose[g[0]].visibility, d.pose[g[1]].visibility) &gt;= 0.3; });
+          estadoVivo = !ok ? &quot;no&quot; : ((T.manos &amp;&amp; (d.manos || []).length &lt; 2) ? &quot;manos&quot; : &quot;ok&quot;);
+          q(&quot;.m-estado&quot;).textContent = estadoVivo === &quot;ok&quot; ? &quot;✅ Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;👀 Te veo, pero no distingo las dos manos&quot; : &quot;⚠️ No te veo bien: aléjate o colócate en el encuadre&quot;);
           q(&quot;.m-estado&quot;).dataset.e = estadoVivo;
         }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
       })();
@@ -2089,7 +2194,7 @@ window.FlexiMedir = (function () {
       var res = [], fin = performance.now() + 1500, hecho = false;
       (function otra() {
         var f = foto();
-        leer(video).then(function (d) { res.push({ f: f, d: d, r: evaluar(cfg.tipo, d, f.width, f.height, cfg.altura) }); })
+        leer(video, !!T.manos).then(function (d) { res.push({ f: f, d: d, r: evaluar(cfg.tipo, d, f.width, f.height, cfg.altura) }); })
           .catch(function (e) { if (!res.length &amp;&amp; !hecho) { hecho = true; error(&quot;No se ha podido analizar la foto.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); } })
           .then(function () {
             if (hecho) return;
@@ -2103,25 +2208,24 @@ window.FlexiMedir = (function () {
     function resolver(res) {
       var buenos = res.filter(function (x) { return x.r.ok; });
       if (!buenos.length) { hablar(&quot;No he podido medir. Repite la foto.&quot;); return error(res.length ? res[res.length - 1].r.motivo : &quot;No he conseguido ninguna imagen.&quot;); }
-      buenos.sort(function (a, b) { return a.r.cm - b.r.cm; });
+      buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
       var mejor = buenos[Math.floor((buenos.length - 1) / 2)];      // fotograma mediano: robusto ante fallos puntuales
-      var sd = desviacion(buenos.map(function (x) { return x.r.cm; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
+      var sd = desviacion(buenos.map(function (x) { return x.r.valor; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext(&quot;2d&quot;).drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
-      mostrar(mejor.r, buenos.length, res.length, luz, cal, sd);
+      mostrar(mejor.r, buenos.length, res.length, luz, cal);
     }
-    function mostrar(r, validos, total, luz, cal, sd) {
-      var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], u = UMBRALES[cfg.tipo], g = T.gauge;
-      var set = function (k, v) { q(&quot;.m-&quot; + k).textContent = v; };
+    function mostrar(r, validos, total, luz, cal) {
+      var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], g = r.gauge;
       q(&quot;.m-resultado&quot;).textContent = op ? op.texto : &quot;&quot;;
-      set(&quot;d-manos&quot;, (r.cm &lt;= 0 ? &quot;solapan &quot; + Math.abs(r.cm).toFixed(1) : &quot;hueco &quot; + r.cm.toFixed(1)) + &quot; cm&quot;);
-      set(&quot;d-arriba&quot;, r.codoArriba + &quot;°&quot;); set(&quot;d-abajo&quot;, r.codoAbajo + &quot;°&quot;); set(&quot;d-hombros&quot;, r.incHombros.toFixed(1) + &quot;°&quot;);
-      set(&quot;d-fuente&quot;, r.fuente === &quot;manos&quot; ? &quot;dedos de ambas manos&quot; : &quot;el cuerpo (estimado)&quot;);
-      set(&quot;d-cal&quot;, cal + &quot; · &quot; + validos + &quot;/&quot; + total + &quot; fotogramas&quot; + (luz &lt; 45 ? &quot; · poca luz&quot; : &quot;&quot;));
-      q(&quot;.m-cal-fila&quot;).dataset.cal = cal;
-      var pc = function (v) { return Math.max(0, Math.min(100, (v - g.min) / (g.max - g.min) * 100)); };
-      q(&quot;.m-g-verde&quot;).style.width = pc(u.agarran) + &quot;%&quot;; q(&quot;.m-g-ambar&quot;).style.width = (pc(u.rozan) - pc(u.agarran)) + &quot;%&quot;;
-      q(&quot;.m-g-marca&quot;).style.left = pc(r.cm) + &quot;%&quot;;
+      q(&quot;.m-medida&quot;).textContent = r.texto;
+      var filas = r.extras.concat([[&quot;Calidad&quot;, cal + &quot; · &quot; + validos + &quot;/&quot; + total + &quot; fotogramas&quot; + (luz &lt; 45 ? &quot; · poca luz&quot; : &quot;&quot;)]]);
+      q(&quot;.m-datos&quot;).innerHTML = filas.map(function (f, i) { return &#x27;&lt;div&#x27; + (i === filas.length - 1 ? &#x27; class=&quot;m-cal-fila&quot; data-cal=&quot;&#x27; + cal + &#x27;&quot;&#x27; : &quot;&quot;) + &quot;&gt;&lt;dt&gt;&quot; + f[0] + &quot;&lt;/dt&gt;&lt;dd&gt;&quot; + f[1] + &quot;&lt;/dd&gt;&lt;/div&gt;&quot;; }).join(&quot;&quot;);
+      var span = g.max - g.min, pc = function (v) { return Math.max(0, Math.min(100, (v - g.min) / span * 100)); };
+      var col = g.mejorAlto ? [&quot;#ff6b57&quot;, &quot;#ffb627&quot;, &quot;#3ccf91&quot;] : [&quot;#3ccf91&quot;, &quot;#ffb627&quot;, &quot;#ff6b57&quot;];
+      var anchos = [pc(g.cortes[0]), pc(g.cortes[1]) - pc(g.cortes[0]), 100 - pc(g.cortes[1])];
+      [1, 2, 3].forEach(function (n) { var e = q(&quot;.m-g&quot; + n); e.style.width = anchos[n - 1] + &quot;%&quot;; e.style.background = col[n - 1]; q(&quot;.m-l&quot; + n).textContent = g.textos[n - 1]; });
+      q(&quot;.m-g-marca&quot;).style.left = pc(r.valor) + &quot;%&quot;;
       q(&quot;.m-aviso-cal&quot;).hidden = cal !== &quot;Baja&quot;;
       q(&quot;.m-usar&quot;).onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
       hablar(&quot;Medido. &quot; + (op ? op.texto : &quot;&quot;)); ver(&quot;resultado&quot;);
@@ -2130,20 +2234,23 @@ window.FlexiMedir = (function () {
 
   function dibujarPuntos(c, d, w, h) {           // vista en directo
     var s = Math.max(3, w / 200); c.fillStyle = &quot;#ffb627&quot;; c.strokeStyle = &quot;rgba(14,124,134,.95)&quot;; c.lineWidth = s;
-    if (d.pose) { [L.HI, L.HD, L.EI, L.ED, L.MI, L.MD, L.CI, L.CD].forEach(function (i) { var p = d.pose[i]; if (p &amp;&amp; (p.visibility == null || p.visibility &gt; 0.3)) { c.beginPath(); c.arc(p.x * w, p.y * h, s * 1.4, 0, 7); c.fill(); } });
-      [[L.HI, L.HD], [L.HI, L.EI], [L.EI, L.MI], [L.HD, L.ED], [L.ED, L.MD]].forEach(function (a) { var p = d.pose[a[0]], q2 = d.pose[a[1]]; if (p &amp;&amp; q2) { c.beginPath(); c.moveTo(p.x * w, p.y * h); c.lineTo(q2.x * w, q2.y * h); c.stroke(); } }); }
+    var ok = function (i) { var p = d.pose &amp;&amp; d.pose[i]; return p &amp;&amp; (p.visibility == null || p.visibility &gt; 0.3); };
+    if (d.pose) {
+      UNIONES.forEach(function (a2) { if (ok(a2[0]) &amp;&amp; ok(a2[1])) { c.beginPath(); c.moveTo(d.pose[a2[0]].x * w, d.pose[a2[0]].y * h); c.lineTo(d.pose[a2[1]].x * w, d.pose[a2[1]].y * h); c.stroke(); } });
+      [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (ok(i)) { c.beginPath(); c.arc(d.pose[i].x * w, d.pose[i].y * h, s * 1.4, 0, 7); c.fill(); } });
+    }
     c.fillStyle = &quot;#ff6b57&quot;; (d.manos || []).forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x * w, p.y * h, s * .8, 0, 7); c.fill(); }); });
   }
+  var UNIONES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [27, 29], [28, 30]];
   function dibujar(cv, r) {                       // resultado sobre la foto
     var c = cv.getContext(&quot;2d&quot;), s = Math.max(3, cv.width / 160), pts = r.pts;
     c.lineWidth = s; c.strokeStyle = &quot;rgba(14,124,134,.95)&quot;; c.fillStyle = &quot;#ffb627&quot;;
-    [[&quot;HI&quot;,&quot;HD&quot;],[&quot;HI&quot;,&quot;CI&quot;],[&quot;HD&quot;,&quot;CD&quot;],[&quot;CI&quot;,&quot;CD&quot;],[&quot;HI&quot;,&quot;EI&quot;],[&quot;EI&quot;,&quot;MI&quot;],[&quot;HD&quot;,&quot;ED&quot;],[&quot;ED&quot;,&quot;MD&quot;]].forEach(function (a) {
-      c.beginPath(); c.moveTo(pts[a[0]].x, pts[a[0]].y); c.lineTo(pts[a[1]].x, pts[a[1]].y); c.stroke(); });
+    UNIONES.forEach(function (a) { if (pts[a[0]] &amp;&amp; pts[a[1]]) { c.beginPath(); c.moveTo(pts[a[0]].x, pts[a[0]].y); c.lineTo(pts[a[1]].x, pts[a[1]].y); c.stroke(); } });
     Object.keys(pts).forEach(function (k) { c.beginPath(); c.arc(pts[k].x, pts[k].y, s * 1.6, 0, 7); c.fill(); });
-    c.fillStyle = &quot;#ff6b57&quot;; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x * cv.width, p.y * cv.height, s * .9, 0, 7); c.fill(); }); });
+    c.fillStyle = &quot;#ff6b57&quot;; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * .9, 0, 7); c.fill(); }); });
     if (r.cajas) { c.strokeStyle = &quot;#ff6b57&quot;; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
-  return { iniciar: iniciar, evaluar: evaluar, UMBRALES: UMBRALES };
+  return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS };
 })();
 </code></pre></section></body>
 </html>

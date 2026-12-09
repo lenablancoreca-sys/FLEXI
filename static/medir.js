@@ -5,22 +5,13 @@ window.FlexiMedir = (function () {
   var CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
   var MODELO_POSE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task";
   var MODELO_MANO = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
-  // Umbrales en centímetros: hueco entre las manos (negativo = las manos se solapan). Se ajustan con pruebas reales.
-  var UMBRALES = { manos_espalda: { agarran: -1.5, rozan: 2.5 } };
   // Proporciones antropométricas medias (fracción de la altura) para pasar de píxeles a centímetros.
-  var K = { hombros: 0.245, torso: 0.30 };
-  var TEXTOS = {
-    manos_espalda: {
-      pasos: "Apoya el móvil de pie, a unos 2 m, y colócate de espaldas. Cuando empiece la cuenta atrás, lleva un brazo por arriba y otro por abajo e intenta juntar las manos. Te iré hablando.",
-      gauge: { min: -8, max: 12 }
-    }
-  };
+  var K = { hombros: 0.245, torso: 0.30, muslo: 0.245, tibia: 0.246, pierna: 0.49 };
   var L = { HI: 11, HD: 12, EI: 13, ED: 14, MI: 15, MD: 16, DI: 19, DD: 20, CI: 23, CD: 24 };
-  var PUNTAS = [4, 8, 12, 16, 20];
 
   /* ---------- cálculos (sin dependencias, se pueden probar con puntos inventados) ---------- */
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-  function ang(a, b, c) {
+  function ang(a, b, c) {                       // ángulo en b, en grados
     var v1 = [a.x - b.x, a.y - b.y], v2 = [c.x - b.x, c.y - b.y];
     var cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1])) || 1);
     return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
@@ -32,47 +23,163 @@ window.FlexiMedir = (function () {
   }
   function huecoCajas(a, b) {          // >0: distancia entre las cajas de las manos; <0: profundidad del solape
     var dx = Math.max(a.x0 - b.x1, b.x0 - a.x1), dy = Math.max(a.y0 - b.y1, b.y0 - a.y1);
-    if (dx < 0 && dy < 0) return Math.max(dx, dy);        // solapadas: el menor solape (valor negativo)
+    if (dx < 0 && dy < 0) return Math.max(dx, dy);
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
   }
+  var sgn = function (v) { return v < 0 ? -1 : 1; };
+  var F1 = function (v) { return v.toFixed(1); };
+
+  /* Cada test define: pasos (instrucciones), req (grupos de puntos que deben verse), manos (usa detector de manos),
+     gauge (rango, cortes y textos) y ev(ctx) -> {puntos, valor, texto, extras, postura}. */
+  var TESTS = {
+    rodillas_talones: {
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.06,
+      gauge: { min: 0, max: 1.4, cortes: [0.55, 0.9], mejorAlto: false, textos: ["Sobre los talones", "Cerca", "Lejos"] },
+      ev: function (c) {
+        var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), he = c.P(29 + s), to = c.P(31 + s);
+        var muslo = dist(hip, kn); if (muslo < c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
+        var talon = he.v >= 0.3 ? he : an, r = dist(hip, talon) / muslo, cm = r * K.muslo * c.H, flex = ang(hip, kn, an);
+        return { puntos: r <= 0.55 ? 3 : (r <= 0.9 ? 2 : 1), valor: r, texto: F1(cm) + " cm de glúteo a talón", postura: flex <= 90,
+          extras: [["Glúteo–talón", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Tobillo (empeine)", Math.round(ang(kn, an, to)) + "°"]] };
+      }
+    },
+    lunge: {
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén al final de la cuenta atrás.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
+      gauge: { min: -5, max: 18, cortes: [4, 10], mejorAlto: true, textos: ["Lejos", "Me aproximo", "Toco la pared"] },
+      ev: function (c) {
+        var mejor = null;
+        [0, 1].forEach(function (s) {
+          var kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
+          if (kn.v < 0.3 || an.v < 0.3 || to.v < 0.3) return;
+          var dir = sgn(to.x - an.x), sh = dist(kn, an); if (sh < c.alto * 0.04) return;
+          var cmPx = K.tibia * c.H / sh, adv = (kn.x - to.x) * dir * cmPx;
+          if (!mejor || adv > mejor.adv) mejor = { s: s, adv: adv, kn: kn, an: an, to: to, dir: dir, cmPx: cmPx };
+        });
+        if (!mejor) return { ok: false, motivo: "No veo bien tu pierna y tu pie. Colócate de perfil y que se vea el pie entero." };
+        var he = c.P(29 + mejor.s), pie = dist(he, mejor.to) || 1, talonArriba = he.v >= 0.3 && (mejor.to.y - he.y) / pie > 0.25;
+        var tibia = Math.atan2((mejor.kn.x - mejor.an.x) * mejor.dir, mejor.an.y - mejor.kn.y) * 180 / Math.PI;
+        return { puntos: mejor.adv >= 10 ? 3 : (mejor.adv >= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + " cm de rodilla pasada los dedos",
+          postura: !talonArriba,
+          extras: [["Rodilla pasa los dedos", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado ⚠️" : "apoyado"]] };
+      }
+    },
+    sit_reach: {
+      pasos: "Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la posición al final de la cuenta atrás.",
+      req: [[11, 12], [23, 24], [25, 26], [27, 28]], sd: 0.08,
+      gauge: { min: 0, max: 1.2, cortes: [0.2, 0.95], mejorAlto: true, textos: ["No paso rodillas", "Entre rodillas y pies", "Toco los pies"] },
+      ev: function (c) {
+        var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
+        var largo = dist(hip, an); if (largo < c.alto * 0.08) return { ok: false, motivo: "Estás demasiado lejos o no veo tus piernas enteras." };
+        var dir = sgn(to.x - kn.x), den = (to.x - kn.x) * dir || 1;
+        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v >= 0.3; });
+        if (!manos.length) return { ok: false, motivo: "No veo tus manos. Que se vean durante todo el movimiento." };
+        var m = manos.reduce(function (a, b) { return (b.x * dir > a.x * dir) ? b : a; });
+        var t = (m.x - kn.x) * dir / den, cmPx = K.pierna * c.H / largo, hastaPies = (m.x - to.x) * dir * cmPx, flex = ang(hip, kn, an);
+        return { puntos: t >= 0.95 ? 3 : (t >= 0.2 ? 2 : 1), valor: t, texto: (hastaPies >= 0 ? "pasas los pies " : "faltan ") + F1(Math.abs(hastaPies)) + " cm",
+          postura: flex >= 150,
+          extras: [[hastaPies >= 0 ? "Pasas la punta de los pies" : "Hasta la punta de los pies", F1(Math.abs(hastaPies)) + " cm"], ["Extensión de rodilla", Math.round(flex) + "°"]] };
+      }
+    },
+    ely: {
+      pasos: "Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén al final de la cuenta atrás.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
+      gauge: { min: 0, max: 1.6, cortes: [0.6, 1.0], mejorAlto: false, textos: ["Toco el glúteo", "Cerca", "No llego"] },
+      ev: function (c) {
+        var pierna = function (s) { return { hip: c.P(23 + s), kn: c.P(25 + s), an: c.P(27 + s), he: c.P(29 + s) }; };
+        var a = pierna(0), b = pierna(1), ok = function (l) { return l.hip.v >= 0.3 && l.kn.v >= 0.3 && l.an.v >= 0.3; };
+        var cand = [a, b].filter(ok);
+        if (!cand.length) return { ok: false, motivo: "No veo bien tus piernas. Colócate de perfil y que se vean enteras." };
+        var f = cand.reduce(function (x, y) { return ang(y.hip, y.kn, y.an) < ang(x.hip, x.kn, x.an) ? y : x; }), e = f === a ? b : a;
+        var muslo = dist(f.hip, f.kn); if (muslo < c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
+        var talon = f.he.v >= 0.3 ? f.he : f.an, r = dist(f.hip, talon) / muslo, flex = ang(f.hip, f.kn, f.an);
+        var apoyo = e.kn.v >= 0.3 ? e.kn : f.kn, elevada = (apoyo.y - f.hip.y) / muslo > 0.4;
+        var cm = r * K.muslo * c.H;
+        return { puntos: r <= 0.6 ? (elevada ? 2 : 3) : 1, valor: r, texto: F1(cm) + " cm de talón a glúteo" + (elevada ? ", cadera levantada" : ""),
+          postura: flex < 130,
+          extras: [["Talón–glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada ⚠️" : "apoyada"]] };
+      }
+    },
+    thomas: {
+      pasos: "Apoya el móvil a unos 2 m, en horizontal. Túmbate de perfil en el borde de una cama o mesa, lleva las rodillas al pecho y extiende una pierna dejando el muslo apoyado. Agarra la otra rodilla. Mantén al final de la cuenta atrás.",
+      req: [[11, 12], [23, 24], [25, 26]], sd: 8,
+      gauge: { min: 100, max: 190, cortes: [140, 165], mejorAlto: true, textos: ["No apoya", "Casi", "Muslo apoyado"] },
+      ev: function (c) {
+        var sh = [c.P(11), c.P(12)].reduce(function (a, b) { return b.v > a.v ? b : a; });
+        var legs = [0, 1].map(function (s) { var hip = c.P(23 + s), kn = c.P(25 + s); return { hip: hip, kn: kn, a: ang(sh, hip, kn), v: Math.min(hip.v, kn.v) }; }).filter(function (l) { return l.v >= 0.3; });
+        if (legs.length < 2) return { ok: false, motivo: "No veo las dos rodillas. Colócate de perfil y que se vean las dos piernas." };
+        legs.sort(function (x, y) { return y.a - x.a; });
+        var cuelga = legs[0].a, sujeta = legs[1].a, apoya = cuelga >= 165;
+        return { puntos: apoya ? (sujeta <= 70 ? 3 : 2) : 1, valor: cuelga, texto: "muslo a " + Math.round(180 - cuelga) + "° de la mesa",
+          postura: sujeta <= 110,
+          extras: [["Muslo respecto a la mesa", Math.round(Math.max(0, 180 - cuelga)) + "°"], ["Rodilla al pecho (cadera)", Math.round(sujeta) + "°"], ["Muslo apoyado", apoya ? "sí" : "no"]] };
+      }
+    },
+    flexion_pie: {
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén abajo al final de la cuenta atrás.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 0.12,
+      gauge: { min: -0.8, max: 1.0, cortes: [-0.15, 0.15], mejorAlto: true, textos: ["Sobre rodillas", "En rodillas", "Bajo rodillas"] },
+      ev: function (c) {
+        var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s);
+        var sh = dist(kn, an); if (sh < c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
+        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v >= 0.3; });
+        if (!manos.length) return { ok: false, motivo: "No veo tus manos. Que se vean durante todo el movimiento." };
+        var m = manos.reduce(function (a, b) { return b.y > a.y ? b : a; });
+        var t = (m.y - kn.y) / (an.y - kn.y), cm = (m.y - kn.y) * (K.tibia * c.H / sh), recta = ang(hip, kn, an);
+        return { puntos: t >= 0.15 ? 3 : (t >= -0.15 ? 2 : 1), valor: t, texto: (cm >= 0 ? "manos " + F1(cm) + " cm bajo la rodilla" : "manos " + F1(-cm) + " cm sobre la rodilla"),
+          postura: recta >= 160,
+          extras: [["Manos respecto a la rodilla", (cm >= 0 ? "+" : "−") + F1(Math.abs(cm)) + " cm"], ["Extensión de rodilla", Math.round(recta) + "°"]] };
+      }
+    },
+    manos_espalda: {
+      pasos: "Apoya el móvil de pie, a unos 2 m, y colócate de espaldas. Cuando empiece la cuenta atrás, lleva un brazo por arriba y otro por abajo e intenta juntar las manos. Te iré hablando.",
+      req: [[11, 12], [15, 16]], manos: true, sd: 1.5,
+      gauge: { min: -8, max: 12, cortes: [-1.5, 2.5], mejorAlto: false, textos: ["Se agarran", "Rozan", "Lejos"] },
+      ev: function (c) {
+        var hi = c.P(11), hd = c.P(12), ci = c.P(23), cd = c.P(24), ei = c.P(13), ed = c.P(14), mi = c.P(15), md = c.P(16);
+        var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
+        var anchoH = dist(hi, hd), caderas = Math.min(ci.v, cd.v) >= 0.3 && cm.y > hs.y, torsoPx = caderas ? dist(hs, cm) : null;
+        var e1 = K.hombros * c.H / anchoH, e2 = torsoPx ? K.torso * c.H / torsoPx : null, cmPx = e2 ? (e1 + e2) / 2 : e1;
+        var manos = (c.datos.manos || []).filter(function (m) { return m && m.length >= 21; });
+        var A, B, signed, fuente, cajas = null, pm = null;
+        if (manos.length >= 2) {
+          pm = manos.slice(0, 2).map(function (m) { return m.map(function (p) { return { x: p.x * c.ancho, y: p.y * c.alto }; }); });
+          var up = (pm[0][0].y + pm[0][9].y) <= (pm[1][0].y + pm[1][9].y), pa = up ? pm[0] : pm[1], pb = up ? pm[1] : pm[0];
+          cajas = [caja(pa), caja(pb)]; signed = huecoCajas(cajas[0], cajas[1]) * cmPx; fuente = "dedos de ambas manos"; A = pa[0]; B = pb[0];
+        } else {
+          var di = c.P(19), dd = c.P(20); A = di.v >= 0.3 ? di : mi; B = dd.v >= 0.3 ? dd : md;
+          signed = dist(A, B) * cmPx - 6; fuente = "el cuerpo (estimado)";
+        }
+        var altoA = A.y < B.y, arriba = altoA ? A : B, codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
+        return { puntos: signed <= -1.5 ? 3 : (signed <= 2.5 ? 2 : 1), valor: signed, estimado: !pm,
+          texto: signed <= 0 ? "las manos solapan " + F1(-signed) + " cm" : "hueco de " + F1(signed) + " cm",
+          postura: arriba.y <= hs.y + 0.5 * (torsoPx || anchoH * 1.25), manosPts: pm || [], cajas: cajas,
+          extras: [["Entre las manos", signed <= 0 ? "solapan " + F1(-signed) + " cm" : "hueco " + F1(signed) + " cm"], ["Medido con", fuente],
+                   ["Codos (arriba / abajo)", Math.round(altoA ? codoI : codoD) + "° / " + Math.round(altoA ? codoD : codoI) + "°"], ["Hombros inclinados", F1(inclinacion(hi, hd)) + "°"]] };
+      }
+    }
+  };
 
   // datos = {pose: [33 puntos]|null, manos: [[21 puntos], ...]}, altura en cm
   function evaluar(tipo, datos, ancho, alto, alturaCm) {
-    var u = UMBRALES[tipo], lm = datos && datos.pose;
-    if (!u || !lm) return { ok: false, motivo: "No te he visto en la foto." };
+    var T = TESTS[tipo], lm = datos && datos.pose;
+    if (!T || !lm) return { ok: false, motivo: "No te he visto en la foto." };
     var P = function (i) { return { x: lm[i].x * ancho, y: lm[i].y * alto, v: lm[i].visibility == null ? 1 : lm[i].visibility }; };
-    var hi = P(L.HI), hd = P(L.HD), ci = P(L.CI), cd = P(L.CD), ei = P(L.EI), ed = P(L.ED), mi = P(L.MI), md = P(L.MD);
-    var anchoH = dist(hi, hd);
-    if (Math.min(hi.v, hd.v) < 0.3 || anchoH < ancho * 0.03) return { ok: false, motivo: "No distingo bien tus hombros. Acércate un poco al móvil." };
-    var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
-    var caderas = Math.min(ci.v, cd.v) >= 0.3 && cm.y > hs.y, torsoPx = caderas ? dist(hs, cm) : null;
-    // Escala px -> cm a partir de la altura: media de la estimación por hombros y, si se ven, por torso.
-    var e1 = K.hombros * alturaCm / anchoH, e2 = torsoPx ? K.torso * alturaCm / torsoPx : null;
-    var cmPx = e2 ? (e1 + e2) / 2 : e1;
-
-    var manos = (datos.manos || []).filter(function (m) { return m && m.length >= 21; });
-    var A, B, signed, fuente, cajas = null;
-    var di = P(L.DI), dd = P(L.DD);
-    if (manos.length >= 2) {
-      var pm = manos.slice(0, 2).map(function (m) { return m.map(function (p) { return { x: p.x * ancho, y: p.y * alto }; }); });
-      var arribaPrimero = (pm[0][0].y + pm[0][9].y) <= (pm[1][0].y + pm[1][9].y);
-      var pa = arribaPrimero ? pm[0] : pm[1], pb = arribaPrimero ? pm[1] : pm[0];
-      cajas = [caja(pa), caja(pb)];
-      signed = huecoCajas(cajas[0], cajas[1]) * cmPx; fuente = "manos";
-      A = pa[0]; B = pb[0];
-    } else {                                     // sin manos detectadas: se estima con los dedos índice del cuerpo
-      A = di.v >= 0.3 ? di : mi; B = dd.v >= 0.3 ? dd : md;
-      signed = dist(A, B) * cmPx - 6; fuente = "cuerpo";   // -6 cm: tamaño medio de una mano
+    var lado = function (ids) {                  // de las dos piernas/brazos, el lado más visible (el más cercano a la cámara)
+      var v = [0, 0]; ids.forEach(function (i) { v[0] += P(i).v; v[1] += P(i + 1).v; }); return v[1] > v[0] ? 1 : 0;
+    };
+    // Cobertura: de cada grupo de puntos necesarios debe verse al menos uno.
+    var visMin = 1;
+    for (var g = 0; g < T.req.length; g++) {
+      var vv = Math.max(P(T.req[g][0]).v, P(T.req[g][1]).v); visMin = Math.min(visMin, vv);
+      if (vv < 0.3) return { ok: false, motivo: "No veo todo lo necesario (" + ["hombros", "caderas", "rodillas", "pies", "manos"][Math.min(g, 4)] + " incluidos). Aléjate un poco, colócate en el encuadre y busca más luz." };
     }
-    var arriba = A.y < B.y ? A : B, altoA = A.y < B.y;
-    var postura = arriba.y <= hs.y + 0.5 * (torsoPx || anchoH * 1.25);
-    var puntos = signed <= u.agarran ? 3 : (signed <= u.rozan ? 2 : 1);
-    var codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
-    return { ok: true, puntos: puntos, cm: signed, fuente: fuente, postura: postura, caderas: caderas,
-      vis: Math.min(hi.v, hd.v, mi.v, md.v), escalaPx: cmPx,
-      codoArriba: Math.round(altoA ? codoI : codoD), codoAbajo: Math.round(altoA ? codoD : codoI),
-      incHombros: inclinacion(hi, hd), manosPts: manos, cajas: cajas,
-      pts: { HI: hi, HD: hd, EI: ei, ED: ed, MI: mi, MD: md, CI: ci, CD: cd } };
+    var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos });
+    if (r.ok === false) return r;
+    r.ok = true; r.vis = visMin; r.sd = T.sd; r.gauge = T.gauge; r.manosPts = r.manosPts || []; r.pts = {};
+    [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (P(i).v >= 0.3) r.pts[i] = P(i); });
+    return r;
   }
 
   function brillo(cv) {
@@ -85,36 +192,39 @@ window.FlexiMedir = (function () {
   function desviacion(v) { var m = v.reduce(function (a, b) { return a + b; }, 0) / v.length; return Math.sqrt(v.reduce(function (a, b) { return a + Math.pow(b - m, 2); }, 0) / v.length); }
   function calidad(mejor, validos, total, luz, sd) {
     if (!mejor.postura) return "Baja";
-    if (mejor.fuente === "manos" && mejor.vis >= 0.6 && luz >= 60 && validos >= Math.ceil(total * 0.6) && sd <= 1.5) return "Alta";
-    if (validos >= 2 && (mejor.fuente === "manos" || mejor.vis >= 0.4)) return "Media";
+    if (!mejor.estimado && mejor.vis >= 0.6 && luz >= 60 && validos >= Math.ceil(total * 0.6) && sd <= mejor.sd) return "Alta";
+    if (validos >= 2 && mejor.vis >= 0.4) return "Media";
     return "Baja";
   }
 
   /* ---------- detectores MediaPipe ---------- */
-  var detectores = null;
-  function cargar() {
-    if (!detectores) detectores = import(CDN + "/vision_bundle.mjs").then(function (m) {
-      return m.FilesetResolver.forVisionTasks(CDN + "/wasm").then(function (fs) {
-        var crear = function (clase, modelo, extra, delegado) {
-          var o = Object.assign({ baseOptions: { modelAssetPath: modelo, delegate: delegado }, runningMode: "VIDEO" }, extra);
-          return clase.createFromOptions(fs, o);
-        };
-        var par = function (delegado) {
-          return Promise.all([crear(m.PoseLandmarker, MODELO_POSE, { numPoses: 1 }, delegado), crear(m.HandLandmarker, MODELO_MANO, { numHands: 2 }, delegado)]);
-        };
-        return par("GPU").catch(function () { return par("CPU"); });   // si la GPU del móvil no vale, se usa la CPU
-      });
-    }).then(function (r) { return { pose: r[0], mano: r[1] }; });
-    detectores.catch(function () { detectores = null; });             // permite reintentar si falló la descarga
-    return detectores;
+  var detectores = {};
+  function cargar(conManos) {
+    var clave = conManos ? "pm" : "p";
+    if (!detectores[clave]) {
+      detectores[clave] = import(CDN + "/vision_bundle.mjs").then(function (m) {
+        return m.FilesetResolver.forVisionTasks(CDN + "/wasm").then(function (fs) {
+          var crear = function (clase, modelo, extra, delegado) {
+            return clase.createFromOptions(fs, Object.assign({ baseOptions: { modelAssetPath: modelo, delegate: delegado }, runningMode: "VIDEO" }, extra));
+          };
+          var par = function (delegado) {
+            return Promise.all([crear(m.PoseLandmarker, MODELO_POSE, { numPoses: 1 }, delegado),
+                                conManos ? crear(m.HandLandmarker, MODELO_MANO, { numHands: 2 }, delegado) : null]);
+          };
+          return par("GPU").catch(function () { return par("CPU"); });   // si la GPU del móvil no vale, se usa la CPU
+        });
+      }).then(function (r) { return { pose: r[0], mano: r[1] }; });
+      detectores[clave].catch(function () { delete detectores[clave]; });   // permite reintentar si falló la descarga
+    }
+    return detectores[clave];
   }
   var ultimoTs = 0;
-  function leer(fuente) {                       // -> {pose, manos}
+  function leer(fuente, conManos) {              // -> {pose, manos}
     if (FlexiMedir._detect) return Promise.resolve(FlexiMedir._detect(fuente));
-    return cargar().then(function (d) {
+    return cargar(conManos).then(function (d) {
       var ts = Math.max(performance.now(), ultimoTs + 1); ultimoTs = ts;
-      var p = d.pose.detectForVideo(fuente, ts), mm = d.mano.detectForVideo(fuente, ts + 0.001);
-      return { pose: p.landmarks && p.landmarks[0], manos: mm.landmarks || [] };
+      var p = d.pose.detectForVideo(fuente, ts), mm = d.mano ? d.mano.detectForVideo(fuente, ts + 0.001) : null;
+      return { pose: p.landmarks && p.landmarks[0], manos: (mm && mm.landmarks) || [] };
     });
   }
 
@@ -125,7 +235,7 @@ window.FlexiMedir = (function () {
 
   /* ---------- pantalla ---------- */
   function iniciar(cfg) {            // cfg: {tipo, opciones:[{puntos,texto,valor}], altura, guardarAltura(cm), elegir(valor)}
-    var T = TEXTOS[cfg.tipo], ov = document.getElementById("med"), q = function (s) { return ov.querySelector(s); };
+    var T = TESTS[cfg.tipo], ov = document.getElementById("med"), q = function (s) { return ov.querySelector(s); };
     var video = q("video"), live = q(".m-live"), cv = q(".m-res canvas"), stream = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = "";
     var alturaIn = q(".m-altura");
     function ver(estado) { ov.dataset.estado = estado; }
@@ -138,7 +248,7 @@ window.FlexiMedir = (function () {
     Array.prototype.forEach.call(ov.querySelectorAll(".m-repetir"), function (b) { b.onclick = empezar; });
     q(".m-empezar").onclick = empezar;
     q(".m-ahora").onclick = function () { clearInterval(timer); capturar(); };
-    if (!FlexiMedir._detect) cargar().catch(function () {});      // empieza a descargar los modelos ya
+    if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
 
     function altura() { var a = parseInt(alturaIn.value, 10); return a >= 100 && a <= 230 ? a : null; }
 
@@ -150,7 +260,7 @@ window.FlexiMedir = (function () {
       if (h !== cfg.altura) { cfg.altura = h; try { cfg.guardarAltura(h); } catch (e) {} }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error("Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.");
       ver("carga");
-      var listo = FlexiMedir._detect ? Promise.resolve() : cargar();
+      var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
       listo.then(function () {
         return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       }).then(function (s) {
@@ -182,12 +292,12 @@ window.FlexiMedir = (function () {
         var t = performance.now();
         if (t - ultimaLectura < 180) return requestAnimationFrame(paso);
         ultimaLectura = t;
-        leer(video).then(function (d) {
+        leer(video, !!T.manos).then(function (d) {
           var c = live.getContext("2d"); c.clearRect(0, 0, live.width, live.height);
           dibujarPuntos(c, d, live.width, live.height);
-          var ok = d.pose && Math.min(d.pose[L.HI].visibility, d.pose[L.HD].visibility) >= 0.3;
-          estadoVivo = !ok ? "no" : ((d.manos || []).length >= 2 ? "ok" : "manos");
-          q(".m-estado").textContent = estadoVivo === "ok" ? "✅ Te veo bien" : (estadoVivo === "manos" ? "👀 Te veo, pero no distingo las dos manos" : "⚠️ No te veo: colócate en el encuadre");
+          var ok = !!d.pose && T.req.every(function (g) { return Math.max(d.pose[g[0]].visibility, d.pose[g[1]].visibility) >= 0.3; });
+          estadoVivo = !ok ? "no" : ((T.manos && (d.manos || []).length < 2) ? "manos" : "ok");
+          q(".m-estado").textContent = estadoVivo === "ok" ? "✅ Te veo bien" : (estadoVivo === "manos" ? "👀 Te veo, pero no distingo las dos manos" : "⚠️ No te veo bien: aléjate o colócate en el encuadre");
           q(".m-estado").dataset.e = estadoVivo;
         }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
       })();
@@ -202,7 +312,7 @@ window.FlexiMedir = (function () {
       var res = [], fin = performance.now() + 1500, hecho = false;
       (function otra() {
         var f = foto();
-        leer(video).then(function (d) { res.push({ f: f, d: d, r: evaluar(cfg.tipo, d, f.width, f.height, cfg.altura) }); })
+        leer(video, !!T.manos).then(function (d) { res.push({ f: f, d: d, r: evaluar(cfg.tipo, d, f.width, f.height, cfg.altura) }); })
           .catch(function (e) { if (!res.length && !hecho) { hecho = true; error("No se ha podido analizar la foto.", e && (e.name + ": " + e.message)); } })
           .then(function () {
             if (hecho) return;
@@ -216,25 +326,24 @@ window.FlexiMedir = (function () {
     function resolver(res) {
       var buenos = res.filter(function (x) { return x.r.ok; });
       if (!buenos.length) { hablar("No he podido medir. Repite la foto."); return error(res.length ? res[res.length - 1].r.motivo : "No he conseguido ninguna imagen."); }
-      buenos.sort(function (a, b) { return a.r.cm - b.r.cm; });
+      buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
       var mejor = buenos[Math.floor((buenos.length - 1) / 2)];      // fotograma mediano: robusto ante fallos puntuales
-      var sd = desviacion(buenos.map(function (x) { return x.r.cm; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
+      var sd = desviacion(buenos.map(function (x) { return x.r.valor; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
-      mostrar(mejor.r, buenos.length, res.length, luz, cal, sd);
+      mostrar(mejor.r, buenos.length, res.length, luz, cal);
     }
-    function mostrar(r, validos, total, luz, cal, sd) {
-      var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], u = UMBRALES[cfg.tipo], g = T.gauge;
-      var set = function (k, v) { q(".m-" + k).textContent = v; };
+    function mostrar(r, validos, total, luz, cal) {
+      var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], g = r.gauge;
       q(".m-resultado").textContent = op ? op.texto : "";
-      set("d-manos", (r.cm <= 0 ? "solapan " + Math.abs(r.cm).toFixed(1) : "hueco " + r.cm.toFixed(1)) + " cm");
-      set("d-arriba", r.codoArriba + "°"); set("d-abajo", r.codoAbajo + "°"); set("d-hombros", r.incHombros.toFixed(1) + "°");
-      set("d-fuente", r.fuente === "manos" ? "dedos de ambas manos" : "el cuerpo (estimado)");
-      set("d-cal", cal + " · " + validos + "/" + total + " fotogramas" + (luz < 45 ? " · poca luz" : ""));
-      q(".m-cal-fila").dataset.cal = cal;
-      var pc = function (v) { return Math.max(0, Math.min(100, (v - g.min) / (g.max - g.min) * 100)); };
-      q(".m-g-verde").style.width = pc(u.agarran) + "%"; q(".m-g-ambar").style.width = (pc(u.rozan) - pc(u.agarran)) + "%";
-      q(".m-g-marca").style.left = pc(r.cm) + "%";
+      q(".m-medida").textContent = r.texto;
+      var filas = r.extras.concat([["Calidad", cal + " · " + validos + "/" + total + " fotogramas" + (luz < 45 ? " · poca luz" : "")]]);
+      q(".m-datos").innerHTML = filas.map(function (f, i) { return '<div' + (i === filas.length - 1 ? ' class="m-cal-fila" data-cal="' + cal + '"' : "") + "><dt>" + f[0] + "</dt><dd>" + f[1] + "</dd></div>"; }).join("");
+      var span = g.max - g.min, pc = function (v) { return Math.max(0, Math.min(100, (v - g.min) / span * 100)); };
+      var col = g.mejorAlto ? ["#ff6b57", "#ffb627", "#3ccf91"] : ["#3ccf91", "#ffb627", "#ff6b57"];
+      var anchos = [pc(g.cortes[0]), pc(g.cortes[1]) - pc(g.cortes[0]), 100 - pc(g.cortes[1])];
+      [1, 2, 3].forEach(function (n) { var e = q(".m-g" + n); e.style.width = anchos[n - 1] + "%"; e.style.background = col[n - 1]; q(".m-l" + n).textContent = g.textos[n - 1]; });
+      q(".m-g-marca").style.left = pc(r.valor) + "%";
       q(".m-aviso-cal").hidden = cal !== "Baja";
       q(".m-usar").onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
       hablar("Medido. " + (op ? op.texto : "")); ver("resultado");
@@ -243,18 +352,21 @@ window.FlexiMedir = (function () {
 
   function dibujarPuntos(c, d, w, h) {           // vista en directo
     var s = Math.max(3, w / 200); c.fillStyle = "#ffb627"; c.strokeStyle = "rgba(14,124,134,.95)"; c.lineWidth = s;
-    if (d.pose) { [L.HI, L.HD, L.EI, L.ED, L.MI, L.MD, L.CI, L.CD].forEach(function (i) { var p = d.pose[i]; if (p && (p.visibility == null || p.visibility > 0.3)) { c.beginPath(); c.arc(p.x * w, p.y * h, s * 1.4, 0, 7); c.fill(); } });
-      [[L.HI, L.HD], [L.HI, L.EI], [L.EI, L.MI], [L.HD, L.ED], [L.ED, L.MD]].forEach(function (a) { var p = d.pose[a[0]], q2 = d.pose[a[1]]; if (p && q2) { c.beginPath(); c.moveTo(p.x * w, p.y * h); c.lineTo(q2.x * w, q2.y * h); c.stroke(); } }); }
+    var ok = function (i) { var p = d.pose && d.pose[i]; return p && (p.visibility == null || p.visibility > 0.3); };
+    if (d.pose) {
+      UNIONES.forEach(function (a2) { if (ok(a2[0]) && ok(a2[1])) { c.beginPath(); c.moveTo(d.pose[a2[0]].x * w, d.pose[a2[0]].y * h); c.lineTo(d.pose[a2[1]].x * w, d.pose[a2[1]].y * h); c.stroke(); } });
+      [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (ok(i)) { c.beginPath(); c.arc(d.pose[i].x * w, d.pose[i].y * h, s * 1.4, 0, 7); c.fill(); } });
+    }
     c.fillStyle = "#ff6b57"; (d.manos || []).forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x * w, p.y * h, s * .8, 0, 7); c.fill(); }); });
   }
+  var UNIONES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [27, 29], [28, 30]];
   function dibujar(cv, r) {                       // resultado sobre la foto
     var c = cv.getContext("2d"), s = Math.max(3, cv.width / 160), pts = r.pts;
     c.lineWidth = s; c.strokeStyle = "rgba(14,124,134,.95)"; c.fillStyle = "#ffb627";
-    [["HI","HD"],["HI","CI"],["HD","CD"],["CI","CD"],["HI","EI"],["EI","MI"],["HD","ED"],["ED","MD"]].forEach(function (a) {
-      c.beginPath(); c.moveTo(pts[a[0]].x, pts[a[0]].y); c.lineTo(pts[a[1]].x, pts[a[1]].y); c.stroke(); });
+    UNIONES.forEach(function (a) { if (pts[a[0]] && pts[a[1]]) { c.beginPath(); c.moveTo(pts[a[0]].x, pts[a[0]].y); c.lineTo(pts[a[1]].x, pts[a[1]].y); c.stroke(); } });
     Object.keys(pts).forEach(function (k) { c.beginPath(); c.arc(pts[k].x, pts[k].y, s * 1.6, 0, 7); c.fill(); });
-    c.fillStyle = "#ff6b57"; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x * cv.width, p.y * cv.height, s * .9, 0, 7); c.fill(); }); });
+    c.fillStyle = "#ff6b57"; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * .9, 0, 7); c.fill(); }); });
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
-  return { iniciar: iniciar, evaluar: evaluar, UMBRALES: UMBRALES };
+  return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS };
 })();
