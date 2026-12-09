@@ -6,7 +6,7 @@
 <div class="cab">
   <a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión">✕</a>
   <span id="contador" class="suave" aria-live="polite"></span>
-  <button type="button" id="voz" class="vozbtn" aria-pressed="true">🔊 Voz</button>
+  <span class="cab-btns"><button type="button" id="tecnica" class="vozbtn">📸 Técnica</button><button type="button" id="voz" class="vozbtn" aria-pressed="true">🔊 Voz</button></span>
 </div>
 <div class="progreso"><div id="barra" style="width:0"></div></div>
 
@@ -14,7 +14,7 @@
 {% for t in tareas %}
   {% set d = t.dosis %}
   <section class="tarjeta paso" data-modo="{{ d.modo }}" data-series="{{ d.series }}" data-valor="{{ d.valor }}"
-           data-lado="{{ 1 if d.lado else 0 }}" data-ritmo="{{ d.ritmo or 0 }}" {% if not loop.first %}hidden{% endif %}>
+           data-lado="{{ 1 if d.lado else 0 }}" data-ritmo="{{ d.ritmo or 0 }}" data-tarea="{{ t.id }}" data-nombre="{{ t.nombre }}" data-desc="{{ t.descripcion or '' }}" {% if not loop.first %}hidden{% endif %}>
     <h2>{{ t.nombre }}</h2>
     {{ media(t.media_url, t.video_url, t.video_inicio, t.video_fin, t.nombre) }}
     <div class="crono">
@@ -64,6 +64,7 @@
 
 <style>
   .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .cab-btns { display:flex; gap:6px; }
   .vozbtn { background:var(--acento-claro); color:var(--acento-osc); padding:6px 12px; border-radius:20px; font-size:.85rem; }
   .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
   #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
@@ -101,4 +102,62 @@
   @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
 </style>
 <script src="{{ url_for('static', filename='sesion.js') }}"></script>
+<div id="tec" hidden data-estado="intro" data-guardar="{{ url_for('guardar_ejecucion') }}" data-lista="{{ url_for('ejecuciones') }}">
+  <button type="button" class="t-cerrar" aria-label="Cerrar">✕</button>
+  <div class="t-caja t-intro"><h2>📸 Revisar mi técnica</h2><p class="t-nombre"></p>
+    <p class="t-coloca"></p>
+    <p class="t-priv">La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.</p>
+    <button type="button" class="t-foto">📷 Foto <small>cuenta atrás de 10 s</small></button>
+    <button type="button" class="t-video">🎥 Vídeo <small>5 s + graba 8 s</small></button>
+    <button type="button" class="sec t-fin">Ahora no</button></div>
+  <div class="t-caja t-carga"><p>⏳ Preparando el detector…<br><small>La primera vez puede tardar un poco (descarga unos 30 MB).</small></p></div>
+  <div class="t-caja t-cuenta">
+    <div class="t-vwrap"><video playsinline muted autoplay></video><canvas class="t-live"></canvas><div class="t-num"></div><div class="t-rec" hidden>🔴 Grabando · <b></b></div></div>
+    <p class="t-estado"></p></div>
+  <div class="t-caja t-analiza"><p>🔎 Analizando tu técnica…</p></div>
+  <div class="t-caja t-res">
+    <canvas hidden></canvas>
+    <div class="t-cab"><div class="t-punt" style="--p:0"><b>0</b></div><p class="t-etq"></p></div>
+    <div class="t-fb"></div>
+    <p class="t-guard"></p>
+    <div class="t-bot"><button type="button" class="sec t-repetir">Repetir</button><button type="button" class="t-fin">Seguir con la sesión</button></div></div>
+  <div class="t-caja t-err"><p class="t-msg"></p><p class="t-det"></p>
+    <button type="button" class="t-repetir">Intentarlo otra vez</button><button type="button" class="sec t-fin">Cerrar</button></div>
+</div>
+<div id="tec-aviso" class="t-aviso" hidden></div>
+<style>
+  #tec { position:fixed; inset:0; z-index:100; background:var(--texto, #0f2a3d); color:#fff; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #tec[hidden], .t-aviso[hidden] { display:none; }
+  #tec .t-caja { display:none; width:100%; max-width:440px; flex-direction:column; gap:10px; max-height:100%; }
+  #tec[data-estado=intro] .t-intro, #tec[data-estado=carga] .t-carga, #tec[data-estado=cuenta] .t-cuenta, #tec[data-estado=analiza] .t-analiza,
+  #tec[data-estado=resultado] .t-res, #tec[data-estado=error] .t-err { display:flex; }
+  #tec h2 { font-size:1.2rem; } #tec p { font-size:.93rem; line-height:1.35; margin:0; } #tec .t-priv { opacity:.7; font-size:.78rem; }
+  #tec .t-nombre { font-weight:700; color:var(--mango); }
+  #tec button.sec { color:#fff; border-color:#fff; } #tec button small { display:block; font-weight:400; opacity:.85; font-size:.75rem; }
+  .t-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
+  .t-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
+  .t-vwrap video, .t-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+  .t-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
+  .t-rec { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.6); padding:4px 10px; border-radius:20px; font-weight:700; font-size:.85rem; }
+  .t-estado { text-align:center; font-weight:700; } .t-estado[data-e=ok] { color:#3ccf91; } .t-estado[data-e=no] { color:#ff6b57; }
+  .t-det { font-size:.7rem !important; opacity:.6; word-break:break-word; }
+  .t-res { overflow-y:auto; justify-content:flex-start; padding-top:34px; } .t-res canvas { width:100%; max-height:30dvh; object-fit:contain; border-radius:12px; background:#000; flex:none; }
+  .t-cab { display:flex; align-items:center; gap:12px; }
+  .t-punt { --p:0; width:64px; height:64px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--mango) calc(var(--p) * 1%), rgba(255,255,255,.18) 0); position:relative; }
+  .t-punt::before { content:""; position:absolute; inset:7px; background:#0f2a3d; border-radius:50%; } .t-punt b { position:relative; font:800 1.4rem var(--tit); }
+  .t-etq { font-weight:700; font-size:1.05rem !important; }
+  .t-fb h3 { font-size:.95rem; margin:10px 0 4px; } .t-fb ul { margin:0; padding:0; list-style:none; display:grid; gap:3px; font-size:.88rem; }
+  .t-card { border-radius:12px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; margin-bottom:6px; font-size:.88rem; }
+  .t-card.mal { background:rgba(255,107,87,.18); border-left:4px solid #ff6b57; } .t-card.cons { background:rgba(255,182,39,.16); border-left:4px solid #ffb627; margin-top:8px; }
+  .t-av { font-size:.82rem !important; opacity:.85; }
+  .t-fb details { margin-top:8px; font-size:.85rem; } .t-datos { margin:4px 0 0; display:grid; gap:2px; }
+  .t-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:2px 0; } .t-datos dt { opacity:.75; } .t-datos dd { margin:0; font-weight:700; }
+  .t-guard { font-size:.8rem !important; opacity:.85; } .t-guard a { color:var(--mango); } .t-guard button { padding:2px 10px; font-size:.8rem; }
+  .t-bot { display:flex; gap:8px; position:sticky; bottom:0; padding:8px 0 2px; background:#0f2a3d; } .t-bot button { flex:1; padding:12px 8px; }
+  .t-aviso { position:fixed; left:12px; right:12px; bottom:96px; z-index:90; background:var(--texto); color:var(--tarjeta); border-radius:12px; padding:10px 14px; text-align:center; font-size:.9rem; }
+</style>
+<script src="{{ url_for('static', filename='medir.js') }}"></script>
+<script src="{{ url_for('static', filename='tecnica.js') }}"></script>
+<script src="{{ url_for('static', filename='tecnica_ui.js') }}"></script>
+
 {% endblock %}

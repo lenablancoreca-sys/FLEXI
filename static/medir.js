@@ -368,5 +368,6 @@ window.FlexiMedir = (function () {
     c.fillStyle = "#ff6b57"; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * .9, 0, 7); c.fill(); }); });
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
-  return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS };
+  return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
+    util: { dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();

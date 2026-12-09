@@ -18,7 +18,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
 import re
 import time
@@ -52,6 +52,7 @@ def yt_embed(url, inicio=None, fin=None):
         q.append(&quot;end=%d&quot; % int(fin))
     return &quot;https://www.youtube-nocookie.com/embed/%s?%s&quot; % (m.group(1), &quot;&amp;&quot;.join(q))
 app.secret_key = os.environ[&quot;FLASK_SECRET_KEY&quot;]
+app.config[&quot;MAX_CONTENT_LENGTH&quot;] = 25 * 1024 * 1024   # fotos y vídeos cortos de la ejecución
 
 SUPABASE_URL = os.environ[&quot;SUPABASE_URL&quot;]
 SUPABASE_KEY = os.environ[&quot;SUPABASE_PUBLISHABLE_KEY&quot;]
@@ -455,6 +456,105 @@ def perfil():
     e = estado_plan(c)
     cuenta = primero(c.table(&quot;usuarios&quot;).select(&quot;*&quot;).eq(&quot;id&quot;, session[&quot;user_id&quot;]).execute().data) or {}
     return render_template(&quot;perfil.html&quot;, correo=cuenta.get(&quot;correo&quot;), **e)
+
+
+# ---------- Ejecuciones: fotos y vídeos de la técnica, en un almacén privado de Supabase ----------
+BUCKET = &quot;ejecuciones&quot;
+MIMES_OK = {&quot;image/jpeg&quot;: &quot;jpg&quot;, &quot;video/webm&quot;: &quot;webm&quot;, &quot;video/mp4&quot;: &quot;mp4&quot;, &quot;video/quicktime&quot;: &quot;mov&quot;}
+
+
+def _storage(metodo, ruta, **kw):
+    &quot;&quot;&quot;Llamada a Supabase Storage actuando como el usuario conectado (así se aplican sus políticas).&quot;&quot;&quot;
+    import httpx
+    cab = {&quot;Authorization&quot;: &quot;Bearer &quot; + session[&quot;access_token&quot;], &quot;apikey&quot;: SUPABASE_KEY}
+    cab.update(kw.pop(&quot;headers&quot;, {}))
+    return httpx.request(metodo, f&quot;{SUPABASE_URL}/storage/v1/{ruta}&quot;, headers=cab, timeout=60, **kw)
+
+
+def _subir(archivo, carpeta_ext=None):
+    &quot;&quot;&quot;Sube un archivo al almacén privado; devuelve su ruta o None.&quot;&quot;&quot;
+    if not archivo or not archivo.filename:
+        return None
+    mime = (archivo.mimetype or &quot;&quot;).split(&quot;;&quot;)[0]
+    if mime not in MIMES_OK:
+        raise ValueError(&quot;Tipo de archivo no permitido.&quot;)
+    datos = archivo.read()
+    ruta = f&quot;{session[&#x27;user_id&#x27;]}/{int(time.time() * 1000)}-{os.urandom(3).hex()}.{MIMES_OK[mime]}&quot;
+    r = _storage(&quot;POST&quot;, f&quot;object/{BUCKET}/{ruta}&quot;, content=datos, headers={&quot;Content-Type&quot;: mime})
+    if r.status_code &gt;= 300:
+        raise RuntimeError(&quot;No se pudo subir el archivo (%s).&quot; % r.status_code)
+    return ruta
+
+
+def _firmar(ruta, segundos=3600):
+    if not ruta:
+        return None
+    try:
+        r = _storage(&quot;POST&quot;, f&quot;object/sign/{BUCKET}/{ruta}&quot;, json={&quot;expiresIn&quot;: segundos})
+        if r.status_code &lt; 300:
+            return f&quot;{SUPABASE_URL}/storage/v1{r.json()[&#x27;signedURL&#x27;]}&quot;
+    except Exception:
+        pass
+    return None
+
+
+@app.route(&quot;/ejecucion/guardar&quot;, methods=[&quot;POST&quot;])
+@login_required
+def guardar_ejecucion():
+    import json as _json
+    tipo = request.form.get(&quot;tipo&quot;)
+    if tipo not in (&quot;foto&quot;, &quot;video&quot;):
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Tipo no válido.&quot;}, 400
+    try:
+        pr = (request.form.get(&quot;puntuacion&quot;) or &quot;&quot;).strip()
+        punt = max(0, min(100, int(float(pr)))) if pr else None
+        feedback = _json.loads(request.form.get(&quot;feedback&quot;) or &quot;{}&quot;)
+        metricas = _json.loads(request.form.get(&quot;metricas&quot;) or &quot;{}&quot;)
+        tarea_id = int(request.form[&quot;tarea_id&quot;]) if request.form.get(&quot;tarea_id&quot;, &quot;&quot;).isdigit() else None
+    except (ValueError, TypeError):
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Datos no válidos.&quot;}, 400
+    archivo = miniatura = None
+    try:
+        archivo = _subir(request.files.get(&quot;archivo&quot;))
+        miniatura = _subir(request.files.get(&quot;miniatura&quot;)) if tipo == &quot;video&quot; else None
+    except (ValueError, RuntimeError) as e:
+        return {&quot;ok&quot;: False, &quot;error&quot;: str(e)}, 400
+    except Exception:
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;No se pudo guardar el archivo.&quot;}, 502
+    fila = {&quot;tarea_id&quot;: tarea_id, &quot;ejercicio&quot;: (request.form.get(&quot;ejercicio&quot;) or &quot;Ejercicio&quot;)[:200], &quot;tipo&quot;: tipo,
+            &quot;archivo&quot;: archivo, &quot;miniatura&quot;: miniatura, &quot;puntuacion&quot;: punt, &quot;feedback&quot;: feedback, &quot;metricas&quot;: metricas}
+    nueva = db().table(&quot;ejecuciones&quot;).insert(fila).execute().data
+    return {&quot;ok&quot;: True, &quot;id&quot;: nueva[0][&quot;id&quot;] if nueva else None}
+
+
+@app.route(&quot;/ejecuciones&quot;)
+@login_required
+def ejecuciones():
+    filas = (db().table(&quot;ejecuciones&quot;).select(&quot;*&quot;).order(&quot;fecha&quot;, desc=True).limit(24).execute().data)
+    for f in filas:
+        f[&quot;url&quot;] = _firmar(f[&quot;archivo&quot;])
+        f[&quot;url_mini&quot;] = _firmar(f[&quot;miniatura&quot;]) if f[&quot;tipo&quot;] == &quot;video&quot; else f[&quot;url&quot;]
+        try:
+            f[&quot;fecha_txt&quot;] = parse_fecha(f[&quot;fecha&quot;]).strftime(&quot;%d/%m/%Y&quot;)
+        except Exception:
+            f[&quot;fecha_txt&quot;] = &quot;&quot;
+    return render_template(&quot;ejecuciones.html&quot;, filas=filas)
+
+
+@app.route(&quot;/ejecucion/&lt;int:eid&gt;/borrar&quot;, methods=[&quot;POST&quot;])
+@login_required
+def borrar_ejecucion(eid):
+    fila = primero(db().table(&quot;ejecuciones&quot;).select(&quot;archivo, miniatura&quot;).eq(&quot;id&quot;, eid).execute().data)
+    if fila:
+        rutas = [x for x in (fila[&quot;archivo&quot;], fila[&quot;miniatura&quot;]) if x]
+        if rutas:
+            try:
+                _storage(&quot;DELETE&quot;, f&quot;object/{BUCKET}&quot;, json={&quot;prefixes&quot;: rutas})
+            except Exception:
+                pass
+        db().table(&quot;ejecuciones&quot;).delete().eq(&quot;id&quot;, eid).execute()
+        flash(&quot;Ejecución borrada.&quot;)
+    return redirect(url_for(&quot;ejecuciones&quot;))
 
 
 @app.route(&quot;/progreso&quot;)
@@ -976,7 +1076,7 @@ gunicorn&gt;=22.0
 &lt;div class=&quot;cab&quot;&gt;
   &lt;a class=&quot;salir&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Salir de la sesión&quot;&gt;✕&lt;/a&gt;
   &lt;span id=&quot;contador&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
-  &lt;button type=&quot;button&quot; id=&quot;voz&quot; class=&quot;vozbtn&quot; aria-pressed=&quot;true&quot;&gt;🔊 Voz&lt;/button&gt;
+  &lt;span class=&quot;cab-btns&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;tecnica&quot; class=&quot;vozbtn&quot;&gt;📸 Técnica&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;voz&quot; class=&quot;vozbtn&quot; aria-pressed=&quot;true&quot;&gt;🔊 Voz&lt;/button&gt;&lt;/span&gt;
 &lt;/div&gt;
 &lt;div class=&quot;progreso&quot;&gt;&lt;div id=&quot;barra&quot; style=&quot;width:0&quot;&gt;&lt;/div&gt;&lt;/div&gt;
 
@@ -984,7 +1084,7 @@ gunicorn&gt;=22.0
 {% for t in tareas %}
   {% set d = t.dosis %}
   &lt;section class=&quot;tarjeta paso&quot; data-modo=&quot;{{ d.modo }}&quot; data-series=&quot;{{ d.series }}&quot; data-valor=&quot;{{ d.valor }}&quot;
-           data-lado=&quot;{{ 1 if d.lado else 0 }}&quot; data-ritmo=&quot;{{ d.ritmo or 0 }}&quot; {% if not loop.first %}hidden{% endif %}&gt;
+           data-lado=&quot;{{ 1 if d.lado else 0 }}&quot; data-ritmo=&quot;{{ d.ritmo or 0 }}&quot; data-tarea=&quot;{{ t.id }}&quot; data-nombre=&quot;{{ t.nombre }}&quot; data-desc=&quot;{{ t.descripcion or &#x27;&#x27; }}&quot; {% if not loop.first %}hidden{% endif %}&gt;
     &lt;h2&gt;{{ t.nombre }}&lt;/h2&gt;
     {{ media(t.media_url, t.video_url, t.video_inicio, t.video_fin, t.nombre) }}
     &lt;div class=&quot;crono&quot;&gt;
@@ -1034,6 +1134,7 @@ gunicorn&gt;=22.0
 
 &lt;style&gt;
   .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .cab-btns { display:flex; gap:6px; }
   .vozbtn { background:var(--acento-claro); color:var(--acento-osc); padding:6px 12px; border-radius:20px; font-size:.85rem; }
   .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
   #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
@@ -1071,6 +1172,64 @@ gunicorn&gt;=22.0
   @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
 &lt;/style&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;sesion.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;div id=&quot;tec&quot; hidden data-estado=&quot;intro&quot; data-guardar=&quot;{{ url_for(&#x27;guardar_ejecucion&#x27;) }}&quot; data-lista=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;
+  &lt;button type=&quot;button&quot; class=&quot;t-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;✕&lt;/button&gt;
+  &lt;div class=&quot;t-caja t-intro&quot;&gt;&lt;h2&gt;📸 Revisar mi técnica&lt;/h2&gt;&lt;p class=&quot;t-nombre&quot;&gt;&lt;/p&gt;
+    &lt;p class=&quot;t-coloca&quot;&gt;&lt;/p&gt;
+    &lt;p class=&quot;t-priv&quot;&gt;La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;t-foto&quot;&gt;📷 Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;t-video&quot;&gt;🎥 Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-carga&quot;&gt;&lt;p&gt;⏳ Preparando el detector…&lt;br&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-cuenta&quot;&gt;
+    &lt;div class=&quot;t-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;t-live&quot;&gt;&lt;/canvas&gt;&lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;🔴 Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;p class=&quot;t-estado&quot;&gt;&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-analiza&quot;&gt;&lt;p&gt;🔎 Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-res&quot;&gt;
+    &lt;canvas hidden&gt;&lt;/canvas&gt;
+    &lt;div class=&quot;t-cab&quot;&gt;&lt;div class=&quot;t-punt&quot; style=&quot;--p:0&quot;&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;p class=&quot;t-etq&quot;&gt;&lt;/p&gt;&lt;/div&gt;
+    &lt;div class=&quot;t-fb&quot;&gt;&lt;/div&gt;
+    &lt;p class=&quot;t-guard&quot;&gt;&lt;/p&gt;
+    &lt;div class=&quot;t-bot&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-repetir&quot;&gt;Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;t-fin&quot;&gt;Seguir con la sesión&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-err&quot;&gt;&lt;p class=&quot;t-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;t-det&quot;&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;t-repetir&quot;&gt;Intentarlo otra vez&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Cerrar&lt;/button&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div id=&quot;tec-aviso&quot; class=&quot;t-aviso&quot; hidden&gt;&lt;/div&gt;
+&lt;style&gt;
+  #tec { position:fixed; inset:0; z-index:100; background:var(--texto, #0f2a3d); color:#fff; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #tec[hidden], .t-aviso[hidden] { display:none; }
+  #tec .t-caja { display:none; width:100%; max-width:440px; flex-direction:column; gap:10px; max-height:100%; }
+  #tec[data-estado=intro] .t-intro, #tec[data-estado=carga] .t-carga, #tec[data-estado=cuenta] .t-cuenta, #tec[data-estado=analiza] .t-analiza,
+  #tec[data-estado=resultado] .t-res, #tec[data-estado=error] .t-err { display:flex; }
+  #tec h2 { font-size:1.2rem; } #tec p { font-size:.93rem; line-height:1.35; margin:0; } #tec .t-priv { opacity:.7; font-size:.78rem; }
+  #tec .t-nombre { font-weight:700; color:var(--mango); }
+  #tec button.sec { color:#fff; border-color:#fff; } #tec button small { display:block; font-weight:400; opacity:.85; font-size:.75rem; }
+  .t-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
+  .t-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
+  .t-vwrap video, .t-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+  .t-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
+  .t-rec { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.6); padding:4px 10px; border-radius:20px; font-weight:700; font-size:.85rem; }
+  .t-estado { text-align:center; font-weight:700; } .t-estado[data-e=ok] { color:#3ccf91; } .t-estado[data-e=no] { color:#ff6b57; }
+  .t-det { font-size:.7rem !important; opacity:.6; word-break:break-word; }
+  .t-res { overflow-y:auto; justify-content:flex-start; padding-top:34px; } .t-res canvas { width:100%; max-height:30dvh; object-fit:contain; border-radius:12px; background:#000; flex:none; }
+  .t-cab { display:flex; align-items:center; gap:12px; }
+  .t-punt { --p:0; width:64px; height:64px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--mango) calc(var(--p) * 1%), rgba(255,255,255,.18) 0); position:relative; }
+  .t-punt::before { content:&quot;&quot;; position:absolute; inset:7px; background:#0f2a3d; border-radius:50%; } .t-punt b { position:relative; font:800 1.4rem var(--tit); }
+  .t-etq { font-weight:700; font-size:1.05rem !important; }
+  .t-fb h3 { font-size:.95rem; margin:10px 0 4px; } .t-fb ul { margin:0; padding:0; list-style:none; display:grid; gap:3px; font-size:.88rem; }
+  .t-card { border-radius:12px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; margin-bottom:6px; font-size:.88rem; }
+  .t-card.mal { background:rgba(255,107,87,.18); border-left:4px solid #ff6b57; } .t-card.cons { background:rgba(255,182,39,.16); border-left:4px solid #ffb627; margin-top:8px; }
+  .t-av { font-size:.82rem !important; opacity:.85; }
+  .t-fb details { margin-top:8px; font-size:.85rem; } .t-datos { margin:4px 0 0; display:grid; gap:2px; }
+  .t-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:2px 0; } .t-datos dt { opacity:.75; } .t-datos dd { margin:0; font-weight:700; }
+  .t-guard { font-size:.8rem !important; opacity:.85; } .t-guard a { color:var(--mango); } .t-guard button { padding:2px 10px; font-size:.8rem; }
+  .t-bot { display:flex; gap:8px; position:sticky; bottom:0; padding:8px 0 2px; background:#0f2a3d; } .t-bot button { flex:1; padding:12px 8px; }
+  .t-aviso { position:fixed; left:12px; right:12px; bottom:96px; z-index:90; background:var(--texto); color:var(--tarjeta); border-radius:12px; padding:10px 14px; text-align:center; font-size:.9rem; }
+&lt;/style&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica_ui.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+
 {% endblock %}
 </code></pre></section>
 <section id="f7"><h2>templates/progreso.html</h2><pre><code>{% extends &quot;base.html&quot; %}
@@ -1093,7 +1252,7 @@ gunicorn&gt;=22.0
   &lt;div id=&quot;g2&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Evolución de tu puntuación y planes&quot; hidden&gt;&lt;/div&gt;
 &lt;/div&gt;
 
-&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones&lt;/h2&gt;
+&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;📸 Mis ejecuciones&lt;/a&gt;&lt;/h2&gt;
 &lt;ol class=&quot;registro&quot; id=&quot;registro&quot;&gt;
   {% for s in sesiones|reverse %}
   &lt;li data-n=&quot;{{ s.n }}&quot; class=&quot;d{{ s.dificultad }}&quot;&gt;
@@ -1110,6 +1269,7 @@ gunicorn&gt;=22.0
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;progreso.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 
 &lt;style&gt;
+  .reg-link { float:right; font-size:.8rem; font-weight:600; text-decoration:none; color:var(--acento); }
   body.fijo { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
   body.fijo main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:84px; }
   .resumen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
@@ -2250,7 +2410,485 @@ window.FlexiMedir = (function () {
     c.fillStyle = &quot;#ff6b57&quot;; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * .9, 0, 7); c.fill(); }); });
     if (r.cajas) { c.strokeStyle = &quot;#ff6b57&quot;; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
-  return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS };
+  return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
+    util: { dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
+</code></pre></section><section id="f_tec"><h2>static/tecnica.js</h2><pre><code>/* FLEXI · revisión de la técnica de cada ejercicio con la cámara (foto o vídeo).
+   Usa MediaPipe Pose (a través de medir.js) en el propio móvil y reglas por tipo de ejercicio.
+   Es una ayuda orientativa: no sustituye a un profesional. */
+window.FlexiTecnica = (function () {
+  var M = window.FlexiMedir.util, dist = M.dist, ang = M.ang;
+  var norm = function (s) { return (s || &quot;&quot;).toLowerCase().normalize(&quot;NFD&quot;).replace(/[̀-ͯ]/g, &quot;&quot;); };
+  var F0 = function (v) { return Math.round(v); };
+
+  /* ---------- contexto de un fotograma ---------- */
+  function mk(lm, w, h) {
+    var P = function (i) { var p = lm[i] || { x: 0, y: 0, visibility: 0 }; return { x: p.x * w, y: p.y * h, v: p.visibility == null ? 1 : p.visibility }; };
+    var lado = function (ids) { var a = 0, b = 0; ids.forEach(function (i) { a += P(i).v; b += P(i + 1).v; }); return b &gt; a ? 1 : 0; };
+    var c = { P: P, lado: lado, w: w, h: h };
+    c.s = lado([11, 23, 25, 27]);
+    c.pts = function (s) { s = s == null ? c.s : s; return { ear: P(7 + s), sh: P(11 + s), el: P(13 + s), wr: P(15 + s), ix: P(19 + s), hip: P(23 + s), kn: P(25 + s), an: P(27 + s), he: P(29 + s), to: P(31 + s) }; };
+    return c;
+  }
+  var ok = function () { for (var i = 0; i &lt; arguments.length; i++) if (arguments[i].v &lt; 0.3) return false; return true; };
+  var leanV = function (a, b) { return Math.abs(Math.atan2(a.x - b.x, b.y - a.y)) * 180 / Math.PI; };   // inclinación de b→a respecto a la vertical (0 = erguido)
+  var tilt = function (a, b) { var g = Math.abs(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI); return Math.min(g, 180 - g); };   // inclinación de la recta a-b respecto a la horizontal
+  var mid = function (a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, v: Math.min(a.v, b.v) }; };
+  var torsoLen = function (c) { var a = mid(c.P(11), c.P(12)), b = mid(c.P(23), c.P(24)); return ok(a, b) ? dist(a, b) : null; };
+
+  /* ---------- medidas reutilizables: devuelven un número o null si no se ven los puntos ---------- */
+  var M_ = {
+    tronco: function (c) { var p = c.pts(); return ok(p.sh, p.hip) ? leanV(p.sh, p.hip) : null; },
+    rodilla: function (c) { var p = c.pts(); return ok(p.hip, p.kn, p.an) ? ang(p.hip, p.kn, p.an) : null; },
+    rodillaMin: function (c) { var a = c.pts(0), b = c.pts(1), r = []; if (ok(a.hip, a.kn, a.an)) r.push(ang(a.hip, a.kn, a.an)); if (ok(b.hip, b.kn, b.an)) r.push(ang(b.hip, b.kn, b.an)); return r.length ? Math.min.apply(0, r) : null; },
+    rodillaMax: function (c) { var a = c.pts(0), b = c.pts(1), r = []; if (ok(a.hip, a.kn, a.an)) r.push(ang(a.hip, a.kn, a.an)); if (ok(b.hip, b.kn, b.an)) r.push(ang(b.hip, b.kn, b.an)); return r.length ? Math.max.apply(0, r) : null; },
+    talonLevantado: function (c) { var p = c.pts(); if (!ok(p.he, p.to)) return null; return (p.to.y - p.he.y) / (dist(p.he, p.to) || 1) * 100; },
+    profundidad: function (c) { var p = c.pts(); if (!ok(p.hip, p.kn)) return null; return (p.hip.y - p.kn.y) / (dist(p.hip, p.kn) || 1) * 100; },
+    caderaTalon: function (c) { var p = c.pts(); if (!ok(p.hip, p.kn, p.an)) return null; var t = p.he.v &gt;= 0.3 ? p.he : p.an; return dist(p.hip, t) / (dist(p.hip, p.kn) || 1); },
+    espalda: function (c) { var p = c.pts(); return ok(p.ear, p.sh, p.hip) ? ang(p.ear, p.sh, p.hip) : null; },
+    flexCadera: function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? 180 - ang(p.sh, p.hip, p.kn) : null; },
+    codo: function (c) { var p = c.pts(); return ok(p.sh, p.el, p.wr) ? ang(p.sh, p.el, p.wr) : null; },
+    hombros: function (c) { var a = c.P(11), b = c.P(12); return ok(a, b) ? tilt(a, b) : null; },
+    cuello: function (c) { var a = c.P(7), b = c.P(8); return ok(a, b) ? tilt(a, b) : null; },
+    troncoLateral: function (c) { var a = mid(c.P(11), c.P(12)), b = mid(c.P(23), c.P(24)); return ok(a, b) ? leanV(a, b) : null; },
+    manosHueco: function (c) { var a = c.P(19), b = c.P(20), s = dist(c.P(11), c.P(12)); return ok(a, b) &amp;&amp; s &gt; 0 ? dist(a, b) / s : null; },
+    rodillaAdelante: function (c) { var p = c.pts(); if (!ok(p.kn, p.an, p.to)) return null; var d = Math.sign(p.to.x - p.an.x) || 1; return (p.kn.x - p.to.x) * d / (dist(p.kn, p.an) || 1); },
+    tibia: function (c) { var p = c.pts(); if (!ok(p.kn, p.an)) return null; var d = Math.sign(p.to.x - p.an.x) || 1; return Math.atan2((p.kn.x - p.an.x) * d, p.an.y - p.kn.y) * 180 / Math.PI; },
+    rodillaAltura: function (c) {        // % del muslo: rodilla más alta que la cadera = positivo
+      var r = [0, 1].map(function (s) { var p = c.pts(s); return ok(p.hip, p.kn) ? (p.hip.y - p.kn.y) / (dist(p.hip, p.kn) || 1) * 100 : null; }).filter(function (v) { return v != null; });
+      return r.length ? Math.max.apply(0, r) : null; },
+    rotacion: function (c) { var s = dist(c.P(11), c.P(12)), hh = dist(c.P(23), c.P(24)); return ok(c.P(11), c.P(12), c.P(23), c.P(24)) &amp;&amp; hh &gt; 0 ? s / hh : null; }
+  };
+
+  /* ---------- reglas: ck(id, nombre, unidad, [min,max] ideal, tolerancia, medida, bien, si_bajo, si_alto, {modo}) ---------- */
+  function ck(id, n, u, ideal, tol, fn, bien, bajo, alto, o) { return Object.assign({ id: id, n: n, u: u, ideal: ideal, tol: tol, fn: fn, bien: bien, bajo: bajo, alto: alto }, o || {}); }
+
+  var FAM = {
+    sentadilla: { vista: &quot;de perfil&quot;, consejo: &quot;Piensa en «pecho alto, talones pesados»: la cadera baja entre las rodillas, no hacia atrás.&quot;, din: true,
+      serie: function (c) { return M_.profundidad(c); },
+      checks: [
+        ck(&quot;prof&quot;, &quot;Profundidad&quot;, &quot;%&quot;, [-15, 200], 40, M_.profundidad, &quot;Bajas lo suficiente: la cadera llega a la altura de las rodillas o más.&quot;, &quot;Puedes bajar algo más la cadera, hasta donde controles con la espalda recta.&quot;, &quot;&quot;, { modo: &quot;max&quot; }),
+        ck(&quot;talon&quot;, &quot;Talones apoyados&quot;, &quot;%&quot;, [-100, 20], 30, M_.talonLevantado, &quot;Los talones se mantienen apoyados.&quot;, &quot;&quot;, &quot;Se te levantan los talones: separa un poco más los pies o apoya los talones sobre una toalla enrollada.&quot;),
+        ck(&quot;tronco&quot;, &quot;Inclinación del tronco&quot;, &quot;°&quot;, [0, 50], 25, M_.tronco, &quot;El tronco se mantiene bastante erguido.&quot;, &quot;&quot;, &quot;Inclinas mucho el tronco hacia delante: saca el pecho, mira al frente y lleva los codos hacia fuera.&quot;) ] },
+    bisagra: { vista: &quot;de perfil&quot;, consejo: &quot;Empuja la cadera hacia atrás como si cerraras una puerta con ella; las rodillas casi no se doblan.&quot;, din: true,
+      serie: function (c) { return M_.tronco(c); },
+      checks: [
+        ck(&quot;rod&quot;, &quot;Rodillas&quot;, &quot;°&quot;, [145, 180], 30, M_.rodilla, &quot;Las rodillas apenas se flexionan: es una bisagra de cadera.&quot;, &quot;Doblas demasiado las rodillas. Lleva la cadera atrás y deja las rodillas casi estiradas.&quot;, &quot;&quot;),
+        ck(&quot;tronco&quot;, &quot;Inclinación desde la cadera&quot;, &quot;°&quot;, [35, 140], 30, M_.tronco, &quot;Te inclinas bien desde la cadera.&quot;, &quot;Inclínate más desde la cadera, no desde la espalda.&quot;, &quot;&quot;, { modo: &quot;max&quot; }),
+        ck(&quot;esp&quot;, &quot;Espalda larga&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Espalda y cuello alineados.&quot;, &quot;La espalda se redondea: imagina que alargas la cabeza lejos de la cadera.&quot;, &quot;&quot;) ] },
+    zancada: { vista: &quot;de perfil&quot;, consejo: &quot;Cadera al frente, glúteo de atrás apretado y tronco alto: el estiramiento se nota delante de la cadera de la pierna trasera.&quot;,
+      checks: [
+        ck(&quot;rodDel&quot;, &quot;Rodilla delantera&quot;, &quot;°&quot;, [80, 115], 25, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) &amp;&amp; ok(b.kn)) ? (a.kn.y &lt; b.kn.y ? a : b) : null; return f &amp;&amp; ok(f.hip, f.kn, f.an) ? ang(f.hip, f.kn, f.an) : null; }, &quot;La rodilla delantera está en un ángulo seguro (≈90°).&quot;, &quot;La rodilla delantera está muy flexionada: da un paso algo más largo.&quot;, &quot;La rodilla delantera está muy estirada: baja un poco más la pelvis.&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 20], 20, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;Inclinas el tronco hacia delante: sube el pecho y aprieta el glúteo de atrás.&quot;),
+        ck(&quot;adel&quot;, &quot;Rodilla sobre el pie&quot;, &quot;&quot;, [-0.5, 0.35], 0.3, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) &amp;&amp; ok(b.kn)) ? (a.kn.y &lt; b.kn.y ? 0 : 1) : null; if (f == null) return null; return M_.rodillaAdelante({ pts: function () { return c.pts(f); } }); }, &quot;La rodilla delantera queda sobre el pie.&quot;, &quot;&quot;, &quot;La rodilla pasa mucho los dedos del pie: da un paso más largo.&quot;) ] },
+    gemelo: { vista: &quot;de perfil&quot;, consejo: &quot;Talón pegado al suelo y pierna de atrás estirada: la tensión se nota en la pantorrilla, sin rebotes.&quot;,
+      checks: [
+        ck(&quot;talon&quot;, &quot;Talón apoyado&quot;, &quot;%&quot;, [-100, 15], 25, M_.talonLevantado, &quot;El talón de atrás está apoyado.&quot;, &quot;&quot;, &quot;Se te levanta el talón: acorta el paso o inclínate menos hacia la pared.&quot;),
+        ck(&quot;rod&quot;, &quot;Rodilla de atrás extendida&quot;, &quot;°&quot;, [160, 185], 20, M_.rodillaMax, &quot;La pierna de atrás está estirada.&quot;, &quot;La rodilla de atrás está doblada: estírala para estirar el gemelo.&quot;, &quot;&quot;) ] },
+    soleo: { vista: &quot;de perfil&quot;, consejo: &quot;Rodilla de atrás flexionada y talón en el suelo: lleva la rodilla hacia delante sin levantar el talón.&quot;,
+      checks: [
+        ck(&quot;talon&quot;, &quot;Talón apoyado&quot;, &quot;%&quot;, [-100, 15], 25, M_.talonLevantado, &quot;El talón de atrás está apoyado.&quot;, &quot;&quot;, &quot;Se te levanta el talón: mantenlo pegado al suelo.&quot;),
+        ck(&quot;rod&quot;, &quot;Rodilla de atrás flexionada&quot;, &quot;°&quot;, [105, 160], 25, M_.rodillaMin, &quot;La rodilla de atrás está flexionada, como pide el ejercicio.&quot;, &quot;Flexiona más la rodilla de atrás para estirar el sóleo.&quot;, &quot;Doblas demasiado la rodilla: con una flexión suave basta.&quot;) ] },
+    rodpared: { vista: &quot;de perfil&quot;, consejo: &quot;Rodilla alineada con el segundo dedo del pie y talón siempre apoyado; mantén 2 s al final.&quot;, din: true,
+      serie: function (c) { return M_.tibia(c); },
+      checks: [
+        ck(&quot;talon&quot;, &quot;Talón apoyado&quot;, &quot;%&quot;, [-100, 15], 25, M_.talonLevantado, &quot;El talón se queda en el suelo.&quot;, &quot;&quot;, &quot;Se te levanta el talón: aleja el pie de la pared unos centímetros.&quot;),
+        ck(&quot;tibia&quot;, &quot;Inclinación de la tibia&quot;, &quot;°&quot;, [30, 80], 20, M_.tibia, &quot;Buen avance de la rodilla sobre el pie.&quot;, &quot;Lleva la rodilla algo más hacia la pared (sin levantar el talón).&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
+    isquio_supino: { vista: &quot;de perfil&quot;, consejo: &quot;Pierna recta y pelvis quieta: sube solo hasta donde notes tensión, sin doblar la rodilla.&quot;,
+      checks: [
+        ck(&quot;rod&quot;, &quot;Rodilla de la pierna elevada&quot;, &quot;°&quot;, [160, 185], 20, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn, p.an)) r.push({ cad: ang(p.sh, p.hip, p.kn), rod: ang(p.hip, p.kn, p.an) }); }); if (!r.length) return null; r.sort(function (x, y) { return x.cad - y.cad; }); return r[0].rod; }, &quot;La pierna elevada está recta.&quot;, &quot;Estás doblando la rodilla: estira la pierna aunque suba menos.&quot;, &quot;&quot;),
+        ck(&quot;rango&quot;, &quot;Elevación de la pierna&quot;, &quot;°&quot;, [60, 140], 30, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn)) r.push(180 - ang(p.sh, p.hip, p.kn)); }); return r.length ? Math.max.apply(0, r) : null; }, &quot;Buen rango de elevación.&quot;, &quot;Puedes elevar algo más la pierna sin doblar la rodilla ni despegar la pelvis.&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
+    sentado_flex: { vista: &quot;de perfil&quot;, consejo: &quot;Dobla desde la cadera con el pecho largo: es mejor llegar menos con la espalda recta que más con ella redondeada.&quot;,
+      checks: [
+        ck(&quot;rod&quot;, &quot;Pierna extendida&quot;, &quot;°&quot;, [155, 185], 25, M_.rodillaMax, &quot;La pierna está extendida.&quot;, &quot;Estira más la rodilla; apóyate en una toalla bajo ella si hace falta.&quot;, &quot;&quot;),
+        ck(&quot;esp&quot;, &quot;Espalda larga&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Mantienes la espalda larga.&quot;, &quot;La espalda se redondea: sube el pecho y dobla desde la cadera.&quot;, &quot;&quot;),
+        ck(&quot;flex&quot;, &quot;Inclinación desde la cadera&quot;, &quot;°&quot;, [20, 120], 25, M_.flexCadera, &quot;Te inclinas desde la cadera.&quot;, &quot;Inclínate un poco más hacia delante desde la cadera.&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
+    mariposa: { vista: &quot;de perfil&quot;, consejo: &quot;Siéntate sobre un cojín si las rodillas quedan altas, y alarga la espalda antes de inclinarte.&quot;,
+      checks: [
+        ck(&quot;esp&quot;, &quot;Espalda larga&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Mantienes la espalda larga.&quot;, &quot;La espalda se redondea: siéntate sobre un cojín y sube el pecho.&quot;, &quot;&quot;),
+        ck(&quot;flex&quot;, &quot;Inclinación desde la cadera&quot;, &quot;°&quot;, [10, 120], 25, M_.flexCadera, &quot;Te inclinas desde la cadera.&quot;, &quot;Inclínate un poco más hacia los pies, sin redondear.&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
+    figura4: { vista: &quot;de perfil&quot;, consejo: &quot;Mantén la cabeza y los hombros apoyados y abraza la pierna de abajo sin tirar del cuello.&quot;,
+      checks: [
+        ck(&quot;cruce&quot;, &quot;Pierna cruzada&quot;, &quot;&quot;, [0, 0.7], 0.5, function (c) { var a = c.pts(0), b = c.pts(1); if (!ok(a.hip, a.kn, a.an, b.kn, b.an)) return null; var t = dist(a.hip, a.kn) || 1; return Math.min(dist(a.an, b.kn), dist(b.an, a.kn)) / t; }, &quot;El tobillo queda sobre la rodilla contraria.&quot;, &quot;&quot;, &quot;Cruza el tobillo sobre el muslo, cerca de la rodilla contraria.&quot;),
+        ck(&quot;flex&quot;, &quot;Rodilla de apoyo hacia el pecho&quot;, &quot;°&quot;, [40, 140], 30, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn)) r.push(180 - ang(p.sh, p.hip, p.kn)); }); return r.length ? Math.max.apply(0, r) : null; }, &quot;Llevas la pierna de apoyo hacia el pecho.&quot;, &quot;Acerca más el muslo de abajo hacia el pecho para notar el glúteo.&quot;, &quot;&quot;) ] },
+    cuadrupedia: { vista: &quot;de perfil&quot;, consejo: &quot;Manos bajo los hombros, rodillas bajo la cadera, y mueve la columna despacio, vértebra a vértebra.&quot;, din: true,
+      serie: function (c) { return M_.espalda(c); },
+      checks: [
+        ck(&quot;cad&quot;, &quot;Cadera sobre las rodillas&quot;, &quot;&quot;, [0, 0.4], 0.4, function (c) { var p = c.pts(); return ok(p.hip, p.kn) ? Math.abs(p.hip.x - p.kn.x) / (dist(p.hip, p.kn) || 1) : null; }, &quot;La cadera está sobre las rodillas.&quot;, &quot;&quot;, &quot;Coloca la cadera justo encima de las rodillas.&quot;),
+        ck(&quot;man&quot;, &quot;Manos bajo los hombros&quot;, &quot;&quot;, [0, 0.3], 0.3, function (c) { var p = c.pts(), t = torsoLen(c); return ok(p.wr, p.sh) &amp;&amp; t ? Math.abs(p.wr.x - p.sh.x) / t : null; }, &quot;Las manos están bajo los hombros.&quot;, &quot;&quot;, &quot;Coloca las manos justo debajo de los hombros.&quot;) ] },
+    nino: { vista: &quot;de perfil&quot;, consejo: &quot;Respira hacia la espalda baja y las costillas; si no llegas con las caderas a los talones, pon un cojín.&quot;,
+      checks: [
+        ck(&quot;cad&quot;, &quot;Caderas hacia los talones&quot;, &quot;&quot;, [0, 0.9], 0.6, M_.caderaTalon, &quot;Las caderas están cerca de los talones.&quot;, &quot;&quot;, &quot;Lleva las caderas más hacia atrás o usa un cojín entre glúteos y talones.&quot;),
+        ck(&quot;brazos&quot;, &quot;Brazos extendidos&quot;, &quot;°&quot;, [150, 185], 30, M_.codo, &quot;Los brazos están estirados al frente.&quot;, &quot;Estira más los brazos hacia delante.&quot;, &quot;&quot;) ] },
+    seiza: { vista: &quot;de perfil&quot;, consejo: &quot;Si notas molestia en rodillas o tobillos, usa un cojín y vete quitando altura con las semanas.&quot;,
+      checks: [
+        ck(&quot;cad&quot;, &quot;Sentado sobre los talones&quot;, &quot;&quot;, [0, 0.75], 0.5, M_.caderaTalon, &quot;Estás sentado sobre los talones.&quot;, &quot;&quot;, &quot;Baja un poco más la cadera hacia los talones (o usa un cojín si molesta).&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco&quot;, &quot;°&quot;, [0, 45], 25, M_.tronco, &quot;El tronco está bien colocado.&quot;, &quot;&quot;, &quot;Inclinas mucho el tronco: sube el pecho, o apoya las manos detrás si es la variante con inclinación.&quot;) ] },
+    prono_cuad: { vista: &quot;de perfil&quot;, consejo: &quot;Cadera pegada al suelo y rodillas juntas: lleva el talón al glúteo sin arquear la zona lumbar.&quot;,
+      checks: [
+        ck(&quot;tal&quot;, &quot;Talón hacia el glúteo&quot;, &quot;&quot;, [0, 0.8], 0.6, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.hip, p.kn, p.an)) r.push(dist(p.hip, p.he.v &gt;= 0.3 ? p.he : p.an) / (dist(p.hip, p.kn) || 1)); }); return r.length ? Math.min.apply(0, r) : null; }, &quot;El talón se acerca bien al glúteo.&quot;, &quot;&quot;, &quot;Acerca más el talón al glúteo, ayudándote con la toalla.&quot;),
+        ck(&quot;cad&quot;, &quot;Cadera pegada al suelo&quot;, &quot;%&quot;, [-100, 40], 30, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn, a.hip) &amp;&amp; ok(b.kn, b.hip)) ? (a.kn.y &gt; b.kn.y ? b : a) : null; if (!f) return null; var apoyo = (a === f ? b : a); return (apoyo.kn.y - f.hip.y) / (dist(f.hip, f.kn) || 1) * 100; }, &quot;La cadera se queda pegada al suelo.&quot;, &quot;&quot;, &quot;Se te levanta la cadera: tira menos del pie y aprieta el abdomen.&quot;) ] },
+    esfinge: { vista: &quot;de perfil&quot;, consejo: &quot;Codos bajo los hombros, glúteos relajados y mirada al frente. Sin dolor en la zona lumbar.&quot;,
+      checks: [
+        ck(&quot;codos&quot;, &quot;Codos bajo los hombros&quot;, &quot;&quot;, [0, 0.25], 0.3, function (c) { var p = c.pts(), t = torsoLen(c) || dist(p.sh, p.hip); return ok(p.el, p.sh) &amp;&amp; t ? Math.abs(p.el.x - p.sh.x) / t : null; }, &quot;Los codos están bajo los hombros.&quot;, &quot;&quot;, &quot;Coloca los codos justo debajo de los hombros.&quot;),
+        ck(&quot;pecho&quot;, &quot;Altura del pecho&quot;, &quot;°&quot;, [20, 55], 20, function (c) { var p = c.pts(); return ok(p.sh, p.hip) ? tilt(p.hip, p.sh) : null; }, &quot;El pecho está a buena altura.&quot;, &quot;Eleva más el pecho empujando con los antebrazos.&quot;, &quot;Subes demasiado: baja el pecho para no comprimir la zona lumbar.&quot;),
+        ck(&quot;cuello&quot;, &quot;Cuello alineado&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Cuello neutro.&quot;, &quot;&quot;, &quot;&quot;) ] },
+    cuad_pie: { vista: &quot;de perfil&quot;, consejo: &quot;Rodillas juntas y pelvis neutra: lleva el talón al glúteo sin echar el tronco hacia delante.&quot;,
+      checks: [
+        ck(&quot;tal&quot;, &quot;Talón al glúteo&quot;, &quot;&quot;, [0, 0.9], 0.6, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.hip, p.kn, p.an)) r.push(dist(p.hip, p.he.v &gt;= 0.3 ? p.he : p.an) / (dist(p.hip, p.kn) || 1)); }); return r.length ? Math.min.apply(0, r) : null; }, &quot;El talón sube bien hacia el glúteo.&quot;, &quot;&quot;, &quot;Sube más el talón hacia el glúteo.&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 12], 15, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;Inclinas el tronco: mantén el pecho alto y la pelvis neutra.&quot;),
+        ck(&quot;apoyo&quot;, &quot;Pierna de apoyo recta&quot;, &quot;°&quot;, [160, 185], 20, M_.rodillaMax, &quot;La pierna de apoyo está estirada.&quot;, &quot;Estira la rodilla de la pierna de apoyo.&quot;, &quot;&quot;) ] },
+    hombro_circ: { vista: &quot;de frente&quot;, consejo: &quot;Brazo recto, puño cerrado y tronco quieto: el círculo sale solo del hombro, con tensión.&quot;, din: true,
+      serie: function (c) { var p = c.pts(); return ok(p.sh, p.wr) ? (p.wr.y - p.sh.y) / (dist(p.sh, p.wr) || 1) : null; },
+      checks: [
+        ck(&quot;codo&quot;, &quot;Brazo extendido&quot;, &quot;°&quot;, [160, 185], 25, M_.codo, &quot;El brazo está recto.&quot;, &quot;Mantén el brazo recto, sin doblar el codo.&quot;, &quot;&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco quieto&quot;, &quot;°&quot;, [0, 12], 12, M_.troncoLateral, &quot;El tronco se queda quieto.&quot;, &quot;&quot;, &quot;Inclinas el tronco: mantén las costillas quietas y mueve solo el hombro.&quot;) ] },
+    hombro_cruz: { vista: &quot;de frente&quot;, consejo: &quot;Brazo estirado a través del pecho y hombro bajo, lejos de la oreja.&quot;,
+      checks: [
+        ck(&quot;codo&quot;, &quot;Brazo estirado&quot;, &quot;°&quot;, [150, 185], 30, function (c) { var a = M_.codo({ pts: function () { return c.pts(0); } }), b = M_.codo({ pts: function () { return c.pts(1); } }); var r = [a, b].filter(function (v) { return v != null; }); return r.length ? Math.max.apply(0, r) : null; }, &quot;El brazo está estirado.&quot;, &quot;Estira más el brazo que cruzas.&quot;, &quot;&quot;),
+        ck(&quot;hom&quot;, &quot;Hombros nivelados&quot;, &quot;°&quot;, [0, 8], 10, M_.hombros, &quot;Los hombros están nivelados.&quot;, &quot;&quot;, &quot;Un hombro sube: relájalo y mantenlo lejos de la oreja.&quot;) ] },
+    pectoral: { vista: &quot;de perfil&quot;, consejo: &quot;Codo a la altura del hombro, antebrazo apoyado y paso corto hacia delante hasta notar el pecho.&quot;,
+      checks: [
+        ck(&quot;codo&quot;, &quot;Codo a 90°&quot;, &quot;°&quot;, [70, 110], 25, M_.codo, &quot;El codo está a unos 90°.&quot;, &quot;Flexiona más el codo hasta unos 90°.&quot;, &quot;Abre el codo hasta unos 90°.&quot;),
+        ck(&quot;alt&quot;, &quot;Codo a la altura del hombro&quot;, &quot;&quot;, [0, 0.25], 0.3, function (c) { var p = c.pts(), t = torsoLen(c) || dist(p.sh, p.hip); return ok(p.el, p.sh) &amp;&amp; t ? Math.abs(p.el.y - p.sh.y) / t : null; }, &quot;El codo está a la altura del hombro.&quot;, &quot;&quot;, &quot;Sube o baja el codo hasta la altura del hombro.&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 15], 15, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;No arquees la espalda: aprieta ligeramente el abdomen.&quot;) ] },
+    triceps: { vista: &quot;de frente&quot;, consejo: &quot;Costillas hacia dentro para no arquear la espalda, y presiona el codo con suavidad.&quot;,
+      checks: [
+        ck(&quot;codo&quot;, &quot;Codo por encima de la cabeza&quot;, &quot;&quot;, [0, 5], 0.4, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { var t = torsoLen(c); if (ok(p.el, p.ear) &amp;&amp; t) r.push((p.ear.y - p.el.y) / t); }); return r.length ? Math.max.apply(0, r) : null; }, &quot;El codo está por encima de la cabeza.&quot;, &quot;Sube más el codo, por encima de la cabeza.&quot;, &quot;&quot;),
+        ck(&quot;hom&quot;, &quot;Hombros nivelados&quot;, &quot;°&quot;, [0, 10], 12, M_.hombros, &quot;Los hombros están nivelados.&quot;, &quot;&quot;, &quot;Evita encoger el hombro.&quot;) ] },
+    sleeper: { vista: &quot;de frente&quot;, consejo: &quot;Presión leve: si notas un pinchazo en el hombro, para.&quot;,
+      checks: [
+        ck(&quot;codo&quot;, &quot;Codo a 90°&quot;, &quot;°&quot;, [70, 110], 25, M_.codo, &quot;El codo está a unos 90°.&quot;, &quot;Flexiona el codo hasta unos 90°.&quot;, &quot;Baja el brazo hasta que el codo quede a 90°.&quot;) ] },
+    manos_espalda: { vista: &quot;de espaldas&quot;, consejo: &quot;Mantén la espalda erguida, respira y no tires con fuerza: la toalla ayuda a acercar las manos poco a poco.&quot;,
+      checks: [
+        ck(&quot;man&quot;, &quot;Distancia entre las manos&quot;, &quot;&quot;, [0, 0.35], 0.6, M_.manosHueco, &quot;Las manos están cerca o juntas.&quot;, &quot;&quot;, &quot;Las manos están lejos: usa una toalla y ve acercándolas poco a poco.&quot;),
+        ck(&quot;hom&quot;, &quot;Hombros nivelados&quot;, &quot;°&quot;, [0, 8], 10, M_.hombros, &quot;Los hombros están nivelados.&quot;, &quot;&quot;, &quot;Un hombro se descoloca: relaja los hombros.&quot;),
+        ck(&quot;tronco&quot;, &quot;Espalda erguida&quot;, &quot;°&quot;, [0, 10], 12, M_.troncoLateral, &quot;La espalda está erguida.&quot;, &quot;&quot;, &quot;Te inclinas hacia un lado: mantén la espalda recta.&quot;) ] },
+    deslizamientos: { vista: &quot;de frente&quot;, consejo: &quot;Espalda, glúteos y cabeza apoyados en la pared; sube sin arquear la zona lumbar.&quot;, din: true,
+      serie: function (c) { var p = c.pts(); return ok(p.wr, p.sh) ? (p.sh.y - p.wr.y) / (torsoLen(c) || 1) : null; },
+      checks: [ck(&quot;tronco&quot;, &quot;Espalda pegada&quot;, &quot;°&quot;, [0, 10], 12, M_.troncoLateral, &quot;La espalda está recta contra la pared.&quot;, &quot;&quot;, &quot;Despegas el cuerpo de la pared: acércate más y baja las costillas.&quot;) ] },
+    cuello_inc: { vista: &quot;de frente&quot;, consejo: &quot;Deja que el peso de la cabeza haga el estiramiento; no tires de ella.&quot;,
+      checks: [
+        ck(&quot;inc&quot;, &quot;Inclinación de la cabeza&quot;, &quot;°&quot;, [15, 50], 20, M_.cuello, &quot;Inclinas bien la cabeza.&quot;, &quot;Inclina algo más la oreja hacia el hombro.&quot;, &quot;Inclinas demasiado: con un poco basta.&quot;),
+        ck(&quot;hom&quot;, &quot;Hombros bajos&quot;, &quot;°&quot;, [0, 6], 8, M_.hombros, &quot;Los hombros están bajos y nivelados.&quot;, &quot;&quot;, &quot;Sube el hombro: mantenlo bajo y relajado.&quot;) ] },
+    cuello_circ: { vista: &quot;de frente&quot;, consejo: &quot;Círculo amplio y lento con la nariz, sin elevar los hombros ni forzar el final.&quot;, din: true,
+      serie: function (c) { var n = c.P(0), a = c.P(11), b = c.P(12); return ok(n, a, b) ? (n.x - mid(a, b).x) / (dist(a, b) || 1) : null; },
+      checks: [ck(&quot;hom&quot;, &quot;Hombros quietos&quot;, &quot;°&quot;, [0, 6], 8, M_.hombros, &quot;Los hombros se mantienen quietos.&quot;, &quot;&quot;, &quot;Los hombros suben: relájalos mientras giras el cuello.&quot;)] },
+    rot_sentado: { vista: &quot;de frente&quot;, consejo: &quot;La pelvis queda fija: el giro sale del tronco, un poco más en cada espiración.&quot;, din: true,
+      serie: function (c) { return M_.rotacion(c); },
+      checks: [ck(&quot;rot&quot;, &quot;Giro del tronco&quot;, &quot;&quot;, [0.2, 0.9], 0.4, M_.rotacion, &quot;Giras el tronco con la pelvis fija.&quot;, &quot;&quot;, &quot;Gira un poco más el tronco, sin mover la pelvis.&quot;, { modo: &quot;min&quot; })] },
+    flex_lat: { vista: &quot;de frente&quot;, consejo: &quot;Alarga el brazo hacia arriba y hacia el lado, sin girar el tronco ni inclinarte hacia delante.&quot;,
+      checks: [
+        ck(&quot;lat&quot;, &quot;Inclinación lateral&quot;, &quot;°&quot;, [12, 45], 20, M_.troncoLateral, &quot;Inclinas bien el tronco hacia el lado.&quot;, &quot;Inclínate algo más hacia el lado.&quot;, &quot;Te inclinas demasiado: baja con control.&quot;),
+        ck(&quot;rot&quot;, &quot;Sin girar el tronco&quot;, &quot;&quot;, [0.9, 3], 0.4, M_.rotacion, &quot;El tronco no gira.&quot;, &quot;&quot;, &quot;&quot;) ] },
+    puente: { vista: &quot;de perfil&quot;, consejo: &quot;Empuja con los talones, aprieta los glúteos 2 s arriba y baja vértebra a vértebra.&quot;, din: true,
+      serie: function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? ang(p.sh, p.hip, p.kn) : null; },
+      checks: [
+        ck(&quot;alin&quot;, &quot;Hombros, cadera y rodillas alineados&quot;, &quot;°&quot;, [160, 185], 30, function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? ang(p.sh, p.hip, p.kn) : null; }, &quot;Hombros, cadera y rodillas quedan alineados.&quot;, &quot;Sube más la cadera hasta alinear hombros, cadera y rodillas.&quot;, &quot;Subes demasiado y arqueas la lumbar: baja un poco y aprieta glúteos y abdomen.&quot;, { modo: &quot;max&quot; }),
+        ck(&quot;rod&quot;, &quot;Rodillas flexionadas&quot;, &quot;°&quot;, [70, 120], 25, M_.rodilla, &quot;Las rodillas están a un ángulo adecuado.&quot;, &quot;Acerca los pies a los glúteos.&quot;, &quot;Acerca los pies a los glúteos: están muy lejos.&quot;) ] },
+    marcha: { vista: &quot;de perfil&quot;, consejo: &quot;Rodillas a la altura de la cadera y braceo amplio; sube el ritmo poco a poco.&quot;, din: true,
+      serie: function (c) { return M_.rodillaAltura(c); },
+      checks: [
+        ck(&quot;alt&quot;, &quot;Altura de la rodilla&quot;, &quot;%&quot;, [-15, 200], 40, M_.rodillaAltura, &quot;Subes las rodillas a la altura de la cadera.&quot;, &quot;Sube más las rodillas, hasta la altura de la cadera.&quot;, &quot;&quot;, { modo: &quot;max&quot; }),
+        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 12], 15, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;No te inclines hacia atrás ni hacia delante: mantén el pecho alto.&quot;) ] },
+    balanceo: { vista: &quot;de perfil&quot;, consejo: &quot;Pelvis estable y tronco erguido; aumenta la amplitud poco a poco, sin llegar al límite.&quot;, din: true,
+      serie: function (c) { var a = c.pts(0), b = c.pts(1), r = [a, b].filter(function (p) { return ok(p.hip, p.kn); }).map(function (p) { return Math.atan2(p.kn.x - p.hip.x, p.kn.y - p.hip.y) * 180 / Math.PI; }); return r.length ? r.reduce(function (x, y) { return Math.abs(y) &gt; Math.abs(x) ? y : x; }) : null; },
+      checks: [
+        ck(&quot;rod&quot;, &quot;Rodilla extendida&quot;, &quot;°&quot;, [155, 185], 25, M_.rodillaMax, &quot;Mantienes la pierna estirada.&quot;, &quot;Estira la rodilla de la pierna que balanceas.&quot;, &quot;&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco quieto&quot;, &quot;°&quot;, [0, 12], 15, M_.tronco, &quot;El tronco se queda erguido.&quot;, &quot;&quot;, &quot;El tronco se mueve con la pierna: apóyate en la pared y mantén la pelvis estable.&quot;) ] },
+    balanceo_lat: { vista: &quot;de frente&quot;, consejo: &quot;Tronco erguido; cruza por delante del cuerpo y aumenta la amplitud poco a poco.&quot;, din: true,
+      serie: function (c) { var r = [0, 1].map(function (s) { var p = c.pts(s); return ok(p.hip, p.an) ? (p.an.x - p.hip.x) / (dist(p.hip, p.an) || 1) : null; }).filter(function (v) { return v != null; }); return r.length ? r.reduce(function (x, y) { return Math.abs(y) &gt; Math.abs(x) ? y : x; }) : null; },
+      checks: [ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 10], 12, M_.troncoLateral, &quot;El tronco se queda erguido.&quot;, &quot;&quot;, &quot;Te inclinas con la pierna: mantén el tronco recto.&quot;)] },
+    n9090: { vista: &quot;de perfil&quot;, consejo: &quot;Cambia de lado girando las piernas, con el tronco erguido y sin apoyar las manos si puedes.&quot;, din: true,
+      serie: function (c) { return M_.rodillaMin(c); },
+      checks: [
+        ck(&quot;rod&quot;, &quot;Rodilla a 90°&quot;, &quot;°&quot;, [70, 115], 25, M_.rodillaMin, &quot;La rodilla queda a unos 90°.&quot;, &quot;Flexiona más la rodilla hasta unos 90°.&quot;, &quot;Abre algo más la rodilla hasta unos 90°.&quot;),
+        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 20], 20, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;Sube el pecho y mantén el tronco erguido.&quot;) ] },
+    suelo_flex: { vista: &quot;de perfil&quot;, consejo: &quot;Respira lento y sin prisa; la posición debe ser cómoda y estable.&quot;,
+      checks: [ck(&quot;rod&quot;, &quot;Rodillas flexionadas&quot;, &quot;°&quot;, [65, 125], 30, M_.rodillaMin, &quot;Las rodillas están flexionadas como pide el ejercicio.&quot;, &quot;Flexiona algo más las rodillas.&quot;, &quot;Acerca los pies a los glúteos.&quot;)] },
+    general: { vista: &quot;de perfil o de frente&quot;, consejo: &quot;&quot;, checks: [] }
+  };
+
+  var MAPA = [
+    [/sentadilla|malasana|cossack/, &quot;sentadilla&quot;], [/bisagra|flexion adelante de pie|gusano/, &quot;bisagra&quot;],
+    [/zancada|flexor de cadera|couch/, &quot;zancada&quot;], [/gemelo/, &quot;gemelo&quot;], [/soleo/, &quot;soleo&quot;], [/rodilla a la pared/, &quot;rodpared&quot;],
+    [/isquiotibiales tumbado|isometrico de isquiotibiales|isquiotibiales.*contraccion|mantenimiento activo|elevacion activa/, &quot;isquio_supino&quot;],
+    [/isquiotibiales|sit-and-reach|straddle|apertura de piernas|flexion adelante sentado/, &quot;sentado_flex&quot;], [/mariposa/, &quot;mariposa&quot;],
+    [/figura 4/, &quot;figura4&quot;], [/gato-vaca|cuadrupedia/, &quot;cuadrupedia&quot;], [/nino/, &quot;nino&quot;], [/seiza|sentado sobre los talones/, &quot;seiza&quot;],
+    [/cuadriceps boca abajo|pnf de cuadriceps/, &quot;prono_cuad&quot;], [/esfinge/, &quot;esfinge&quot;], [/cuadriceps de pie/, &quot;cuad_pie&quot;],
+    [/circulos articulares de hombro/, &quot;hombro_circ&quot;], [/hombro posterior/, &quot;hombro_cruz&quot;], [/pectoral/, &quot;pectoral&quot;], [/triceps/, &quot;triceps&quot;],
+    [/sleeper/, &quot;sleeper&quot;], [/agarre de manos|mano a mano/, &quot;manos_espalda&quot;], [/deslizamientos/, &quot;deslizamientos&quot;],
+    [/inclinacion lateral de cuello/, &quot;cuello_inc&quot;], [/circulos lentos de cuello/, &quot;cuello_circ&quot;], [/rotacion toracica sentado/, &quot;rot_sentado&quot;],
+    [/flexion lateral de tronco/, &quot;flex_lat&quot;], [/puente de gluteo/, &quot;puente&quot;], [/marcha/, &quot;marcha&quot;],
+    [/balanceo lateral/, &quot;balanceo_lat&quot;], [/balanceo de pierna/, &quot;balanceo&quot;], [/transiciones 90/, &quot;n9090&quot;], [/respiracion/, &quot;suelo_flex&quot;]
+  ];
+  function perfilDe(nombre) { var n = norm(nombre); for (var i = 0; i &lt; MAPA.length; i++) if (MAPA[i][0].test(n)) return MAPA[i][1]; return &quot;general&quot;; }
+
+  /* ---------- evaluación ---------- */
+  function puntuar(ch, v) {                  // 1 si está en el rango ideal; baja linealmente fuera de él
+    if (v &gt;= ch.ideal[0] &amp;&amp; v &lt;= ch.ideal[1]) return 1;
+    var d = v &lt; ch.ideal[0] ? ch.ideal[0] - v : v - ch.ideal[1];
+    return Math.max(0, 1 - d / (ch.tol || 1));
+  }
+  function mediana(a) { var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; }
+  function desv(a) { var m = a.reduce(function (x, y) { return x + y; }, 0) / a.length; return Math.sqrt(a.reduce(function (x, y) { return x + Math.pow(y - m, 2); }, 0) / a.length); }
+  function valorCheck(ch, vals) {            // vals: valores del check en todos los fotogramas válidos
+    if (ch.modo === &quot;max&quot;) return Math.max.apply(0, vals);
+    if (ch.modo === &quot;min&quot;) return Math.min.apply(0, vals);
+    return mediana(vals);
+  }
+
+  // marcos = [{lm}], w, h; opciones: {perfil, descripcion, tipo, ritmo (s/rep), duracion (s), modo}
+  function analizar(marcos, w, h, o) {
+    var fam = FAM[o.perfil] || FAM.general, validos = 0, porCk = {}, serie = [], cen = [], vis = [];
+    marcos.forEach(function (m) {
+      if (!m.lm) return;
+      var c = mk(m.lm, w, h), t = torsoLen(c), cuerpo = [11, 12, 23, 24].filter(function (i) { return c.P(i).v &gt;= 0.3; }).length &gt;= 2;
+      if (!cuerpo) return;
+      validos++; vis.push((Math.max(c.P(11).v, c.P(12).v) + Math.max(c.P(23).v, c.P(24).v)) / 2);   // basta con ver el lado cercano
+      fam.checks.forEach(function (ch) { var v = ch.fn(c); if (v != null &amp;&amp; isFinite(v)) (porCk[ch.id] = porCk[ch.id] || []).push(v); });
+      if (fam.serie) { var s = fam.serie(c); if (s != null &amp;&amp; isFinite(s)) serie.push(s); }
+      var mh = mid(c.P(23), c.P(24)); if (ok(mh) &amp;&amp; t) cen.push({ x: mh.x / t, y: mh.y / t });
+    });
+    if (!validos) return { ok: false, motivo: &quot;No te he visto bien. Colócate en el encuadre, &quot; + fam.vista + &quot;, y que se vea el cuerpo entero.&quot; };
+    var bien = [], corregir = [], datos = [], suma = 0, pesos = 0;
+    fam.checks.forEach(function (ch) {
+      var vals = porCk[ch.id]; if (!vals || vals.length &lt; Math.max(1, Math.floor(validos / 3))) return;
+      var v = valorCheck(ch, vals), s = puntuar(ch, v); suma += s; pesos++;
+      var txt = (ch.u === &quot;°&quot; ? F0(v) + &quot;°&quot; : ch.u === &quot;%&quot; ? F0(v) + &quot; %&quot; : (Math.round(v * 100) / 100) + &quot;&quot;);
+      datos.push([ch.n, txt]);
+      if (s &gt;= 0.85) bien.push(ch.bien);
+      else { var low = v &lt; ch.ideal[0]; var como = low ? ch.bajo : ch.alto; if (como) corregir.push({ t: ch.n, v: txt, c: como }); else bien.push(ch.bien); }
+    });
+    var extra = [];
+    // Vídeo: estabilidad, repeticiones y ritmo
+    if (o.tipo === &quot;video&quot;) {
+      if (fam.din &amp;&amp; serie.length &gt; 6) {
+        var mn = Math.min.apply(0, serie), mx = Math.max.apply(0, serie), rango = mx - mn;
+        var sm = serie.map(function (_, i) { var a = serie.slice(Math.max(0, i - 1), i + 2); return a.reduce(function (x, y) { return x + y; }, 0) / a.length; });
+        var umb = mn + 0.5 * rango, reps = 0, arriba = sm[0] &gt; umb;
+        sm.forEach(function (x) { if (!arriba &amp;&amp; x &gt; mn + 0.65 * rango) { arriba = true; reps++; } else if (arriba &amp;&amp; x &lt; mn + 0.35 * rango) arriba = false; });
+        if (reps &gt;= 1) {
+          datos.push([&quot;Repeticiones detectadas&quot;, String(reps)]);
+          if (o.ritmo &amp;&amp; o.duracion) {
+            var per = o.duracion / reps;
+            if (per &lt; o.ritmo * 0.6) corregir.push({ t: &quot;Ritmo&quot;, v: (Math.round(per * 10) / 10) + &quot; s/rep&quot;, c: &quot;Vas demasiado rápido: el ejercicio pide unos &quot; + o.ritmo + &quot; s por repetición. Baja y sube con control.&quot; });
+            else if (per &gt; o.ritmo * 1.8) corregir.push({ t: &quot;Ritmo&quot;, v: (Math.round(per * 10) / 10) + &quot; s/rep&quot;, c: &quot;Vas muy lento para el ritmo indicado (unos &quot; + o.ritmo + &quot; s por repetición). Intenta seguir los toques del cronómetro.&quot; });
+            else bien.push(&quot;Buen ritmo: vas acorde con el cronómetro.&quot;);
+          }
+        } else if (rango &gt; 0) { extra.push(&quot;No he detectado repeticiones completas: haz el movimiento con más amplitud.&quot;); }
+      } else if (!fam.din &amp;&amp; cen.length &gt; 6) {
+        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; })));
+        datos.push([&quot;Movimiento durante la postura&quot;, (Math.round(mov * 100) / 100) + &quot;&quot;]);
+        if (mov &gt; 0.08) corregir.push({ t: &quot;Estabilidad&quot;, v: &quot;se mueve&quot;, c: &quot;Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento.&quot; });
+        else bien.push(&quot;Mantienes la postura estable, sin rebotes.&quot;);
+      }
+    }
+    var punt = pesos ? Math.round(suma / pesos * 100) : null;      // sin reglas específicas no hay puntuación
+    if (punt != null &amp;&amp; o.tipo === &quot;video&quot; &amp;&amp; corregir.some(function (x) { return x.t === &quot;Estabilidad&quot; || x.t === &quot;Ritmo&quot;; })) punt = Math.max(0, punt - 10);
+    var visMin = vis.length ? mediana(vis) : 0;
+    var aviso = [];
+    if (visMin &lt; 0.5) aviso.push(&quot;Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero.&quot;);
+    if (!pesos) aviso.push(&quot;Para este ejercicio la app solo comprueba que se te vea y la estabilidad. Sigue las pistas del ejercicio y compara con el vídeo de ejemplo.&quot;);
+    var consejo = fam.consejo || (o.descripcion || &quot;&quot;).split(/(?&lt;=\.)\s/).slice(1, 3).join(&quot; &quot;);
+    var etiqueta = punt == null ? &quot;Revisión general&quot; : punt &gt;= 85 ? &quot;¡Muy buena técnica!&quot; : (punt &gt;= 65 ? &quot;Buena, con detalles que pulir&quot; : (punt &gt;= 40 ? &quot;Mejorable: revisa los puntos&quot; : &quot;Revisa la postura con calma&quot;));
+    return { ok: true, puntuacion: punt, etiqueta: etiqueta, bien: bien, corregir: corregir, consejo: consejo, datos: datos, avisos: aviso.concat(extra),
+             perfil: o.perfil, vista: fam.vista, fotogramas: validos + &quot;/&quot; + marcos.length };
+  }
+
+  return { analizar: analizar, perfilDe: perfilDe, FAM: FAM, mk: mk, fotoVista: function (p) { return (FAM[p] || FAM.general).vista; } };
+})();
+</code></pre></section><section id="f_tecui"><h2>static/tecnica_ui.js</h2><pre><code>/* FLEXI · pantalla de «Revisar mi técnica» dentro de la sesión (foto o vídeo). */
+(function () {
+  var ov = document.getElementById(&quot;tec&quot;), btn = document.getElementById(&quot;tecnica&quot;);
+  if (!ov || !btn || !window.FlexiTecnica) return;
+  var T = window.FlexiTecnica, M = window.FlexiMedir.util, q = function (s) { return ov.querySelector(s); };
+  var video = q(&quot;video&quot;), live = q(&quot;.t-live&quot;), stream = null, timer = null, bucle = false, ctx = null, modo = &quot;foto&quot;, estadoVivo = &quot;&quot;, ultima = 0;
+  var URL_GUARDAR = ov.dataset.guardar, URL_LISTA = ov.dataset.lista;
+
+  function ver(e) { ov.dataset.estado = e; }
+  function parar() { clearInterval(timer); bucle = false; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
+  function error(msg, det) { parar(); q(&quot;.t-msg&quot;).textContent = msg; q(&quot;.t-det&quot;).textContent = det ? &quot;Detalle técnico: &quot; + det : &quot;&quot;; ver(&quot;error&quot;); }
+  function aviso(t) { var a = document.getElementById(&quot;tec-aviso&quot;); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
+  var hablar = M.hablar, pitar = M.pitar;
+
+  btn.onclick = function () {
+    var p = document.querySelector(&quot;#pasos .paso:not([hidden])&quot;);
+    if (!p || p.classList.contains(&quot;final&quot;) || !p.dataset.nombre) return aviso(&quot;Elige un ejercicio para revisar tu técnica.&quot;);
+    var b = p.querySelector(&quot;.inicio&quot;); if (b &amp;&amp; b.textContent.trim() === &quot;Pausar&quot;) b.click();     // pausa el cronómetro
+    ctx = { tarea: p.dataset.tarea, nombre: p.dataset.nombre, desc: p.dataset.desc || &quot;&quot;, ritmo: p.dataset.modo === &quot;reps&quot; ? (+p.dataset.ritmo || 0) : 0, perfil: T.perfilDe(p.dataset.nombre) };
+    q(&quot;.t-nombre&quot;).textContent = ctx.nombre;
+    q(&quot;.t-coloca&quot;).textContent = &quot;Apoya el móvil a unos 2 m, colócate &quot; + T.fotoVista(ctx.perfil) + &quot; y que se vea todo el cuerpo.&quot;;
+    q(&quot;.t-video&quot;).disabled = typeof MediaRecorder === &quot;undefined&quot;; q(&quot;.t-video small&quot;).textContent = typeof MediaRecorder === &quot;undefined&quot; ? &quot;no disponible en este navegador&quot; : &quot;5 s + graba 8 s&quot;;
+    ver(&quot;intro&quot;); ov.hidden = false;
+    if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});
+  };
+  q(&quot;.t-cerrar&quot;).onclick = cerrar; q(&quot;.t-fin&quot;).onclick = cerrar;
+  q(&quot;.t-foto&quot;).onclick = function () { empezar(&quot;foto&quot;); };
+  q(&quot;.t-video&quot;).onclick = function () { empezar(&quot;video&quot;); };
+  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-repetir&quot;), function (b) { b.onclick = function () { ver(&quot;intro&quot;); }; });
+
+  function esperarVideo() { return new Promise(function (ok) { if (video.videoWidth) return ok(); video.onloadedmetadata = function () { ok(); }; setTimeout(ok, 3000); }); }
+  function empezar(m) {
+    parar(); modo = m; ver(&quot;carga&quot;);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí.&quot;);
+    var listo = window.FlexiMedir._detect ? Promise.resolve() : M.cargar(false);
+    listo.then(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: &quot;user&quot;, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); })
+      .then(function (s) { stream = s; video.srcObject = s; return video.play().catch(function () {}).then(esperarVideo); })
+      .then(function () {
+        var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(&quot;.t-vwrap&quot;), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
+        var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + &quot;px&quot;; caja.style.height = ancho * h / w + &quot;px&quot;;
+        live.width = w; live.height = h; ver(&quot;cuenta&quot;); q(&quot;.t-rec&quot;).hidden = true; vivo();
+        var total = m === &quot;foto&quot; ? 10 : 5, n = total; q(&quot;.t-num&quot;).textContent = n; hablar(&quot;Colócate. Empiezo a contar.&quot;);
+        timer = setInterval(function () {
+          n--; q(&quot;.t-num&quot;).textContent = n &gt; 0 ? n : &quot;&quot;;
+          if (n &gt; 0 &amp;&amp; n &lt;= 3) { hablar(String(n)); pitar(660); }
+          if (n === 0) { clearInterval(timer); pitar(990); m === &quot;foto&quot; ? capturarFoto() : grabar(); }
+        }, 1000);
+      }).catch(function (e) { error(&quot;No he podido abrir la cámara o cargar el detector. Revisa el permiso y la conexión.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
+  }
+
+  function vivo() {                       // esqueleto en directo + estado de colocación
+    bucle = true;
+    (function paso() {
+      if (!bucle) return;
+      var t = performance.now(); if (t - ultima &lt; 220) return requestAnimationFrame(paso); ultima = t;
+      M.leer(video, false).then(function (d) {
+        var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d, live.width, live.height);
+        var vv = function (i) { return d.pose[i].visibility; }, ok = !!d.pose &amp;&amp; Math.max(vv(11), vv(12)) &gt;= 0.3 &amp;&amp; Math.max(vv(23), vv(24)) &gt;= 0.3;     // basta con el lado cercano
+        estadoVivo = ok ? &quot;ok&quot; : &quot;no&quot;; var e = q(&quot;.t-estado&quot;); e.dataset.e = estadoVivo;
+        e.textContent = ok ? &quot;✅ Te veo bien&quot; : &quot;⚠️ No te veo entero: aléjate o ajusta el móvil&quot;;
+      }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
+    })();
+  }
+  function foto() { var c = document.createElement(&quot;canvas&quot;), w = video.videoWidth || 640, h = video.videoHeight || 480; c.width = w; c.height = h; c.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h); return c; }
+
+  function capturarFoto() {
+    bucle = false; var marcos = [], fin = performance.now() + 1500, listo = false;
+    (function otra() {
+      var f = foto();
+      M.leer(video, false).then(function (d) { marcos.push({ lm: d.pose, f: f }); })
+        .catch(function (e) { if (!listo &amp;&amp; !marcos.length) { listo = true; error(&quot;No se ha podido analizar la imagen.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); } })
+        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;foto&quot;, null, null); }, 40); });
+    })();
+  }
+
+  function grabar() {
+    var tipos = [&quot;video/webm;codecs=vp9&quot;, &quot;video/webm;codecs=vp8&quot;, &quot;video/webm&quot;, &quot;video/mp4&quot;], mime = tipos.filter(function (t) { return MediaRecorder.isTypeSupported &amp;&amp; MediaRecorder.isTypeSupported(t); })[0] || &quot;&quot;;
+    var trozos = [], rec;
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : { videoBitsPerSecond: 1500000 }); } catch (e) { return error(&quot;Este navegador no puede grabar vídeo. Prueba con la foto.&quot;, e &amp;&amp; e.message); }
+    rec.ondataavailable = function (e) { if (e.data &amp;&amp; e.data.size) trozos.push(e.data); };
+    var marcos = [], miniatura = null, ini = performance.now(), DUR = 8000, terminado = false;
+    q(&quot;.t-rec&quot;).hidden = false; q(&quot;.t-num&quot;).textContent = &quot;&quot;; hablar(&quot;Grabando&quot;); rec.start(500);
+    var fin = function () {
+      if (terminado) return; terminado = true; bucle = false; q(&quot;.t-rec&quot;).hidden = true;
+      rec.onstop = function () {
+        var blob = new Blob(trozos, { type: (rec.mimeType || mime || &quot;video/webm&quot;).split(&quot;;&quot;)[0] });
+        parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;video&quot;, blob, miniatura); }, 40);
+      };
+      try { rec.stop(); } catch (e) { rec.onstop(); }
+      pitar(990);
+    };
+    bucle = true;
+    (function paso() {
+      if (!bucle || terminado) return;
+      var t = performance.now() - ini; q(&quot;.t-rec b&quot;).textContent = Math.max(0, Math.ceil((DUR - t) / 1000)) + &quot; s&quot;;
+      if (t &gt;= DUR) return fin();
+      var f = (!miniatura &amp;&amp; t &gt; DUR / 2) ? foto() : null; if (f) miniatura = f;
+      M.leer(video, false).then(function (d) {
+        marcos.push({ lm: d.pose, f: f });
+        var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d, live.width, live.height);
+      }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
+    })();
+  }
+
+  var UN = null;
+  function pintar(c, lm, w, h) {          // esqueleto sobre la foto del resultado
+    UN = UN || M.UNIONES; var s = Math.max(3, w / 160), g = c.getContext(&quot;2d&quot;); if (!lm) return;
+    g.lineWidth = s; g.strokeStyle = &quot;rgba(14,124,134,.95)&quot;; g.fillStyle = &quot;#ffb627&quot;;
+    var okp = function (i) { return lm[i] &amp;&amp; (lm[i].visibility == null || lm[i].visibility &gt; 0.3); };
+    UN.forEach(function (a) { if (okp(a[0]) &amp;&amp; okp(a[1])) { g.beginPath(); g.moveTo(lm[a[0]].x * w, lm[a[0]].y * h); g.lineTo(lm[a[1]].x * w, lm[a[1]].y * h); g.stroke(); } });
+    [7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (okp(i)) { g.beginPath(); g.arc(lm[i].x * w, lm[i].y * h, s * 1.5, 0, 7); g.fill(); } });
+  }
+  var esc = function (s) { return String(s).replace(/[&amp;&lt;&gt;&quot;]/g, function (c) { return { &quot;&amp;&quot;: &quot;&amp;amp;&quot;, &quot;&lt;&quot;: &quot;&amp;lt;&quot;, &quot;&gt;&quot;: &quot;&amp;gt;&quot;, &#x27;&quot;&#x27;: &quot;&amp;quot;&quot; }[c]; }); };
+
+  function resultado(marcos, tipo, blob, mini) {
+    var w = (marcos.find(function (m) { return m.f; }) || { f: { width: 640 } }).f.width || 640, h = (marcos.find(function (m) { return m.f; }) || { f: { height: 480 } }).f.height || 480;
+    if (!marcos.some(function (m) { return m.f; })) { w = video.videoWidth || 640; h = video.videoHeight || 480; }
+    var r = T.analizar(marcos, w, h, { perfil: ctx.perfil, descripcion: ctx.desc, tipo: tipo, ritmo: ctx.ritmo, duracion: 8 });
+    if (!r.ok) { hablar(&quot;No he podido analizar. Repite.&quot;); return error(r.motivo); }
+    // Imagen representativa: el fotograma central con cuerpo detectado
+    var con = marcos.filter(function (m) { return m.lm &amp;&amp; m.f; }), rep = con.length ? con[Math.floor((con.length - 1) / 2)] : { lm: (marcos.filter(function (m) { return m.lm; })[0] || {}).lm, f: mini };
+    var cv = q(&quot;.t-res canvas&quot;), fr = rep.f || mini; if (fr) { cv.width = fr.width; cv.height = fr.height; cv.getContext(&quot;2d&quot;).drawImage(fr, 0, 0); pintar(cv, rep.lm, fr.width, fr.height); cv.hidden = false; } else cv.hidden = true;
+    q(&quot;.t-punt&quot;).style.setProperty(&quot;--p&quot;, r.puntuacion == null ? 0 : r.puntuacion); q(&quot;.t-punt b&quot;).textContent = r.puntuacion == null ? &quot;–&quot; : r.puntuacion; q(&quot;.t-etq&quot;).textContent = r.etiqueta;
+    var html = &quot;&quot;;
+    r.avisos.forEach(function (a) { html += &#x27;&lt;p class=&quot;t-av&quot;&gt;ℹ️ &#x27; + esc(a) + &quot;&lt;/p&gt;&quot;; });
+    if (r.corregir.length) { html += &quot;&lt;h3&gt;A corregir&lt;/h3&gt;&quot;; r.corregir.forEach(function (x) { html += &#x27;&lt;div class=&quot;t-card mal&quot;&gt;&lt;b&gt;&#x27; + esc(x.t) + &quot; · &quot; + esc(x.v) + &quot;&lt;/b&gt;&lt;span&gt;&quot; + esc(x.c) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;; }); }
+    if (r.bien.length) { html += &quot;&lt;h3&gt;Lo haces bien&lt;/h3&gt;&lt;ul&gt;&quot;; r.bien.forEach(function (x) { html += &quot;&lt;li&gt;✅ &quot; + esc(x) + &quot;&lt;/li&gt;&quot;; }); html += &quot;&lt;/ul&gt;&quot;; }
+    if (r.consejo) html += &#x27;&lt;div class=&quot;t-card cons&quot;&gt;&lt;b&gt;💡 Consejo clave&lt;/b&gt;&lt;span&gt;&#x27; + esc(r.consejo) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
+    if (r.datos.length) { html += &#x27;&lt;details&gt;&lt;summary&gt;Datos medidos&lt;/summary&gt;&lt;dl class=&quot;t-datos&quot;&gt;&#x27;; r.datos.forEach(function (d) { html += &quot;&lt;div&gt;&lt;dt&gt;&quot; + esc(d[0]) + &quot;&lt;/dt&gt;&lt;dd&gt;&quot; + esc(d[1]) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot;; }); html += &quot;&lt;/dl&gt;&lt;/details&gt;&quot;; }
+    q(&quot;.t-fb&quot;).innerHTML = html; ver(&quot;resultado&quot;); q(&quot;.t-res&quot;).scrollTop = 0;
+    hablar(r.etiqueta + &quot;. &quot; + (r.corregir[0] ? &quot;Lo principal: &quot; + r.corregir[0].c : &quot;Sigue así.&quot;));
+    guardar(r, tipo, blob, fr, mini, cv);
+  }
+
+  function aJpeg(canvas) { return new Promise(function (ok) { canvas.toBlob(ok, &quot;image/jpeg&quot;, 0.85); }); }
+  function guardar(r, tipo, blob, fr, mini, cv) {
+    var est = q(&quot;.t-guard&quot;); est.innerHTML = &quot;💾 Guardando en tu cuenta (privado)…&quot;;
+    var original = fr || mini, pasos = [];
+    if (tipo === &quot;foto&quot;) pasos.push(original ? aJpeg(original) : Promise.resolve(null)); else pasos.push(Promise.resolve(blob), mini ? aJpeg(mini) : (original ? aJpeg(original) : Promise.resolve(null)));
+    Promise.all(pasos).then(function (b) {
+      var f = new FormData();
+      f.append(&quot;tarea_id&quot;, ctx.tarea || &quot;&quot;); f.append(&quot;ejercicio&quot;, ctx.nombre); f.append(&quot;tipo&quot;, tipo); f.append(&quot;puntuacion&quot;, r.puntuacion == null ? &quot;&quot; : r.puntuacion);
+      f.append(&quot;feedback&quot;, JSON.stringify({ etiqueta: r.etiqueta, bien: r.bien, corregir: r.corregir, consejo: r.consejo, avisos: r.avisos, vista: r.vista, perfil: r.perfil }));
+      f.append(&quot;metricas&quot;, JSON.stringify({ datos: r.datos, fotogramas: r.fotogramas }));
+      if (b[0]) f.append(&quot;archivo&quot;, new File([b[0]], tipo === &quot;foto&quot; ? &quot;foto.jpg&quot; : &quot;video.&quot; + (/mp4/.test(b[0].type) ? &quot;mp4&quot; : &quot;webm&quot;), { type: b[0].type || (tipo === &quot;foto&quot; ? &quot;image/jpeg&quot; : &quot;video/webm&quot;) }));
+      if (tipo === &quot;video&quot; &amp;&amp; b[1]) f.append(&quot;miniatura&quot;, new File([b[1]], &quot;mini.jpg&quot;, { type: &quot;image/jpeg&quot; }));
+      return fetch(URL_GUARDAR, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }).then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); });
+    }).then(function (x) {
+      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = &#x27;✅ Guardado en privado · &lt;a href=&quot;&#x27; + URL_LISTA + &#x27;&quot;&gt;Ver mis ejecuciones&lt;/a&gt;&#x27;;
+      else throw new Error((x[1] &amp;&amp; x[1].error) || &quot;Error al guardar&quot;);
+    }).catch(function (e) { est.innerHTML = &#x27;⚠️ No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, cv); }; });
+  }
+})();
+</code></pre></section><section id="f_ejec"><h2>templates/ejecuciones.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_nav.html&quot; import barra_nav %}
+{% block titulo %}Mis ejecuciones · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;←&lt;/a&gt;
+  &lt;div&gt;&lt;h1&gt;Mis ejecuciones&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Fotos y vídeos de tu técnica, solo visibles para ti.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+{% for f in filas %}
+&lt;article class=&quot;tarjeta ej&quot;&gt;
+  {% if f.tipo == &#x27;video&#x27; and f.url %}
+    &lt;video controls playsinline preload=&quot;metadata&quot; {% if f.url_mini %}poster=&quot;{{ f.url_mini }}&quot;{% endif %} src=&quot;{{ f.url }}&quot;&gt;&lt;/video&gt;
+  {% elif f.url_mini %}&lt;img src=&quot;{{ f.url_mini }}&quot; alt=&quot;Tu ejecución de {{ f.ejercicio }}&quot; loading=&quot;lazy&quot;&gt;{% endif %}
+  &lt;div class=&quot;ej-fila&quot;&gt;&lt;b&gt;{{ f.ejercicio }}&lt;/b&gt;&lt;span class=&quot;ej-punt p{{ (f.puntuacion or 0) // 25 }}&quot;&gt;{{ f.puntuacion if f.puntuacion is not none else &quot;–&quot; }}&lt;/span&gt;&lt;/div&gt;
+  &lt;p class=&quot;suave ej-meta&quot;&gt;{{ f.fecha_txt }} · {{ &#x27;🎥 Vídeo&#x27; if f.tipo == &#x27;video&#x27; else &#x27;📷 Foto&#x27; }} · {{ f.feedback.get(&#x27;etiqueta&#x27;, &#x27;&#x27;) }}&lt;/p&gt;
+  {% if f.feedback.get(&#x27;corregir&#x27;) %}
+  &lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.corregir %}&lt;li&gt;⚠️ &lt;b&gt;{{ x.t }}:&lt;/b&gt; {{ x.c }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;
+  {% endif %}
+  {% if f.feedback.get(&#x27;bien&#x27;) %}
+  &lt;details&gt;&lt;summary&gt;Lo que hacías bien&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.bien %}&lt;li&gt;✅ {{ x }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
+  {% endif %}
+  {% if f.feedback.get(&#x27;consejo&#x27;) %}&lt;p class=&quot;ej-cons&quot;&gt;💡 {{ f.feedback.consejo }}&lt;/p&gt;{% endif %}
+  &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;borrar_ejecucion&#x27;, eid=f.id) }}&quot; onsubmit=&quot;return confirm(&#x27;¿Borrar esta ejecución?&#x27;)&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec ej-borrar&quot;&gt;Borrar&lt;/button&gt;&lt;/form&gt;
+&lt;/article&gt;
+{% else %}
+&lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no has guardado ninguna. En una sesión, pulsa «📸 Técnica» durante un ejercicio.&lt;/p&gt;
+{% endfor %}
+&lt;style&gt;
+  .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
+  .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
+  .ej video, .ej img { width:100%; max-height:42dvh; object-fit:contain; border-radius:12px; background:#000; margin-bottom:6px; }
+  .ej-fila { display:flex; justify-content:space-between; align-items:center; gap:8px; } .ej-punt { font:800 1rem var(--tit); padding:2px 10px; border-radius:20px; background:var(--acento-claro); color:var(--acento-osc); }
+  .ej-punt.p3, .ej-punt.p4 { background:#c9f0dc; color:#14633f; } .ej-punt.p0, .ej-punt.p1 { background:#ffe0dc; color:#8a3a2f; }
+  .ej-meta { margin:2px 0 6px; font-size:.82rem; } .ej-lista { margin:4px 0; padding:0; list-style:none; display:grid; gap:4px; font-size:.88rem; }
+  .ej-cons { background:var(--mango-claro, #fff1cf); border-radius:10px; padding:8px 10px; font-size:.86rem; margin:6px 0; }
+  .ej-borrar { padding:6px 14px; font-size:.85rem; margin-top:4px; }
+&lt;/style&gt;
+{% endblock %}
+{% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
 </code></pre></section></body>
 </html>

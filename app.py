@@ -31,6 +31,7 @@ def yt_embed(url, inicio=None, fin=None):
         q.append("end=%d" % int(fin))
     return "https://www.youtube-nocookie.com/embed/%s?%s" % (m.group(1), "&".join(q))
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024   # fotos y vídeos cortos de la ejecución
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_PUBLISHABLE_KEY"]
@@ -434,6 +435,105 @@ def perfil():
     e = estado_plan(c)
     cuenta = primero(c.table("usuarios").select("*").eq("id", session["user_id"]).execute().data) or {}
     return render_template("perfil.html", correo=cuenta.get("correo"), **e)
+
+
+# ---------- Ejecuciones: fotos y vídeos de la técnica, en un almacén privado de Supabase ----------
+BUCKET = "ejecuciones"
+MIMES_OK = {"image/jpeg": "jpg", "video/webm": "webm", "video/mp4": "mp4", "video/quicktime": "mov"}
+
+
+def _storage(metodo, ruta, **kw):
+    """Llamada a Supabase Storage actuando como el usuario conectado (así se aplican sus políticas)."""
+    import httpx
+    cab = {"Authorization": "Bearer " + session["access_token"], "apikey": SUPABASE_KEY}
+    cab.update(kw.pop("headers", {}))
+    return httpx.request(metodo, f"{SUPABASE_URL}/storage/v1/{ruta}", headers=cab, timeout=60, **kw)
+
+
+def _subir(archivo, carpeta_ext=None):
+    """Sube un archivo al almacén privado; devuelve su ruta o None."""
+    if not archivo or not archivo.filename:
+        return None
+    mime = (archivo.mimetype or "").split(";")[0]
+    if mime not in MIMES_OK:
+        raise ValueError("Tipo de archivo no permitido.")
+    datos = archivo.read()
+    ruta = f"{session['user_id']}/{int(time.time() * 1000)}-{os.urandom(3).hex()}.{MIMES_OK[mime]}"
+    r = _storage("POST", f"object/{BUCKET}/{ruta}", content=datos, headers={"Content-Type": mime})
+    if r.status_code >= 300:
+        raise RuntimeError("No se pudo subir el archivo (%s)." % r.status_code)
+    return ruta
+
+
+def _firmar(ruta, segundos=3600):
+    if not ruta:
+        return None
+    try:
+        r = _storage("POST", f"object/sign/{BUCKET}/{ruta}", json={"expiresIn": segundos})
+        if r.status_code < 300:
+            return f"{SUPABASE_URL}/storage/v1{r.json()['signedURL']}"
+    except Exception:
+        pass
+    return None
+
+
+@app.route("/ejecucion/guardar", methods=["POST"])
+@login_required
+def guardar_ejecucion():
+    import json as _json
+    tipo = request.form.get("tipo")
+    if tipo not in ("foto", "video"):
+        return {"ok": False, "error": "Tipo no válido."}, 400
+    try:
+        pr = (request.form.get("puntuacion") or "").strip()
+        punt = max(0, min(100, int(float(pr)))) if pr else None
+        feedback = _json.loads(request.form.get("feedback") or "{}")
+        metricas = _json.loads(request.form.get("metricas") or "{}")
+        tarea_id = int(request.form["tarea_id"]) if request.form.get("tarea_id", "").isdigit() else None
+    except (ValueError, TypeError):
+        return {"ok": False, "error": "Datos no válidos."}, 400
+    archivo = miniatura = None
+    try:
+        archivo = _subir(request.files.get("archivo"))
+        miniatura = _subir(request.files.get("miniatura")) if tipo == "video" else None
+    except (ValueError, RuntimeError) as e:
+        return {"ok": False, "error": str(e)}, 400
+    except Exception:
+        return {"ok": False, "error": "No se pudo guardar el archivo."}, 502
+    fila = {"tarea_id": tarea_id, "ejercicio": (request.form.get("ejercicio") or "Ejercicio")[:200], "tipo": tipo,
+            "archivo": archivo, "miniatura": miniatura, "puntuacion": punt, "feedback": feedback, "metricas": metricas}
+    nueva = db().table("ejecuciones").insert(fila).execute().data
+    return {"ok": True, "id": nueva[0]["id"] if nueva else None}
+
+
+@app.route("/ejecuciones")
+@login_required
+def ejecuciones():
+    filas = (db().table("ejecuciones").select("*").order("fecha", desc=True).limit(24).execute().data)
+    for f in filas:
+        f["url"] = _firmar(f["archivo"])
+        f["url_mini"] = _firmar(f["miniatura"]) if f["tipo"] == "video" else f["url"]
+        try:
+            f["fecha_txt"] = parse_fecha(f["fecha"]).strftime("%d/%m/%Y")
+        except Exception:
+            f["fecha_txt"] = ""
+    return render_template("ejecuciones.html", filas=filas)
+
+
+@app.route("/ejecucion/<int:eid>/borrar", methods=["POST"])
+@login_required
+def borrar_ejecucion(eid):
+    fila = primero(db().table("ejecuciones").select("archivo, miniatura").eq("id", eid).execute().data)
+    if fila:
+        rutas = [x for x in (fila["archivo"], fila["miniatura"]) if x]
+        if rutas:
+            try:
+                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": rutas})
+            except Exception:
+                pass
+        db().table("ejecuciones").delete().eq("id", eid).execute()
+        flash("Ejecución borrada.")
+    return redirect(url_for("ejecuciones"))
 
 
 @app.route("/progreso")

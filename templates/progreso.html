@@ -18,7 +18,7 @@
   <div id="g2" class="grafica" role="img" aria-label="Evolución de tu puntuación y planes" hidden></div>
 </div>
 
-<h2 class="reg-tit">Registro de sesiones</h2>
+<h2 class="reg-tit">Registro de sesiones <a class="reg-link" href="{{ url_for('ejecuciones') }}">📸 Mis ejecuciones</a></h2>
 <ol class="registro" id="registro">
   {% for s in sesiones|reverse %}
   <li data-n="{{ s.n }}" class="d{{ s.dificultad }}">
@@ -35,6 +35,7 @@
 <script src="{{ url_for('static', filename='progreso.js') }}"></script>
 
 <style>
+  .reg-link { float:right; font-size:.8rem; font-weight:600; text-decoration:none; color:var(--acento); }
   body.fijo { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
   body.fijo main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:84px; }
   .resumen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
