@@ -1613,7 +1613,7 @@ gunicorn&gt;=22.0
 {% block contenido %}
 &lt;div class=&quot;cal-cab&quot;&gt;
   &lt;a class=&quot;cal-volver&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Volver al plan&quot;&gt;←&lt;/a&gt;
-  &lt;div&gt;&lt;h1&gt;Calendario&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Toca una sesión y luego el día al que quieras moverla. Cada sesión solo se puede mover dentro de su semana.&lt;/p&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;h1&gt;Calendario&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana.&lt;/p&gt;&lt;/div&gt;
 &lt;/div&gt;
 
 &lt;div class=&quot;cal&quot; id=&quot;cal&quot;&gt;
@@ -1665,6 +1665,10 @@ gunicorn&gt;=22.0
   .chip.toca, .chip.atrasada, .chip.bloqueada { background:var(--acento-claro); color:var(--acento-osc); cursor:pointer; }
   .chip.atrasada { background:#ffe0dc; color:#8a3a2f; }
   .chip.hecha { background:#c9f0dc; color:#14633f; }
+  .chip.toca, .chip.atrasada, .chip.bloqueada { touch-action:none; user-select:none; -webkit-user-select:none; }
+  .chip.arrastrando { opacity:.35; }
+  .fantasma { position:fixed; z-index:50; pointer-events:none; width:56px; transform:translate(-50%,-60%) scale(1.15); box-shadow:0 8px 20px rgba(0,0,0,.3); border-radius:10px; }
+  .modo .cel.encima { border:2px solid var(--acento); background:var(--acento-claro); transform:scale(1.05); }
   .chip.sel { outline:3px solid var(--texto); transform:scale(1.06); }
   .modo .cel.valido { border:2px dashed var(--acento); cursor:pointer; background:var(--acento-claro); }
   .modo .cel:not(.valido):not(.origen) { opacity:.45; }
@@ -1729,6 +1733,48 @@ gunicorn&gt;=22.0
   });
   cal.addEventListener(&quot;keydown&quot;, function (e) { if ((e.key === &quot;Enter&quot; || e.key === &quot; &quot;) &amp;&amp; e.target.classList.contains(&quot;cel&quot;)) { e.preventDefault(); e.target.click(); } });
   document.getElementById(&quot;cancelar&quot;).onclick = limpiar;
+
+  // Arrastrar y soltar (ratón y táctil): se mueve un poco y empieza el arrastre; si no, vale el toque.
+  var arr = null, ignorarClick = false;
+  function celdaEn(x, y) { var el = document.elementFromPoint(x, y); return el &amp;&amp; el.closest ? el.closest(&quot;.cel&quot;) : null; }
+  function marcarEncima(c) {
+    Array.prototype.forEach.call(cal.querySelectorAll(&quot;.cel.encima&quot;), function (o) { o.classList.remove(&quot;encima&quot;); });
+    if (c &amp;&amp; c.classList.contains(&quot;valido&quot;)) c.classList.add(&quot;encima&quot;);
+  }
+  function finArrastre() {
+    if (!arr) return;
+    if (arr.fantasma) arr.fantasma.remove();
+    arr.chip.classList.remove(&quot;arrastrando&quot;); marcarEncima(null); arr = null;
+  }
+  cal.addEventListener(&quot;pointerdown&quot;, function (e) {
+    var chip = e.target.closest(&quot;.chip&quot;);
+    if (!chip || chip.classList.contains(&quot;hecha&quot;) || (e.pointerType === &quot;mouse&quot; &amp;&amp; e.button !== 0)) return;
+    arr = { chip: chip, x: e.clientX, y: e.clientY, activo: false, fantasma: null, id: e.pointerId };
+  });
+  window.addEventListener(&quot;pointermove&quot;, function (e) {
+    if (!arr || e.pointerId !== arr.id) return;
+    if (!arr.activo) {
+      if (Math.abs(e.clientX - arr.x) + Math.abs(e.clientY - arr.y) &lt; 8) return;
+      arr.activo = true; elegir(arr.chip); aviso.hidden = true;
+      arr.chip.classList.add(&quot;arrastrando&quot;);
+      arr.fantasma = arr.chip.cloneNode(true); arr.fantasma.className = &quot;chip toca fantasma&quot;;
+      document.body.appendChild(arr.fantasma);
+    }
+    e.preventDefault();
+    arr.fantasma.style.left = e.clientX + &quot;px&quot;; arr.fantasma.style.top = e.clientY + &quot;px&quot;;
+    marcarEncima(celdaEn(e.clientX, e.clientY));
+  }, { passive: false });
+  window.addEventListener(&quot;pointerup&quot;, function (e) {
+    if (!arr || e.pointerId !== arr.id) return;
+    var activo = arr.activo, c = activo ? celdaEn(e.clientX, e.clientY) : null;
+    finArrastre();
+    if (!activo) return;
+    ignorarClick = true; setTimeout(function () { ignorarClick = false; }, 0);
+    if (c &amp;&amp; c.classList.contains(&quot;valido&quot;)) mover(c.dataset.fecha);
+    else { if (c &amp;&amp; !c.classList.contains(&quot;origen&quot;)) msg(&quot;Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior.&quot;); limpiar(); }
+  });
+  window.addEventListener(&quot;pointercancel&quot;, function () { if (arr &amp;&amp; arr.activo) limpiar(); finArrastre(); });
+  cal.addEventListener(&quot;click&quot;, function (e) { if (ignorarClick) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 })();
 &lt;/script&gt;
 {% endblock %}

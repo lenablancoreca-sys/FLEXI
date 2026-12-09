@@ -5,7 +5,7 @@
 {% block contenido %}
 <div class="cal-cab">
   <a class="cal-volver" href="{{ url_for('inicio') }}" aria-label="Volver al plan">←</a>
-  <div><h1>Calendario</h1><p class="suave">Toca una sesión y luego el día al que quieras moverla. Cada sesión solo se puede mover dentro de su semana.</p></div>
+  <div><h1>Calendario</h1><p class="suave">Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana.</p></div>
 </div>
 
 <div class="cal" id="cal">
@@ -57,6 +57,10 @@
   .chip.toca, .chip.atrasada, .chip.bloqueada { background:var(--acento-claro); color:var(--acento-osc); cursor:pointer; }
   .chip.atrasada { background:#ffe0dc; color:#8a3a2f; }
   .chip.hecha { background:#c9f0dc; color:#14633f; }
+  .chip.toca, .chip.atrasada, .chip.bloqueada { touch-action:none; user-select:none; -webkit-user-select:none; }
+  .chip.arrastrando { opacity:.35; }
+  .fantasma { position:fixed; z-index:50; pointer-events:none; width:56px; transform:translate(-50%,-60%) scale(1.15); box-shadow:0 8px 20px rgba(0,0,0,.3); border-radius:10px; }
+  .modo .cel.encima { border:2px solid var(--acento); background:var(--acento-claro); transform:scale(1.05); }
   .chip.sel { outline:3px solid var(--texto); transform:scale(1.06); }
   .modo .cel.valido { border:2px dashed var(--acento); cursor:pointer; background:var(--acento-claro); }
   .modo .cel:not(.valido):not(.origen) { opacity:.45; }
@@ -121,6 +125,48 @@
   });
   cal.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("cel")) { e.preventDefault(); e.target.click(); } });
   document.getElementById("cancelar").onclick = limpiar;
+
+  // Arrastrar y soltar (ratón y táctil): se mueve un poco y empieza el arrastre; si no, vale el toque.
+  var arr = null, ignorarClick = false;
+  function celdaEn(x, y) { var el = document.elementFromPoint(x, y); return el && el.closest ? el.closest(".cel") : null; }
+  function marcarEncima(c) {
+    Array.prototype.forEach.call(cal.querySelectorAll(".cel.encima"), function (o) { o.classList.remove("encima"); });
+    if (c && c.classList.contains("valido")) c.classList.add("encima");
+  }
+  function finArrastre() {
+    if (!arr) return;
+    if (arr.fantasma) arr.fantasma.remove();
+    arr.chip.classList.remove("arrastrando"); marcarEncima(null); arr = null;
+  }
+  cal.addEventListener("pointerdown", function (e) {
+    var chip = e.target.closest(".chip");
+    if (!chip || chip.classList.contains("hecha") || (e.pointerType === "mouse" && e.button !== 0)) return;
+    arr = { chip: chip, x: e.clientX, y: e.clientY, activo: false, fantasma: null, id: e.pointerId };
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (!arr || e.pointerId !== arr.id) return;
+    if (!arr.activo) {
+      if (Math.abs(e.clientX - arr.x) + Math.abs(e.clientY - arr.y) < 8) return;
+      arr.activo = true; elegir(arr.chip); aviso.hidden = true;
+      arr.chip.classList.add("arrastrando");
+      arr.fantasma = arr.chip.cloneNode(true); arr.fantasma.className = "chip toca fantasma";
+      document.body.appendChild(arr.fantasma);
+    }
+    e.preventDefault();
+    arr.fantasma.style.left = e.clientX + "px"; arr.fantasma.style.top = e.clientY + "px";
+    marcarEncima(celdaEn(e.clientX, e.clientY));
+  }, { passive: false });
+  window.addEventListener("pointerup", function (e) {
+    if (!arr || e.pointerId !== arr.id) return;
+    var activo = arr.activo, c = activo ? celdaEn(e.clientX, e.clientY) : null;
+    finArrastre();
+    if (!activo) return;
+    ignorarClick = true; setTimeout(function () { ignorarClick = false; }, 0);
+    if (c && c.classList.contains("valido")) mover(c.dataset.fecha);
+    else { if (c && !c.classList.contains("origen")) msg("Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior."); limpiar(); }
+  });
+  window.addEventListener("pointercancel", function () { if (arr && arr.activo) limpiar(); finArrastre(); });
+  cal.addEventListener("click", function (e) { if (ignorarClick) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 })();
 </script>
 {% endblock %}
