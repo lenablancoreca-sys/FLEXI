@@ -1240,8 +1240,8 @@ gunicorn&gt;=22.0
     &lt;p class=&quot;m-priv&quot;&gt;La foto se analiza en tu móvil y no se guarda ni se envía.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;Empezar cuenta atrás de 10 s&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Prefiero elegir a mano&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-cuenta&quot;&gt;&lt;video playsinline muted&gt;&lt;/video&gt;&lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;p&gt;Midiendo…&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-cuenta&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;&lt;button type=&quot;button&quot; class=&quot;m-ahora&quot;&gt;📸 Hacer la foto ya&lt;/button&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;img class=&quot;m-foto-prev&quot; alt=&quot;Foto hecha&quot;&gt;&lt;p&gt;📸 Foto hecha. Midiendo… (la primera vez puede tardar unos segundos)&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;
     &lt;div class=&quot;m-gauge&quot; aria-label=&quot;Distancia entre manos&quot;&gt;&lt;div class=&quot;m-g-verde&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-ambar&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;div class=&quot;m-g-leyenda&quot;&gt;&lt;span&gt;Se agarran&lt;/span&gt;&lt;span&gt;Rozan&lt;/span&gt;&lt;span&gt;Lejos&lt;/span&gt;&lt;/div&gt;
@@ -1255,7 +1255,7 @@ gunicorn&gt;=22.0
     &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;La medición es poco fiable (poca luz o te ve mal). Mejor repite la foto.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;Usar este resultado&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;Repetir la foto&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;
+  &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-det&quot;&gt;&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-repetir&quot;&gt;Intentarlo otra vez&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-mano2&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
 &lt;/div&gt;
@@ -1269,6 +1269,10 @@ gunicorn&gt;=22.0
   #med button.sec { color:#fff; border-color:#fff; }
   .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .m-cuenta { position:relative; } .m-cuenta video { width:100%; max-height:calc(100dvh - 40px); object-fit:cover; border-radius:14px; transform:scaleX(-1); background:#000; }
+  .m-ahora { position:absolute; left:12px; right:12px; bottom:12px; background:rgba(0,0,0,.55); }
+  .m-foto-prev { width:100%; max-height:55dvh; object-fit:contain; border-radius:12px; animation:flash .5s; }
+  @keyframes flash { from { filter:brightness(4); } to { filter:none; } }
+  .m-det { font-size:.7rem !important; opacity:.6; word-break:break-word; }
   .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 9rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
   .m-res { gap:6px !important; }
   .m-res canvas { width:100%; max-height:32dvh; object-fit:contain; border-radius:12px; background:#000; }
@@ -1930,7 +1934,7 @@ window.FlexiMedir = (function () {
     function ver(estado) { ov.dataset.estado = estado; }
     function parar() { clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
-    function error(msg) { parar(); q(&quot;.m-msg&quot;).textContent = msg; ver(&quot;error&quot;); }
+    function error(msg, det) { parar(); q(&quot;.m-msg&quot;).textContent = msg; q(&quot;.m-det&quot;).textContent = det ? &quot;Detalle técnico: &quot; + det : &quot;&quot;; ver(&quot;error&quot;); }
     q(&quot;.m-pasos&quot;).textContent = T.pasos; ver(&quot;intro&quot;); ov.hidden = false;
     q(&quot;.m-cerrar&quot;).onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-mano&quot;), function (b) { b.onclick = cerrar; });
@@ -1947,11 +1951,16 @@ window.FlexiMedir = (function () {
         timer = setInterval(function () {
           n--; q(&quot;.m-num&quot;).textContent = n &gt; 0 ? n : &quot;📸&quot;;
           if (n &gt; 0 &amp;&amp; n &lt;= 5) { hablar(String(n)); pitar(660); }
-          if (n === 0) { clearInterval(timer); pitar(990); capturar(); }
+          if (n === 0) disparar();
         }, 1000);
-      }).catch(function () { error(&quot;No he podido abrir la cámara. Revisa el permiso o elige la respuesta a mano.&quot;); });
+      }).catch(function (e) { error(&quot;No he podido abrir la cámara. Revisa el permiso o elige la respuesta a mano.&quot;, e &amp;&amp; (e.name + &quot; &quot; + e.message)); });
     }
 
+    function disparar() {
+      clearInterval(timer);
+      try { pitar(990); capturar(); } catch (e) { error(&quot;No se ha podido hacer la foto.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); }
+    }
+    q(&quot;.m-ahora&quot;).onclick = disparar;
     function foto() {
       var c = document.createElement(&quot;canvas&quot;), w = video.videoWidth || 640, h = video.videoHeight || 480;
       c.width = w; c.height = h; c.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h); return c;
@@ -1961,7 +1970,9 @@ window.FlexiMedir = (function () {
       (function otra() {
         fotos.push(foto()); i++;
         if (i &lt; NFOTOS) return setTimeout(otra, GAP);
-        parar(); ver(&quot;analiza&quot;); analizar(fotos);
+        parar(); var u = fotos[Math.floor(NFOTOS / 2)];
+        cv.width = u.width; cv.height = u.height; cv.getContext(&quot;2d&quot;).drawImage(u, 0, 0);
+        q(&quot;.m-foto-prev&quot;).src = cv.toDataURL(&quot;image/jpeg&quot;, .7); ver(&quot;analiza&quot;); analizar(fotos);
       })();
     }
     function analizar(fotos) {
@@ -1977,7 +1988,7 @@ window.FlexiMedir = (function () {
         cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext(&quot;2d&quot;).drawImage(mejor.f, 0, 0);
         dibujar(cv, mejor.r, cfg.tipo);
         mostrar(mejor.r, buenos.length, res.length, luz, cal);
-      }).catch(function () { error(&quot;No se ha podido analizar la foto (¿sin conexión?). Elige la respuesta a mano.&quot;); });
+      }).catch(function (e) { error(&quot;No se ha podido analizar la foto (¿sin conexión?). Elige la respuesta a mano.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
     }
     function mostrar(r, validos, total, luz, cal) {
       var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], u = UMBRALES[cfg.tipo];

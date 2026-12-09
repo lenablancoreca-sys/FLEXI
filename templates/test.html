@@ -33,8 +33,8 @@
     <p class="m-priv">La foto se analiza en tu móvil y no se guarda ni se envía.</p>
     <button type="button" class="m-empezar">Empezar cuenta atrás de 10 s</button>
     <button type="button" class="sec m-mano">Prefiero elegir a mano</button></div>
-  <div class="m-caja m-cuenta"><video playsinline muted></video><div class="m-num"></div></div>
-  <div class="m-caja m-analiza"><p>Midiendo…</p></div>
+  <div class="m-caja m-cuenta"><video playsinline muted autoplay></video><div class="m-num"></div><button type="button" class="m-ahora">📸 Hacer la foto ya</button></div>
+  <div class="m-caja m-analiza"><img class="m-foto-prev" alt="Foto hecha"><p>📸 Foto hecha. Midiendo… (la primera vez puede tardar unos segundos)</p></div>
   <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p>
     <div class="m-gauge" aria-label="Distancia entre manos"><div class="m-g-verde"></div><div class="m-g-ambar"></div><div class="m-g-marca"></div></div>
     <div class="m-g-leyenda"><span>Se agarran</span><span>Rozan</span><span>Lejos</span></div>
@@ -48,7 +48,7 @@
     <p class="m-aviso-cal" hidden>La medición es poco fiable (poca luz o te ve mal). Mejor repite la foto.</p>
     <button type="button" class="m-usar">Usar este resultado</button>
     <button type="button" class="sec m-repetir">Repetir la foto</button></div>
-  <div class="m-caja m-err"><p class="m-msg"></p>
+  <div class="m-caja m-err"><p class="m-msg"></p><p class="m-det"></p>
     <button type="button" class="m-repetir">Intentarlo otra vez</button>
     <button type="button" class="sec m-mano2">Elegir a mano</button></div>
 </div>
@@ -62,6 +62,10 @@
   #med button.sec { color:#fff; border-color:#fff; }
   .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .m-cuenta { position:relative; } .m-cuenta video { width:100%; max-height:calc(100dvh - 40px); object-fit:cover; border-radius:14px; transform:scaleX(-1); background:#000; }
+  .m-ahora { position:absolute; left:12px; right:12px; bottom:12px; background:rgba(0,0,0,.55); }
+  .m-foto-prev { width:100%; max-height:55dvh; object-fit:contain; border-radius:12px; animation:flash .5s; }
+  @keyframes flash { from { filter:brightness(4); } to { filter:none; } }
+  .m-det { font-size:.7rem !important; opacity:.6; word-break:break-word; }
   .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 9rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
   .m-res { gap:6px !important; }
   .m-res canvas { width:100%; max-height:32dvh; object-fit:contain; border-radius:12px; background:#000; }

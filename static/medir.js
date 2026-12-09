@@ -79,7 +79,7 @@ window.FlexiMedir = (function () {
     function ver(estado) { ov.dataset.estado = estado; }
     function parar() { clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
-    function error(msg) { parar(); q(".m-msg").textContent = msg; ver("error"); }
+    function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
     q(".m-pasos").textContent = T.pasos; ver("intro"); ov.hidden = false;
     q(".m-cerrar").onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(".m-mano"), function (b) { b.onclick = cerrar; });
@@ -96,11 +96,16 @@ window.FlexiMedir = (function () {
         timer = setInterval(function () {
           n--; q(".m-num").textContent = n > 0 ? n : "📸";
           if (n > 0 && n <= 5) { hablar(String(n)); pitar(660); }
-          if (n === 0) { clearInterval(timer); pitar(990); capturar(); }
+          if (n === 0) disparar();
         }, 1000);
-      }).catch(function () { error("No he podido abrir la cámara. Revisa el permiso o elige la respuesta a mano."); });
+      }).catch(function (e) { error("No he podido abrir la cámara. Revisa el permiso o elige la respuesta a mano.", e && (e.name + " " + e.message)); });
     }
 
+    function disparar() {
+      clearInterval(timer);
+      try { pitar(990); capturar(); } catch (e) { error("No se ha podido hacer la foto.", e && (e.name + ": " + e.message)); }
+    }
+    q(".m-ahora").onclick = disparar;
     function foto() {
       var c = document.createElement("canvas"), w = video.videoWidth || 640, h = video.videoHeight || 480;
       c.width = w; c.height = h; c.getContext("2d").drawImage(video, 0, 0, w, h); return c;
@@ -110,7 +115,9 @@ window.FlexiMedir = (function () {
       (function otra() {
         fotos.push(foto()); i++;
         if (i < NFOTOS) return setTimeout(otra, GAP);
-        parar(); ver("analiza"); analizar(fotos);
+        parar(); var u = fotos[Math.floor(NFOTOS / 2)];
+        cv.width = u.width; cv.height = u.height; cv.getContext("2d").drawImage(u, 0, 0);
+        q(".m-foto-prev").src = cv.toDataURL("image/jpeg", .7); ver("analiza"); analizar(fotos);
       })();
     }
     function analizar(fotos) {
@@ -126,7 +133,7 @@ window.FlexiMedir = (function () {
         cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
         dibujar(cv, mejor.r, cfg.tipo);
         mostrar(mejor.r, buenos.length, res.length, luz, cal);
-      }).catch(function () { error("No se ha podido analizar la foto (¿sin conexión?). Elige la respuesta a mano."); });
+      }).catch(function (e) { error("No se ha podido analizar la foto (¿sin conexión?). Elige la respuesta a mano.", e && (e.name + ": " + e.message)); });
     }
     function mostrar(r, validos, total, luz, cal) {
       var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], u = UMBRALES[cfg.tipo];
