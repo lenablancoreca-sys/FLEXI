@@ -514,6 +514,28 @@ def test_empezar():
     return redirect(url_for("test_paso", n=1))
 
 
+def altura_usuario():
+    try:
+        f = primero(db().table("usuarios").select("altura_cm").eq("id", session["user_id"]).execute().data) or {}
+        return f.get("altura_cm")
+    except Exception:
+        return None
+
+
+@app.route("/perfil/altura", methods=["POST"])
+@login_required
+def guardar_altura():
+    """Guarda la altura (cm) del usuario; la usa la medición con cámara para pasar de píxeles a centímetros."""
+    try:
+        cm = int(request.form.get("altura", ""))
+    except ValueError:
+        return {"ok": False}, 400
+    if not 100 <= cm <= 230:
+        return {"ok": False}, 400
+    db().table("usuarios").update({"altura_cm": cm}).eq("id", session["user_id"]).execute()
+    return {"ok": True}
+
+
 @app.route("/test/<int:n>", methods=["GET", "POST"])
 @login_required
 def test_paso(n):
@@ -561,7 +583,7 @@ def test_paso(n):
         return finalizar_test(preguntas, estado)
 
     return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
-                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None)
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None, altura=altura_usuario() if medir else None)
 
 
 def finalizar_test(preguntas, estado):
