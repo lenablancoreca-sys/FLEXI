@@ -25,18 +25,20 @@ window.FlexiMedir = (function () {
     };
     var recta = function (a, b) { var g = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; g = Math.abs(g); return Math.min(g, 180 - g); };
     var hi = P(L.HI), hd = P(L.HD), ci = P(L.CI), cd = P(L.CD), ei = P(L.EI), ed = P(L.ED), mi = P(L.MI), md = P(L.MD);
-    var vis = Math.min(hi.v, hd.v, ci.v, cd.v, mi.v, md.v);
-    if (vis < 0.5) return { ok: false, motivo: "No se ve bien tu cuerpo entero. Aléjate un poco o busca más luz." };
+    // Solo hacen falta hombros y manos; las caderas son opcionales (si no se ven, la escala sale del ancho de hombros).
+    var vis = Math.min(hi.v, hd.v, mi.v, md.v);
+    var ancho_h = dist(hi, hd);
+    if (ancho_h < ancho * 0.03) return { ok: false, motivo: "No distingo bien tus hombros. Acércate un poco al móvil." };
     var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
-    var torso = dist(hs, cm);
-    if (torso < alto * 0.12) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco." };
-    var di = P(L.DI), dd = P(L.DD), A = di.v >= 0.4 ? di : mi, B = dd.v >= 0.4 ? dd : md;
+    var caderas = Math.min(ci.v, cd.v) >= 0.3 && cm.y > hs.y;
+    var torso = caderas ? dist(hs, cm) : ancho_h * 1.25;     // el torso mide ~1,25 veces el ancho de hombros
+    var di = P(L.DI), dd = P(L.DD), A = di.v >= 0.3 ? di : mi, B = dd.v >= 0.3 ? dd : md;
     var altoA = A.y < B.y;                     // A es la mano de arriba
     var arriba = altoA ? A : B;
-    if (arriba.y > hs.y + 0.45 * torso) return { ok: false, motivo: "No veo que lleves un brazo por arriba. Repite la foto." };
+    var postura = arriba.y <= hs.y + 0.45 * torso;   // con las manos juntas en la espalda, la de arriba queda al menos hasta media espalda
     var r = dist(A, B) / torso, puntos = r <= u.agarran ? 3 : (r <= u.rozan ? 2 : 1);
     var codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
-    return { ok: true, puntos: puntos, valor: r, vis: vis, torso: torso,
+    return { ok: true, puntos: puntos, valor: r, vis: vis, torso: torso, postura: postura, caderas: caderas,
       codoArriba: Math.round(altoA ? codoI : codoD), codoAbajo: Math.round(altoA ? codoD : codoI),
       incHombros: recta(hi, hd), incCaderas: recta(ci, cd), manos: [A, B],
       pts: { HI: hi, HD: hd, EI: ei, ED: ed, MI: mi, MD: md, CI: ci, CD: cd } };
@@ -50,8 +52,9 @@ window.FlexiMedir = (function () {
     return s / n;
   }
   function calidad(mejor, validos, total, luz) {
-    if (mejor.vis >= 0.8 && luz >= 70 && validos >= 3) return "Alta";
-    if (mejor.vis >= 0.65 && luz >= 45 && validos >= 2) return "Media";
+    if (!mejor.postura) return "Baja";
+    if (mejor.vis >= 0.7 && luz >= 60 && validos >= 3) return "Alta";
+    if (mejor.vis >= 0.4 && validos >= 2) return "Media";
     return "Baja";
   }
 
@@ -128,7 +131,8 @@ window.FlexiMedir = (function () {
       seq.then(function () {
         var buenos = res.filter(function (x) { return x.r.ok; });
         if (!buenos.length) { hablar("No he podido medir. Repite la foto."); return error(res[res.length - 1].r.motivo); }
-        var mejor = buenos.reduce(function (a, b) { return b.r.valor < a.r.valor ? b : a; });   // el intento con las manos más juntas
+        buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
+        var mejor = buenos[Math.floor((buenos.length - 1) / 2)];   // la foto "mediana": evita quedarse con un fallo puntual del detector
         var luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz);
         cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
         dibujar(cv, mejor.r, cfg.tipo);

@@ -1252,7 +1252,7 @@ gunicorn&gt;=22.0
       &lt;div&gt;&lt;dt&gt;Hombros inclinados&lt;/dt&gt;&lt;dd class=&quot;m-d-hombros&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
       &lt;div class=&quot;m-cal-fila&quot;&gt;&lt;dt&gt;Calidad de la medición&lt;/dt&gt;&lt;dd class=&quot;m-d-cal&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
     &lt;/dl&gt;
-    &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;La medición es poco fiable (poca luz o te ve mal). Mejor repite la foto.&lt;/p&gt;
+    &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;La medición es poco fiable, pero puedes usarla igualmente o repetir la foto.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;Usar este resultado&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;Repetir la foto&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-det&quot;&gt;&lt;/p&gt;
@@ -1880,18 +1880,20 @@ window.FlexiMedir = (function () {
     };
     var recta = function (a, b) { var g = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; g = Math.abs(g); return Math.min(g, 180 - g); };
     var hi = P(L.HI), hd = P(L.HD), ci = P(L.CI), cd = P(L.CD), ei = P(L.EI), ed = P(L.ED), mi = P(L.MI), md = P(L.MD);
-    var vis = Math.min(hi.v, hd.v, ci.v, cd.v, mi.v, md.v);
-    if (vis &lt; 0.5) return { ok: false, motivo: &quot;No se ve bien tu cuerpo entero. Aléjate un poco o busca más luz.&quot; };
+    // Solo hacen falta hombros y manos; las caderas son opcionales (si no se ven, la escala sale del ancho de hombros).
+    var vis = Math.min(hi.v, hd.v, mi.v, md.v);
+    var ancho_h = dist(hi, hd);
+    if (ancho_h &lt; ancho * 0.03) return { ok: false, motivo: &quot;No distingo bien tus hombros. Acércate un poco al móvil.&quot; };
     var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
-    var torso = dist(hs, cm);
-    if (torso &lt; alto * 0.12) return { ok: false, motivo: &quot;Estás demasiado lejos. Acércate un poco.&quot; };
-    var di = P(L.DI), dd = P(L.DD), A = di.v &gt;= 0.4 ? di : mi, B = dd.v &gt;= 0.4 ? dd : md;
+    var caderas = Math.min(ci.v, cd.v) &gt;= 0.3 &amp;&amp; cm.y &gt; hs.y;
+    var torso = caderas ? dist(hs, cm) : ancho_h * 1.25;     // el torso mide ~1,25 veces el ancho de hombros
+    var di = P(L.DI), dd = P(L.DD), A = di.v &gt;= 0.3 ? di : mi, B = dd.v &gt;= 0.3 ? dd : md;
     var altoA = A.y &lt; B.y;                     // A es la mano de arriba
     var arriba = altoA ? A : B;
-    if (arriba.y &gt; hs.y + 0.45 * torso) return { ok: false, motivo: &quot;No veo que lleves un brazo por arriba. Repite la foto.&quot; };
+    var postura = arriba.y &lt;= hs.y + 0.45 * torso;   // con las manos juntas en la espalda, la de arriba queda al menos hasta media espalda
     var r = dist(A, B) / torso, puntos = r &lt;= u.agarran ? 3 : (r &lt;= u.rozan ? 2 : 1);
     var codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
-    return { ok: true, puntos: puntos, valor: r, vis: vis, torso: torso,
+    return { ok: true, puntos: puntos, valor: r, vis: vis, torso: torso, postura: postura, caderas: caderas,
       codoArriba: Math.round(altoA ? codoI : codoD), codoAbajo: Math.round(altoA ? codoD : codoI),
       incHombros: recta(hi, hd), incCaderas: recta(ci, cd), manos: [A, B],
       pts: { HI: hi, HD: hd, EI: ei, ED: ed, MI: mi, MD: md, CI: ci, CD: cd } };
@@ -1905,8 +1907,9 @@ window.FlexiMedir = (function () {
     return s / n;
   }
   function calidad(mejor, validos, total, luz) {
-    if (mejor.vis &gt;= 0.8 &amp;&amp; luz &gt;= 70 &amp;&amp; validos &gt;= 3) return &quot;Alta&quot;;
-    if (mejor.vis &gt;= 0.65 &amp;&amp; luz &gt;= 45 &amp;&amp; validos &gt;= 2) return &quot;Media&quot;;
+    if (!mejor.postura) return &quot;Baja&quot;;
+    if (mejor.vis &gt;= 0.7 &amp;&amp; luz &gt;= 60 &amp;&amp; validos &gt;= 3) return &quot;Alta&quot;;
+    if (mejor.vis &gt;= 0.4 &amp;&amp; validos &gt;= 2) return &quot;Media&quot;;
     return &quot;Baja&quot;;
   }
 
@@ -1983,7 +1986,8 @@ window.FlexiMedir = (function () {
       seq.then(function () {
         var buenos = res.filter(function (x) { return x.r.ok; });
         if (!buenos.length) { hablar(&quot;No he podido medir. Repite la foto.&quot;); return error(res[res.length - 1].r.motivo); }
-        var mejor = buenos.reduce(function (a, b) { return b.r.valor &lt; a.r.valor ? b : a; });   // el intento con las manos más juntas
+        buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
+        var mejor = buenos[Math.floor((buenos.length - 1) / 2)];   // la foto &quot;mediana&quot;: evita quedarse con un fallo puntual del detector
         var luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz);
         cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext(&quot;2d&quot;).drawImage(mejor.f, 0, 0);
         dibujar(cv, mejor.r, cfg.tipo);
