@@ -32,14 +32,15 @@
   <div class="m-caja m-intro"><h2>📷 Medir con la cámara</h2><p class="m-pasos"></p>
     <label class="m-alt">Tu altura <input type="number" class="m-altura" inputmode="numeric" min="100" max="230" placeholder="170"> cm</label>
     <p class="m-alt-aviso" hidden>Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.</p>
-    <p class="m-priv">Las imágenes se analizan en tu móvil y no se guardan ni se envían. La altura se guarda en tu perfil.</p>
+    <p class="m-priv">Las imágenes se analizan en tu móvil. Al usar el resultado, la foto se guarda en tu cuenta (solo tú la ves) para que puedas comparar tu evolución. Tu altura también se guarda en tu perfil.</p>
     <button type="button" class="m-empezar">Empezar</button>
+    <button type="button" class="sec m-cam"></button>
     <button type="button" class="sec m-mano">Prefiero elegir a mano</button></div>
   <div class="m-caja m-carga"><p>⏳ Preparando el detector…<br><small>La primera vez descarga unos 40 MB y puede tardar un poco.</small></p></div>
   <div class="m-caja m-cuenta">
     <div class="m-vwrap"><video playsinline muted autoplay></video><canvas class="m-live"></canvas><div class="m-num"></div></div>
     <p class="m-estado"></p>
-    <button type="button" class="sec m-ahora">📸 Hacer la foto ya</button></div>
+    <div class="m-botones"><button type="button" class="sec m-ahora">📸 Hacer la foto ya</button><button type="button" class="sec m-cam"></button></div></div>
   <div class="m-caja m-analiza"><img class="m-foto-prev" alt="Foto hecha"><p>📸 Foto hecha. Midiendo…</p></div>
   <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p><p class="m-medida"></p>
     <div class="m-gauge"><div class="m-g1"></div><div class="m-g2"></div><div class="m-g3"></div><div class="m-g-marca"></div></div>
@@ -66,6 +67,8 @@
   .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .m-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
   .m-vwrap video, .m-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+  .m-vwrap.trasera video, .m-vwrap.trasera canvas { transform:none; }
+  .m-botones { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
   .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
   .m-estado { text-align:center; font-weight:700; } .m-estado[data-e=ok] { color:#3ccf91; } .m-estado[data-e=manos] { color:#ffb627; } .m-estado[data-e=no] { color:#ff6b57; }
   .m-foto-prev { width:100%; max-height:55dvh; object-fit:contain; border-radius:12px; animation:flash .5s; }
@@ -93,6 +96,12 @@
     });
     FlexiMedir.iniciar({ tipo: "{{ medir }}", opciones: ops, altura: {{ altura or 'null' }},
       guardarAltura: function (cm) { var f = new FormData(); f.append("altura", cm); fetch("{{ url_for('guardar_altura') }}", { method: "POST", body: f, credentials: "same-origin" }); },
+      guardar: function (blob, m) {
+        if (!blob) return Promise.resolve();
+        var f = new FormData(); f.append("pregunta_id", "{{ pregunta_id }}"); f.append("archivo", blob, "test.jpg");
+        f.append("puntos", m.puntos); f.append("valor", m.valor); f.append("texto", m.texto || ""); f.append("datos", JSON.stringify(m.datos || []));
+        return fetch("{{ url_for('guardar_foto_test') }}", { method: "POST", body: f, credentials: "same-origin" }).catch(function () {});
+      },
       elegir: function (v) { document.querySelector('input[name=opcion][value="' + v + '"]').click(); } });
   };
 </script>

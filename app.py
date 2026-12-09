@@ -536,6 +536,41 @@ def borrar_ejecucion(eid):
     return redirect(url_for("ejecuciones"))
 
 
+@app.route("/fotos-test")
+@login_required
+def fotos_test():
+    """Fotos de los tests agrupadas por pregunta, para comparar la evolución."""
+    c = db()
+    filas = (c.table("mediciones_test").select("*").not_.is_("evaluacion_id", "null")
+             .order("fecha").execute().data)
+    preg = {p["id"]: p["cuerpo"] for p in c.table("preguntas").select("id, cuerpo").execute().data}
+    grupos = {}
+    for f in filas:
+        f["url"] = _firmar(f["archivo"])
+        try:
+            f["fecha_txt"] = parse_fecha(f["fecha"]).strftime("%d/%m/%Y")
+        except Exception:
+            f["fecha_txt"] = ""
+        grupos.setdefault(f["pregunta_id"], []).append(f)
+    lista = [{"pregunta": preg.get(pid, "Pregunta %s" % pid), "fotos": fs} for pid, fs in sorted(grupos.items())]
+    return render_template("fotos_test.html", grupos=lista)
+
+
+@app.route("/fotos-test/<int:mid>/borrar", methods=["POST"])
+@login_required
+def borrar_foto_test(mid):
+    fila = primero(db().table("mediciones_test").select("archivo").eq("id", mid).execute().data)
+    if fila:
+        if fila["archivo"]:
+            try:
+                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": [fila["archivo"]]})
+            except Exception:
+                pass
+        db().table("mediciones_test").delete().eq("id", mid).execute()
+        flash("Foto borrada.")
+    return redirect(url_for("fotos_test"))
+
+
 @app.route("/progreso")
 @login_required
 def progreso():
@@ -636,6 +671,50 @@ def guardar_altura():
     return {"ok": True}
 
 
+@app.route("/test/foto", methods=["POST"])
+@login_required
+def guardar_foto_test():
+    """Guarda (en privado) la foto con la que se midió una pregunta del test."""
+    import json as _json
+    estado = estado_test()
+    try:
+        pid = int(request.form["pregunta_id"])
+        if pid not in MEDIBLES:
+            raise ValueError
+        puntos = int(request.form["puntos"]) if (request.form.get("puntos") or "").lstrip("-").isdigit() else None
+        valor = float(request.form["valor"]) if request.form.get("valor") else None
+        datos = _json.loads(request.form.get("datos") or "[]")
+    except (ValueError, TypeError, KeyError):
+        return {"ok": False, "error": "Datos no válidos."}, 400
+    try:
+        ruta = _subir(request.files.get("archivo"))
+    except (ValueError, RuntimeError) as e:
+        return {"ok": False, "error": str(e)}, 400
+    except Exception:
+        return {"ok": False, "error": "No se pudo guardar la foto."}, 502
+    if not ruta:
+        return {"ok": False, "error": "Falta la foto."}, 400
+    c = db()
+    fila = c.table("mediciones_test").insert({
+        "pregunta_id": pid, "archivo": ruta, "puntos": puntos, "valor": valor,
+        "texto": (request.form.get("texto") or "")[:200], "datos": datos}).execute().data
+    nueva = fila[0]["id"] if fila else None
+    fotos = estado.setdefault("fotos", {})
+    anterior = fotos.get(str(pid))
+    if anterior and nueva:          # se repitió la pregunta: la foto anterior ya no sirve
+        try:
+            vieja = c.table("mediciones_test").select("archivo").eq("id", anterior).execute().data
+            c.table("mediciones_test").delete().eq("id", anterior).execute()
+            if vieja and vieja[0].get("archivo"):
+                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": [vieja[0]["archivo"]]})
+        except Exception:
+            pass
+    if nueva:
+        fotos[str(pid)] = nueva
+        session.modified = True
+    return {"ok": True, "id": nueva}
+
+
 @app.route("/test/<int:n>", methods=["GET", "POST"])
 @login_required
 def test_paso(n):
@@ -683,7 +762,8 @@ def test_paso(n):
         return finalizar_test(preguntas, estado)
 
     return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
-                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None, altura=altura_usuario() if medir else None)
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None, altura=altura_usuario() if medir else None,
+                           pregunta_id=None if es_objetivo else p["id"])
 
 
 def finalizar_test(preguntas, estado):
@@ -718,6 +798,12 @@ def finalizar_test(preguntas, estado):
     for r in respuestas:
         r["evaluacion_id"] = evaluacion["id"]
     c.table("respuestas_evaluacion").insert(respuestas).execute()
+    ids_fotos = [i for i in (estado.get("fotos") or {}).values() if i]
+    if ids_fotos:
+        try:
+            c.table("mediciones_test").update({"evaluacion_id": evaluacion["id"]}).in_("id", ids_fotos).execute()
+        except Exception:
+            pass
     session.pop("test", None)
     return redirect(url_for("resultado", evaluacion_id=evaluacion["id"]))
 

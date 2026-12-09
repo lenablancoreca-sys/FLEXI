@@ -18,7 +18,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a><a href="#f_fotos">templates/fotos_test.html</a><a href="#f_mig">009_mediciones_test.sql</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
 import re
 import time
@@ -557,6 +557,41 @@ def borrar_ejecucion(eid):
     return redirect(url_for(&quot;ejecuciones&quot;))
 
 
+@app.route(&quot;/fotos-test&quot;)
+@login_required
+def fotos_test():
+    &quot;&quot;&quot;Fotos de los tests agrupadas por pregunta, para comparar la evolución.&quot;&quot;&quot;
+    c = db()
+    filas = (c.table(&quot;mediciones_test&quot;).select(&quot;*&quot;).not_.is_(&quot;evaluacion_id&quot;, &quot;null&quot;)
+             .order(&quot;fecha&quot;).execute().data)
+    preg = {p[&quot;id&quot;]: p[&quot;cuerpo&quot;] for p in c.table(&quot;preguntas&quot;).select(&quot;id, cuerpo&quot;).execute().data}
+    grupos = {}
+    for f in filas:
+        f[&quot;url&quot;] = _firmar(f[&quot;archivo&quot;])
+        try:
+            f[&quot;fecha_txt&quot;] = parse_fecha(f[&quot;fecha&quot;]).strftime(&quot;%d/%m/%Y&quot;)
+        except Exception:
+            f[&quot;fecha_txt&quot;] = &quot;&quot;
+        grupos.setdefault(f[&quot;pregunta_id&quot;], []).append(f)
+    lista = [{&quot;pregunta&quot;: preg.get(pid, &quot;Pregunta %s&quot; % pid), &quot;fotos&quot;: fs} for pid, fs in sorted(grupos.items())]
+    return render_template(&quot;fotos_test.html&quot;, grupos=lista)
+
+
+@app.route(&quot;/fotos-test/&lt;int:mid&gt;/borrar&quot;, methods=[&quot;POST&quot;])
+@login_required
+def borrar_foto_test(mid):
+    fila = primero(db().table(&quot;mediciones_test&quot;).select(&quot;archivo&quot;).eq(&quot;id&quot;, mid).execute().data)
+    if fila:
+        if fila[&quot;archivo&quot;]:
+            try:
+                _storage(&quot;DELETE&quot;, f&quot;object/{BUCKET}&quot;, json={&quot;prefixes&quot;: [fila[&quot;archivo&quot;]]})
+            except Exception:
+                pass
+        db().table(&quot;mediciones_test&quot;).delete().eq(&quot;id&quot;, mid).execute()
+        flash(&quot;Foto borrada.&quot;)
+    return redirect(url_for(&quot;fotos_test&quot;))
+
+
 @app.route(&quot;/progreso&quot;)
 @login_required
 def progreso():
@@ -657,6 +692,50 @@ def guardar_altura():
     return {&quot;ok&quot;: True}
 
 
+@app.route(&quot;/test/foto&quot;, methods=[&quot;POST&quot;])
+@login_required
+def guardar_foto_test():
+    &quot;&quot;&quot;Guarda (en privado) la foto con la que se midió una pregunta del test.&quot;&quot;&quot;
+    import json as _json
+    estado = estado_test()
+    try:
+        pid = int(request.form[&quot;pregunta_id&quot;])
+        if pid not in MEDIBLES:
+            raise ValueError
+        puntos = int(request.form[&quot;puntos&quot;]) if (request.form.get(&quot;puntos&quot;) or &quot;&quot;).lstrip(&quot;-&quot;).isdigit() else None
+        valor = float(request.form[&quot;valor&quot;]) if request.form.get(&quot;valor&quot;) else None
+        datos = _json.loads(request.form.get(&quot;datos&quot;) or &quot;[]&quot;)
+    except (ValueError, TypeError, KeyError):
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Datos no válidos.&quot;}, 400
+    try:
+        ruta = _subir(request.files.get(&quot;archivo&quot;))
+    except (ValueError, RuntimeError) as e:
+        return {&quot;ok&quot;: False, &quot;error&quot;: str(e)}, 400
+    except Exception:
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;No se pudo guardar la foto.&quot;}, 502
+    if not ruta:
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Falta la foto.&quot;}, 400
+    c = db()
+    fila = c.table(&quot;mediciones_test&quot;).insert({
+        &quot;pregunta_id&quot;: pid, &quot;archivo&quot;: ruta, &quot;puntos&quot;: puntos, &quot;valor&quot;: valor,
+        &quot;texto&quot;: (request.form.get(&quot;texto&quot;) or &quot;&quot;)[:200], &quot;datos&quot;: datos}).execute().data
+    nueva = fila[0][&quot;id&quot;] if fila else None
+    fotos = estado.setdefault(&quot;fotos&quot;, {})
+    anterior = fotos.get(str(pid))
+    if anterior and nueva:          # se repitió la pregunta: la foto anterior ya no sirve
+        try:
+            vieja = c.table(&quot;mediciones_test&quot;).select(&quot;archivo&quot;).eq(&quot;id&quot;, anterior).execute().data
+            c.table(&quot;mediciones_test&quot;).delete().eq(&quot;id&quot;, anterior).execute()
+            if vieja and vieja[0].get(&quot;archivo&quot;):
+                _storage(&quot;DELETE&quot;, f&quot;object/{BUCKET}&quot;, json={&quot;prefixes&quot;: [vieja[0][&quot;archivo&quot;]]})
+        except Exception:
+            pass
+    if nueva:
+        fotos[str(pid)] = nueva
+        session.modified = True
+    return {&quot;ok&quot;: True, &quot;id&quot;: nueva}
+
+
 @app.route(&quot;/test/&lt;int:n&gt;&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
 @login_required
 def test_paso(n):
@@ -704,7 +783,8 @@ def test_paso(n):
         return finalizar_test(preguntas, estado)
 
     return render_template(&quot;test.html&quot;, n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
-                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None, altura=altura_usuario() if medir else None)
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None, altura=altura_usuario() if medir else None,
+                           pregunta_id=None if es_objetivo else p[&quot;id&quot;])
 
 
 def finalizar_test(preguntas, estado):
@@ -739,6 +819,12 @@ def finalizar_test(preguntas, estado):
     for r in respuestas:
         r[&quot;evaluacion_id&quot;] = evaluacion[&quot;id&quot;]
     c.table(&quot;respuestas_evaluacion&quot;).insert(respuestas).execute()
+    ids_fotos = [i for i in (estado.get(&quot;fotos&quot;) or {}).values() if i]
+    if ids_fotos:
+        try:
+            c.table(&quot;mediciones_test&quot;).update({&quot;evaluacion_id&quot;: evaluacion[&quot;id&quot;]}).in_(&quot;id&quot;, ids_fotos).execute()
+        except Exception:
+            pass
     session.pop(&quot;test&quot;, None)
     return redirect(url_for(&quot;resultado&quot;, evaluacion_id=evaluacion[&quot;id&quot;]))
 
@@ -815,6 +901,7 @@ if __name__ == &quot;__main__&quot;:
 supabase&gt;=2.10
 python-dotenv&gt;=1.0
 gunicorn&gt;=22.0
+httpx&gt;=0.27
 </code></pre></section>
 <section id="f2"><h2>templates/base.html</h2><pre><code>&lt;!doctype html&gt;
 &lt;html lang=&quot;es&quot;&gt;
@@ -1179,11 +1266,13 @@ gunicorn&gt;=22.0
     &lt;p class=&quot;t-priv&quot;&gt;La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;t-foto&quot;&gt;📷 Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;t-video&quot;&gt;🎥 Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-carga&quot;&gt;&lt;p&gt;⏳ Preparando el detector…&lt;br&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-cuenta&quot;&gt;
     &lt;div class=&quot;t-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;t-live&quot;&gt;&lt;/canvas&gt;&lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;🔴 Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;p class=&quot;t-estado&quot;&gt;&lt;/p&gt;&lt;/div&gt;
+    &lt;p class=&quot;t-estado&quot;&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-analiza&quot;&gt;&lt;p&gt;🔎 Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-res&quot;&gt;
     &lt;canvas hidden&gt;&lt;/canvas&gt;
@@ -1207,6 +1296,7 @@ gunicorn&gt;=22.0
   .t-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .t-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
   .t-vwrap video, .t-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+  .t-vwrap.trasera video, .t-vwrap.trasera canvas { transform:none; }
   .t-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
   .t-rec { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.6); padding:4px 10px; border-radius:20px; font-weight:700; font-size:.85rem; }
   .t-estado { text-align:center; font-weight:700; } .t-estado[data-e=ok] { color:#3ccf91; } .t-estado[data-e=no] { color:#ff6b57; }
@@ -1252,7 +1342,7 @@ gunicorn&gt;=22.0
   &lt;div id=&quot;g2&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Evolución de tu puntuación y planes&quot; hidden&gt;&lt;/div&gt;
 &lt;/div&gt;
 
-&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;📸 Mis ejecuciones&lt;/a&gt;&lt;/h2&gt;
+&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;📸 Mis ejecuciones&lt;/a&gt; &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;fotos_test&#x27;) }}&quot;&gt;🖼️ Fotos de tests&lt;/a&gt;&lt;/h2&gt;
 &lt;ol class=&quot;registro&quot; id=&quot;registro&quot;&gt;
   {% for s in sesiones|reverse %}
   &lt;li data-n=&quot;{{ s.n }}&quot; class=&quot;d{{ s.dificultad }}&quot;&gt;
@@ -1421,14 +1511,15 @@ gunicorn&gt;=22.0
   &lt;div class=&quot;m-caja m-intro&quot;&gt;&lt;h2&gt;📷 Medir con la cámara&lt;/h2&gt;&lt;p class=&quot;m-pasos&quot;&gt;&lt;/p&gt;
     &lt;label class=&quot;m-alt&quot;&gt;Tu altura &lt;input type=&quot;number&quot; class=&quot;m-altura&quot; inputmode=&quot;numeric&quot; min=&quot;100&quot; max=&quot;230&quot; placeholder=&quot;170&quot;&gt; cm&lt;/label&gt;
     &lt;p class=&quot;m-alt-aviso&quot; hidden&gt;Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.&lt;/p&gt;
-    &lt;p class=&quot;m-priv&quot;&gt;Las imágenes se analizan en tu móvil y no se guardan ni se envían. La altura se guarda en tu perfil.&lt;/p&gt;
+    &lt;p class=&quot;m-priv&quot;&gt;Las imágenes se analizan en tu móvil. Al usar el resultado, la foto se guarda en tu cuenta (solo tú la ves) para que puedas comparar tu evolución. Tu altura también se guarda en tu perfil.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;Empezar&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Prefiero elegir a mano&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;p&gt;⏳ Preparando el detector…&lt;br&gt;&lt;small&gt;La primera vez descarga unos 40 MB y puede tardar un poco.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-cuenta&quot;&gt;
     &lt;div class=&quot;m-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;m-live&quot;&gt;&lt;/canvas&gt;&lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;p class=&quot;m-estado&quot;&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec m-ahora&quot;&gt;📸 Hacer la foto ya&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-botones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-ahora&quot;&gt;📸 Hacer la foto ya&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;img class=&quot;m-foto-prev&quot; alt=&quot;Foto hecha&quot;&gt;&lt;p&gt;📸 Foto hecha. Midiendo…&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-medida&quot;&gt;&lt;/p&gt;
     &lt;div class=&quot;m-gauge&quot;&gt;&lt;div class=&quot;m-g1&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g2&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g3&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
@@ -1455,6 +1546,8 @@ gunicorn&gt;=22.0
   .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .m-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
   .m-vwrap video, .m-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+  .m-vwrap.trasera video, .m-vwrap.trasera canvas { transform:none; }
+  .m-botones { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
   .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
   .m-estado { text-align:center; font-weight:700; } .m-estado[data-e=ok] { color:#3ccf91; } .m-estado[data-e=manos] { color:#ffb627; } .m-estado[data-e=no] { color:#ff6b57; }
   .m-foto-prev { width:100%; max-height:55dvh; object-fit:contain; border-radius:12px; animation:flash .5s; }
@@ -1482,6 +1575,12 @@ gunicorn&gt;=22.0
     });
     FlexiMedir.iniciar({ tipo: &quot;{{ medir }}&quot;, opciones: ops, altura: {{ altura or &#x27;null&#x27; }},
       guardarAltura: function (cm) { var f = new FormData(); f.append(&quot;altura&quot;, cm); fetch(&quot;{{ url_for(&#x27;guardar_altura&#x27;) }}&quot;, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }); },
+      guardar: function (blob, m) {
+        if (!blob) return Promise.resolve();
+        var f = new FormData(); f.append(&quot;pregunta_id&quot;, &quot;{{ pregunta_id }}&quot;); f.append(&quot;archivo&quot;, blob, &quot;test.jpg&quot;);
+        f.append(&quot;puntos&quot;, m.puntos); f.append(&quot;valor&quot;, m.valor); f.append(&quot;texto&quot;, m.texto || &quot;&quot;); f.append(&quot;datos&quot;, JSON.stringify(m.datos || []));
+        return fetch(&quot;{{ url_for(&#x27;guardar_foto_test&#x27;) }}&quot;, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }).catch(function () {});
+      },
       elegir: function (v) { document.querySelector(&#x27;input[name=opcion][value=&quot;&#x27; + v + &#x27;&quot;]&#x27;).click(); } });
   };
 &lt;/script&gt;
@@ -2275,10 +2374,23 @@ window.FlexiMedir = (function () {
   function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
 
+  /* ---------- cámara delantera / trasera ---------- */
+  var CAM = {
+    get: function () { try { return localStorage.getItem(&quot;flexi_cam&quot;) === &quot;environment&quot; ? &quot;environment&quot; : &quot;user&quot;; } catch (e) { return &quot;user&quot;; } },
+    set: function (v) { try { localStorage.setItem(&quot;flexi_cam&quot;, v); } catch (e) {} },
+    alternar: function () { var n = CAM.get() === &quot;user&quot; ? &quot;environment&quot; : &quot;user&quot;; CAM.set(n); return n; },
+    abrir: function (lado) {
+      var base = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      var pedir = function (fm) { var v = { width: base.width, height: base.height }; if (fm) v.facingMode = fm; return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); };
+      return pedir({ ideal: lado }).catch(function (e) { if (e &amp;&amp; e.name === &quot;NotAllowedError&quot;) throw e; return pedir(null); });
+    },
+    etiqueta: function () { return CAM.get() === &quot;user&quot; ? &quot;🔄 Usar cámara trasera&quot; : &quot;🔄 Usar cámara delantera&quot;; }
+  };
+
   /* ---------- pantalla ---------- */
   function iniciar(cfg) {            // cfg: {tipo, opciones:[{puntos,texto,valor}], altura, guardarAltura(cm), elegir(valor)}
     var T = TESTS[cfg.tipo], ov = document.getElementById(&quot;med&quot;), q = function (s) { return ov.querySelector(s); };
-    var video = q(&quot;video&quot;), live = q(&quot;.m-live&quot;), cv = q(&quot;.m-res canvas&quot;), stream = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = &quot;&quot;;
+    var video = q(&quot;video&quot;), live = q(&quot;.m-live&quot;), cv = q(&quot;.m-res canvas&quot;), stream = null, original = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = &quot;&quot;;
     var alturaIn = q(&quot;.m-altura&quot;);
     function ver(estado) { ov.dataset.estado = estado; }
     function parar() { clearInterval(timer); bucle = false; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
@@ -2289,6 +2401,11 @@ window.FlexiMedir = (function () {
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-mano&quot;), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-repetir&quot;), function (b) { b.onclick = empezar; });
     q(&quot;.m-empezar&quot;).onclick = empezar;
+    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) { b.textContent = CAM.etiqueta(); }); }
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) {
+      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot;) empezar(); };
+    });
+    etiquetasCam();
     q(&quot;.m-ahora&quot;).onclick = function () { clearInterval(timer); capturar(); };
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
 
@@ -2304,9 +2421,11 @@ window.FlexiMedir = (function () {
       ver(&quot;carga&quot;);
       var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
       listo.then(function () {
-        return navigator.mediaDevices.getUserMedia({ video: { facingMode: &quot;user&quot;, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        return CAM.abrir(CAM.get());
       }).then(function (s) {
         stream = s; video.srcObject = s;
+        var frontal = CAM.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
+        q(&quot;.m-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam();
         return video.play().catch(function () {}).then(function () { return esperarVideo(); });
       }).then(function () {
         var w = video.videoWidth || 640, hh = video.videoHeight || 480;
@@ -2371,6 +2490,7 @@ window.FlexiMedir = (function () {
       buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
       var mejor = buenos[Math.floor((buenos.length - 1) / 2)];      // fotograma mediano: robusto ante fallos puntuales
       var sd = desviacion(buenos.map(function (x) { return x.r.valor; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
+      original = mejor.f;
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext(&quot;2d&quot;).drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
       mostrar(mejor.r, buenos.length, res.length, luz, cal);
@@ -2387,7 +2507,16 @@ window.FlexiMedir = (function () {
       [1, 2, 3].forEach(function (n) { var e = q(&quot;.m-g&quot; + n); e.style.width = anchos[n - 1] + &quot;%&quot;; e.style.background = col[n - 1]; q(&quot;.m-l&quot; + n).textContent = g.textos[n - 1]; });
       q(&quot;.m-g-marca&quot;).style.left = pc(r.valor) + &quot;%&quot;;
       q(&quot;.m-aviso-cal&quot;).hidden = cal !== &quot;Baja&quot;;
-      q(&quot;.m-usar&quot;).onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+      q(&quot;.m-usar&quot;).onclick = function () {
+        var btn = q(&quot;.m-usar&quot;), seguir = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+        if (!cfg.guardar) return seguir();
+        btn.disabled = true; btn.textContent = &quot;💾 Guardando foto…&quot;;
+        var lim = setTimeout(function () { btn.disabled = false; btn.textContent = &quot;Usar este resultado&quot;; seguir(); }, 8000), listo = false;
+        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.textContent = &quot;Usar este resultado&quot;; seguir(); };
+        (original || cv).toBlob(function (b) {
+          try { Promise.resolve(cfg.guardar(b, { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras })).then(fin, fin); } catch (e) { fin(); }
+        }, &quot;image/jpeg&quot;, 0.85);
+      };
       hablar(&quot;Medido. &quot; + (op ? op.texto : &quot;&quot;)); ver(&quot;resultado&quot;);
     }
   }
@@ -2411,7 +2540,7 @@ window.FlexiMedir = (function () {
     if (r.cajas) { c.strokeStyle = &quot;#ff6b57&quot;; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
-    util: { dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { camara: CAM, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
 </code></pre></section><section id="f_tec"><h2>static/tecnica.js</h2><pre><code>/* FLEXI · revisión de la técnica de cada ejercicio con la cámara (foto o vídeo).
    Usa MediaPipe Pose (a través de medir.js) en el propio móvil y reglas por tipo de ejercicio.
@@ -2724,6 +2853,11 @@ window.FlexiTecnica = (function () {
     ver(&quot;intro&quot;); ov.hidden = false;
     if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});
   };
+  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) { b.textContent = M.camara.etiqueta(); }); }
+  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) {
+    b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot; &amp;&amp; q(&quot;.t-rec&quot;).hidden) empezar(modo); };
+  });
+  etiquetasCam();
   q(&quot;.t-cerrar&quot;).onclick = cerrar; q(&quot;.t-fin&quot;).onclick = cerrar;
   q(&quot;.t-foto&quot;).onclick = function () { empezar(&quot;foto&quot;); };
   q(&quot;.t-video&quot;).onclick = function () { empezar(&quot;video&quot;); };
@@ -2734,8 +2868,11 @@ window.FlexiTecnica = (function () {
     parar(); modo = m; ver(&quot;carga&quot;);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí.&quot;);
     var listo = window.FlexiMedir._detect ? Promise.resolve() : M.cargar(false);
-    listo.then(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: &quot;user&quot;, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); })
-      .then(function (s) { stream = s; video.srcObject = s; return video.play().catch(function () {}).then(esperarVideo); })
+    listo.then(function () { return M.camara.abrir(M.camara.get()); })
+      .then(function (s) {
+        stream = s; video.srcObject = s;
+        var frontal = M.camara.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
+        q(&quot;.t-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam(); return video.play().catch(function () {}).then(esperarVideo); })
       .then(function () {
         var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(&quot;.t-vwrap&quot;), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
         var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + &quot;px&quot;; caja.style.height = ancho * h / w + &quot;px&quot;;
@@ -2890,5 +3027,66 @@ window.FlexiTecnica = (function () {
 &lt;/style&gt;
 {% endblock %}
 {% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
+</code></pre></section><section id="f_fotos"><h2>templates/fotos_test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
+{% from &quot;_nav.html&quot; import barra_nav %}
+{% block titulo %}Fotos de mis tests · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;←&lt;/a&gt;
+  &lt;div&gt;&lt;h1&gt;Fotos de mis tests&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Las fotos con las que se midió cada pregunta, para comparar tu evolución. Solo las ves tú.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+{% for g in grupos %}
+&lt;article class=&quot;tarjeta ft&quot;&gt;
+  &lt;h2&gt;{{ g.pregunta }}&lt;/h2&gt;
+  {% if g.fotos|length &gt; 1 %}
+  {% set a = g.fotos[0] %}{% set b = g.fotos[-1] %}
+  &lt;div class=&quot;ft-par&quot;&gt;
+    &lt;figure&gt;{% if a.url %}&lt;img src=&quot;{{ a.url }}&quot; alt=&quot;Primera foto&quot; loading=&quot;lazy&quot;&gt;{% endif %}&lt;figcaption&gt;Primera · {{ a.fecha_txt }}&lt;br&gt;&lt;b&gt;{{ a.texto }}&lt;/b&gt;&lt;/figcaption&gt;&lt;/figure&gt;
+    &lt;figure&gt;{% if b.url %}&lt;img src=&quot;{{ b.url }}&quot; alt=&quot;Última foto&quot; loading=&quot;lazy&quot;&gt;{% endif %}&lt;figcaption&gt;Última · {{ b.fecha_txt }}&lt;br&gt;&lt;b&gt;{{ b.texto }}&lt;/b&gt;&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;/div&gt;
+  {% if a.valor is not none and b.valor is not none %}&lt;p class=&quot;ft-dif&quot;&gt;Cambio en la medida: {{ &#x27;%+.1f&#x27; % (b.valor - a.valor) }}&lt;/p&gt;{% endif %}
+  {% endif %}
+  &lt;div class=&quot;ft-tira&quot;&gt;
+  {% for f in g.fotos %}
+    &lt;figure&gt;{% if f.url %}&lt;img src=&quot;{{ f.url }}&quot; alt=&quot;Foto del {{ f.fecha_txt }}&quot; loading=&quot;lazy&quot;&gt;{% endif %}
+      &lt;figcaption&gt;{{ f.fecha_txt }}&lt;br&gt;{{ f.texto }}&lt;/figcaption&gt;
+      &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;borrar_foto_test&#x27;, mid=f.id) }}&quot; onsubmit=&quot;return confirm(&#x27;¿Borrar esta foto?&#x27;)&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec ft-bor&quot;&gt;Borrar&lt;/button&gt;&lt;/form&gt;&lt;/figure&gt;
+  {% endfor %}
+  &lt;/div&gt;
+&lt;/article&gt;
+{% else %}
+&lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no hay fotos. Se guardan cuando mides una pregunta del test con la cámara y terminas el test.&lt;/p&gt;
+{% endfor %}
+&lt;style&gt;
+  .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
+  .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
+  .ft h2 { font-size:1rem; margin:0 0 8px; }
+  .ft figure { margin:0; } .ft img { width:100%; border-radius:10px; background:#000; aspect-ratio:3/4; object-fit:cover; }
+  .ft figcaption { font-size:.76rem; color:var(--suave); margin-top:3px; }
+  .ft-par { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .ft-dif { font-weight:700; margin:6px 0; font-size:.9rem; }
+  .ft-tira { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+  .ft-bor { padding:3px 8px; font-size:.72rem; margin-top:3px; }
+&lt;/style&gt;
+{% endblock %}
+{% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
+</code></pre></section><section id="f_mig"><h2>supabase/migrations/009_mediciones_test.sql</h2><pre><code>-- Fotos de las mediciones del test (privadas, ligadas a la evaluación) para comparar en el futuro.
+create table if not exists public.mediciones_test (
+  id bigint generated always as identity primary key,
+  usuario_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  pregunta_id bigint not null references public.preguntas(id) on delete cascade,
+  evaluacion_id bigint references public.evaluaciones(id) on delete set null,
+  fecha timestamptz not null default now(),
+  archivo text,
+  puntos smallint,
+  valor real,
+  texto text,
+  datos jsonb not null default &#x27;[]&#x27;::jsonb
+);
+create index if not exists mediciones_test_usuario on public.mediciones_test (usuario_id, pregunta_id, fecha desc);
+alter table public.mediciones_test enable row level security;
+create policy mediciones_test_select_propia on public.mediciones_test for select to authenticated using (usuario_id = auth.uid());
+create policy mediciones_test_insert_propia on public.mediciones_test for insert to authenticated with check (usuario_id = auth.uid());
+create policy mediciones_test_update_propia on public.mediciones_test for update to authenticated using (usuario_id = auth.uid());
+create policy mediciones_test_delete_propia on public.mediciones_test for delete to authenticated using (usuario_id = auth.uid());
+grant select, insert, update, delete on public.mediciones_test to authenticated;
 </code></pre></section></body>
 </html>

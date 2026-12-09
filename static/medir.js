@@ -233,10 +233,23 @@ window.FlexiMedir = (function () {
   function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
 
+  /* ---------- cámara delantera / trasera ---------- */
+  var CAM = {
+    get: function () { try { return localStorage.getItem("flexi_cam") === "environment" ? "environment" : "user"; } catch (e) { return "user"; } },
+    set: function (v) { try { localStorage.setItem("flexi_cam", v); } catch (e) {} },
+    alternar: function () { var n = CAM.get() === "user" ? "environment" : "user"; CAM.set(n); return n; },
+    abrir: function (lado) {
+      var base = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      var pedir = function (fm) { var v = { width: base.width, height: base.height }; if (fm) v.facingMode = fm; return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); };
+      return pedir({ ideal: lado }).catch(function (e) { if (e && e.name === "NotAllowedError") throw e; return pedir(null); });
+    },
+    etiqueta: function () { return CAM.get() === "user" ? "🔄 Usar cámara trasera" : "🔄 Usar cámara delantera"; }
+  };
+
   /* ---------- pantalla ---------- */
   function iniciar(cfg) {            // cfg: {tipo, opciones:[{puntos,texto,valor}], altura, guardarAltura(cm), elegir(valor)}
     var T = TESTS[cfg.tipo], ov = document.getElementById("med"), q = function (s) { return ov.querySelector(s); };
-    var video = q("video"), live = q(".m-live"), cv = q(".m-res canvas"), stream = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = "";
+    var video = q("video"), live = q(".m-live"), cv = q(".m-res canvas"), stream = null, original = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = "";
     var alturaIn = q(".m-altura");
     function ver(estado) { ov.dataset.estado = estado; }
     function parar() { clearInterval(timer); bucle = false; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
@@ -247,6 +260,11 @@ window.FlexiMedir = (function () {
     Array.prototype.forEach.call(ov.querySelectorAll(".m-mano"), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(".m-repetir"), function (b) { b.onclick = empezar; });
     q(".m-empezar").onclick = empezar;
+    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) { b.textContent = CAM.etiqueta(); }); }
+    Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) {
+      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta") empezar(); };
+    });
+    etiquetasCam();
     q(".m-ahora").onclick = function () { clearInterval(timer); capturar(); };
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
 
@@ -262,9 +280,11 @@ window.FlexiMedir = (function () {
       ver("carga");
       var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
       listo.then(function () {
-        return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        return CAM.abrir(CAM.get());
       }).then(function (s) {
         stream = s; video.srcObject = s;
+        var frontal = CAM.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
+        q(".m-vwrap").classList.toggle("trasera", !frontal); etiquetasCam();
         return video.play().catch(function () {}).then(function () { return esperarVideo(); });
       }).then(function () {
         var w = video.videoWidth || 640, hh = video.videoHeight || 480;
@@ -329,6 +349,7 @@ window.FlexiMedir = (function () {
       buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
       var mejor = buenos[Math.floor((buenos.length - 1) / 2)];      // fotograma mediano: robusto ante fallos puntuales
       var sd = desviacion(buenos.map(function (x) { return x.r.valor; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
+      original = mejor.f;
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
       mostrar(mejor.r, buenos.length, res.length, luz, cal);
@@ -345,7 +366,16 @@ window.FlexiMedir = (function () {
       [1, 2, 3].forEach(function (n) { var e = q(".m-g" + n); e.style.width = anchos[n - 1] + "%"; e.style.background = col[n - 1]; q(".m-l" + n).textContent = g.textos[n - 1]; });
       q(".m-g-marca").style.left = pc(r.valor) + "%";
       q(".m-aviso-cal").hidden = cal !== "Baja";
-      q(".m-usar").onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+      q(".m-usar").onclick = function () {
+        var btn = q(".m-usar"), seguir = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+        if (!cfg.guardar) return seguir();
+        btn.disabled = true; btn.textContent = "💾 Guardando foto…";
+        var lim = setTimeout(function () { btn.disabled = false; btn.textContent = "Usar este resultado"; seguir(); }, 8000), listo = false;
+        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.textContent = "Usar este resultado"; seguir(); };
+        (original || cv).toBlob(function (b) {
+          try { Promise.resolve(cfg.guardar(b, { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras })).then(fin, fin); } catch (e) { fin(); }
+        }, "image/jpeg", 0.85);
+      };
       hablar("Medido. " + (op ? op.texto : "")); ver("resultado");
     }
   }
@@ -369,5 +399,5 @@ window.FlexiMedir = (function () {
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
-    util: { dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { camara: CAM, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();

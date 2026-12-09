@@ -24,6 +24,11 @@
     ver("intro"); ov.hidden = false;
     if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});
   };
+  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) { b.textContent = M.camara.etiqueta(); }); }
+  Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) {
+    b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta" && q(".t-rec").hidden) empezar(modo); };
+  });
+  etiquetasCam();
   q(".t-cerrar").onclick = cerrar; q(".t-fin").onclick = cerrar;
   q(".t-foto").onclick = function () { empezar("foto"); };
   q(".t-video").onclick = function () { empezar("video"); };
@@ -34,8 +39,11 @@
     parar(); modo = m; ver("carga");
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error("Tu navegador no permite usar la cámara aquí.");
     var listo = window.FlexiMedir._detect ? Promise.resolve() : M.cargar(false);
-    listo.then(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); })
-      .then(function (s) { stream = s; video.srcObject = s; return video.play().catch(function () {}).then(esperarVideo); })
+    listo.then(function () { return M.camara.abrir(M.camara.get()); })
+      .then(function (s) {
+        stream = s; video.srcObject = s;
+        var frontal = M.camara.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
+        q(".t-vwrap").classList.toggle("trasera", !frontal); etiquetasCam(); return video.play().catch(function () {}).then(esperarVideo); })
       .then(function () {
         var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(".t-vwrap"), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
         var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + "px"; caja.style.height = ancho * h / w + "px";

@@ -18,7 +18,7 @@
   <div id="g2" class="grafica" role="img" aria-label="Evolución de tu puntuación y planes" hidden></div>
 </div>
 
-<h2 class="reg-tit">Registro de sesiones <a class="reg-link" href="{{ url_for('ejecuciones') }}">📸 Mis ejecuciones</a></h2>
+<h2 class="reg-tit">Registro de sesiones <a class="reg-link" href="{{ url_for('ejecuciones') }}">📸 Mis ejecuciones</a> <a class="reg-link" href="{{ url_for('fotos_test') }}">🖼️ Fotos de tests</a></h2>
 <ol class="registro" id="registro">
   {% for s in sesiones|reverse %}
   <li data-n="{{ s.n }}" class="d{{ s.dificultad }}">

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_nav.html" import barra_nav %}
+{% block titulo %}Fotos de mis tests · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+<div class="ej-cab"><a class="ej-volver" href="{{ url_for('progreso') }}" aria-label="Volver al registro">←</a>
+  <div><h1>Fotos de mis tests</h1><p class="suave">Las fotos con las que se midió cada pregunta, para comparar tu evolución. Solo las ves tú.</p></div></div>
+{% for g in grupos %}
+<article class="tarjeta ft">
+  <h2>{{ g.pregunta }}</h2>
+  {% if g.fotos|length > 1 %}
+  {% set a = g.fotos[0] %}{% set b = g.fotos[-1] %}
+  <div class="ft-par">
+    <figure>{% if a.url %}<img src="{{ a.url }}" alt="Primera foto" loading="lazy">{% endif %}<figcaption>Primera · {{ a.fecha_txt }}<br><b>{{ a.texto }}</b></figcaption></figure>
+    <figure>{% if b.url %}<img src="{{ b.url }}" alt="Última foto" loading="lazy">{% endif %}<figcaption>Última · {{ b.fecha_txt }}<br><b>{{ b.texto }}</b></figcaption></figure>
+  </div>
+  {% if a.valor is not none and b.valor is not none %}<p class="ft-dif">Cambio en la medida: {{ '%+.1f' % (b.valor - a.valor) }}</p>{% endif %}
+  {% endif %}
+  <div class="ft-tira">
+  {% for f in g.fotos %}
+    <figure>{% if f.url %}<img src="{{ f.url }}" alt="Foto del {{ f.fecha_txt }}" loading="lazy">{% endif %}
+      <figcaption>{{ f.fecha_txt }}<br>{{ f.texto }}</figcaption>
+      <form method="post" action="{{ url_for('borrar_foto_test', mid=f.id) }}" onsubmit="return confirm('¿Borrar esta foto?')"><button type="submit" class="sec ft-bor">Borrar</button></form></figure>
+  {% endfor %}
+  </div>
+</article>
+{% else %}
+<p class="suave" style="text-align:center;margin-top:30px">Aún no hay fotos. Se guardan cuando mides una pregunta del test con la cámara y terminas el test.</p>
+{% endfor %}
+<style>
+  .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
+  .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
+  .ft h2 { font-size:1rem; margin:0 0 8px; }
+  .ft figure { margin:0; } .ft img { width:100%; border-radius:10px; background:#000; aspect-ratio:3/4; object-fit:cover; }
+  .ft figcaption { font-size:.76rem; color:var(--suave); margin-top:3px; }
+  .ft-par { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .ft-dif { font-weight:700; margin:6px 0; font-size:.9rem; }
+  .ft-tira { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+  .ft-bor { padding:3px 8px; font-size:.72rem; margin-top:3px; }
+</style>
+{% endblock %}
+{% block nav %}{{ barra_nav('progreso') }}{% endblock %}
