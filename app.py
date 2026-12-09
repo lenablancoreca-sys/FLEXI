@@ -470,6 +470,10 @@ def nivel_segun(puntos):
     return "bajo"
 
 
+# Preguntas que se pueden contestar midiendo con la cámara (id de pregunta -> tipo de medición).
+MEDIBLES = {7: "manos_espalda"}
+
+
 def cargar_preguntas():
     return (db().table("preguntas")
             .select("id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)")
@@ -530,13 +534,15 @@ def test_paso(n):
         foto = None
         video = None
         v_ini = v_fin = None
+        medir = None
         opciones = [{"valor": o, "texto": o} for o in OBJETIVOS]
         actual = estado["objetivo"]
     else:
         p = preguntas[n - 1]
         titulo, foto, video = p["cuerpo"], p["foto"], p.get("video_url")
         v_ini, v_fin = p.get("video_inicio"), p.get("video_fin")
-        opciones = [{"valor": str(o["id"]), "texto": o["texto"]}
+        medir = MEDIBLES.get(p["id"])
+        opciones = [{"valor": str(o["id"]), "texto": o["texto"], "puntos": o["puntuacion"]}
                     for o in sorted(p["opciones"], key=lambda o: o["id"])]
         actual = estado["respuestas"].get(str(p["id"]))
 
@@ -555,7 +561,7 @@ def test_paso(n):
         return finalizar_test(preguntas, estado)
 
     return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
-                           opciones=opciones, actual=actual, es_ultima=es_objetivo)
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None)
 
 
 def finalizar_test(preguntas, estado):

@@ -15,14 +15,58 @@
   <div class="tarjeta">
     <h2 style="font-size:.9rem;font-weight:600;line-height:1.3">{{ n }}. {{ titulo }}</h2>
     {{ media(foto, video, v_ini, v_fin, titulo[:60]) }}
+    {% if medir %}<button type="button" class="sec" id="medir-btn" style="padding:8px 12px;margin:2px 0 4px;font-size:.92rem">📷 Medirlo con la cámara</button>{% endif %}
     {% for o in opciones %}
       <label class="opcion">
         <input type="radio" name="opcion" value="{{ o.valor }}" {% if o.valor == actual %}checked{% endif %}
-               required onclick="document.getElementById('paso').submit()">
+               required data-puntos="{{ o.puntos or '' }}" onclick="document.getElementById('paso').submit()">
         <span>{{ o.texto }}</span>
       </label>
     {% endfor %}
   </div>
   <noscript><p><button type="submit">Continuar</button></p></noscript>
 </form>
+{% if medir %}
+<div id="med" hidden data-estado="intro">
+  <button type="button" class="m-cerrar" aria-label="Cerrar">✕</button>
+  <div class="m-caja m-intro"><h2>📷 Medir con la cámara</h2><p class="m-pasos"></p>
+    <p class="m-priv">La foto se analiza en tu móvil y no se guarda ni se envía.</p>
+    <button type="button" class="m-empezar">Empezar cuenta atrás de 10 s</button>
+    <button type="button" class="sec m-mano">Prefiero elegir a mano</button></div>
+  <div class="m-caja m-cuenta"><video playsinline muted></video><div class="m-num"></div></div>
+  <div class="m-caja m-analiza"><p>Midiendo…</p></div>
+  <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p><p class="m-detalle"></p>
+    <button type="button" class="m-usar">Usar este resultado</button>
+    <button type="button" class="sec m-repetir">Repetir la foto</button></div>
+  <div class="m-caja m-err"><p class="m-msg"></p>
+    <button type="button" class="m-repetir">Intentarlo otra vez</button>
+    <button type="button" class="sec m-mano2">Elegir a mano</button></div>
+</div>
+<style>
+  #med { position:fixed; inset:0; z-index:100; background:var(--texto, #0f2a3d); color:#fff; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #med[hidden] { display:none; }
+  #med .m-caja { display:none; width:100%; max-width:420px; flex-direction:column; gap:10px; max-height:100%; }
+  #med[data-estado=intro] .m-intro, #med[data-estado=cuenta] .m-cuenta, #med[data-estado=analiza] .m-analiza,
+  #med[data-estado=resultado] .m-res, #med[data-estado=error] .m-err { display:flex; }
+  #med h2 { font-size:1.2rem; } #med p { font-size:.95rem; line-height:1.35; margin:0; } #med .m-priv { opacity:.75; font-size:.82rem; }
+  #med button.sec { color:#fff; border-color:#fff; }
+  .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
+  .m-cuenta { position:relative; } .m-cuenta video { width:100%; max-height:calc(100dvh - 40px); object-fit:cover; border-radius:14px; transform:scaleX(-1); background:#000; }
+  .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 9rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
+  .m-res canvas { width:100%; max-height:46dvh; object-fit:contain; border-radius:12px; background:#000; }
+  .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
+  .m-detalle { opacity:.7; font-size:.8rem !important; }
+</style>
+<script src="{{ url_for('static', filename='medir.js') }}"></script>
+<script>
+  document.getElementById("medir-btn").onclick = function () {
+    var ops = Array.prototype.map.call(document.querySelectorAll('input[name=opcion]'), function (i) {
+      return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector("span").textContent };
+    });
+    FlexiMedir.iniciar({ tipo: "{{ medir }}", opciones: ops, elegir: function (v) {
+      document.querySelector('input[name=opcion][value="' + v + '"]').click();
+    } });
+  };
+</script>
+{% endif %}
 {% endblock %}

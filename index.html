@@ -18,7 +18,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
 import re
 import time
@@ -491,6 +491,10 @@ def nivel_segun(puntos):
     return &quot;bajo&quot;
 
 
+# Preguntas que se pueden contestar midiendo con la cámara (id de pregunta -&gt; tipo de medición).
+MEDIBLES = {7: &quot;manos_espalda&quot;}
+
+
 def cargar_preguntas():
     return (db().table(&quot;preguntas&quot;)
             .select(&quot;id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)&quot;)
@@ -551,13 +555,15 @@ def test_paso(n):
         foto = None
         video = None
         v_ini = v_fin = None
+        medir = None
         opciones = [{&quot;valor&quot;: o, &quot;texto&quot;: o} for o in OBJETIVOS]
         actual = estado[&quot;objetivo&quot;]
     else:
         p = preguntas[n - 1]
         titulo, foto, video = p[&quot;cuerpo&quot;], p[&quot;foto&quot;], p.get(&quot;video_url&quot;)
         v_ini, v_fin = p.get(&quot;video_inicio&quot;), p.get(&quot;video_fin&quot;)
-        opciones = [{&quot;valor&quot;: str(o[&quot;id&quot;]), &quot;texto&quot;: o[&quot;texto&quot;]}
+        medir = MEDIBLES.get(p[&quot;id&quot;])
+        opciones = [{&quot;valor&quot;: str(o[&quot;id&quot;]), &quot;texto&quot;: o[&quot;texto&quot;], &quot;puntos&quot;: o[&quot;puntuacion&quot;]}
                     for o in sorted(p[&quot;opciones&quot;], key=lambda o: o[&quot;id&quot;])]
         actual = estado[&quot;respuestas&quot;].get(str(p[&quot;id&quot;]))
 
@@ -576,7 +582,7 @@ def test_paso(n):
         return finalizar_test(preguntas, estado)
 
     return render_template(&quot;test.html&quot;, n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
-                           opciones=opciones, actual=actual, es_ultima=es_objetivo)
+                           opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None)
 
 
 def finalizar_test(preguntas, estado):
@@ -1216,16 +1222,60 @@ gunicorn&gt;=22.0
   &lt;div class=&quot;tarjeta&quot;&gt;
     &lt;h2 style=&quot;font-size:.9rem;font-weight:600;line-height:1.3&quot;&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
     {{ media(foto, video, v_ini, v_fin, titulo[:60]) }}
+    {% if medir %}&lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;medir-btn&quot; style=&quot;padding:8px 12px;margin:2px 0 4px;font-size:.92rem&quot;&gt;📷 Medirlo con la cámara&lt;/button&gt;{% endif %}
     {% for o in opciones %}
       &lt;label class=&quot;opcion&quot;&gt;
         &lt;input type=&quot;radio&quot; name=&quot;opcion&quot; value=&quot;{{ o.valor }}&quot; {% if o.valor == actual %}checked{% endif %}
-               required onclick=&quot;document.getElementById(&#x27;paso&#x27;).submit()&quot;&gt;
+               required data-puntos=&quot;{{ o.puntos or &#x27;&#x27; }}&quot; onclick=&quot;document.getElementById(&#x27;paso&#x27;).submit()&quot;&gt;
         &lt;span&gt;{{ o.texto }}&lt;/span&gt;
       &lt;/label&gt;
     {% endfor %}
   &lt;/div&gt;
   &lt;noscript&gt;&lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
 &lt;/form&gt;
+{% if medir %}
+&lt;div id=&quot;med&quot; hidden data-estado=&quot;intro&quot;&gt;
+  &lt;button type=&quot;button&quot; class=&quot;m-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;✕&lt;/button&gt;
+  &lt;div class=&quot;m-caja m-intro&quot;&gt;&lt;h2&gt;📷 Medir con la cámara&lt;/h2&gt;&lt;p class=&quot;m-pasos&quot;&gt;&lt;/p&gt;
+    &lt;p class=&quot;m-priv&quot;&gt;La foto se analiza en tu móvil y no se guarda ni se envía.&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;Empezar cuenta atrás de 10 s&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Prefiero elegir a mano&lt;/button&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-cuenta&quot;&gt;&lt;video playsinline muted&gt;&lt;/video&gt;&lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;p&gt;Midiendo…&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-detalle&quot;&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;Usar este resultado&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;Repetir la foto&lt;/button&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;m-repetir&quot;&gt;Intentarlo otra vez&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec m-mano2&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;style&gt;
+  #med { position:fixed; inset:0; z-index:100; background:var(--texto, #0f2a3d); color:#fff; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #med[hidden] { display:none; }
+  #med .m-caja { display:none; width:100%; max-width:420px; flex-direction:column; gap:10px; max-height:100%; }
+  #med[data-estado=intro] .m-intro, #med[data-estado=cuenta] .m-cuenta, #med[data-estado=analiza] .m-analiza,
+  #med[data-estado=resultado] .m-res, #med[data-estado=error] .m-err { display:flex; }
+  #med h2 { font-size:1.2rem; } #med p { font-size:.95rem; line-height:1.35; margin:0; } #med .m-priv { opacity:.75; font-size:.82rem; }
+  #med button.sec { color:#fff; border-color:#fff; }
+  .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
+  .m-cuenta { position:relative; } .m-cuenta video { width:100%; max-height:calc(100dvh - 40px); object-fit:cover; border-radius:14px; transform:scaleX(-1); background:#000; }
+  .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 9rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
+  .m-res canvas { width:100%; max-height:46dvh; object-fit:contain; border-radius:12px; background:#000; }
+  .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
+  .m-detalle { opacity:.7; font-size:.8rem !important; }
+&lt;/style&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+  document.getElementById(&quot;medir-btn&quot;).onclick = function () {
+    var ops = Array.prototype.map.call(document.querySelectorAll(&#x27;input[name=opcion]&#x27;), function (i) {
+      return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector(&quot;span&quot;).textContent };
+    });
+    FlexiMedir.iniciar({ tipo: &quot;{{ medir }}&quot;, opciones: ops, elegir: function (v) {
+      document.querySelector(&#x27;input[name=opcion][value=&quot;&#x27; + v + &#x27;&quot;]&#x27;).click();
+    } });
+  };
+&lt;/script&gt;
+{% endif %}
 {% endblock %}
 </code></pre></section>
 <section id="f10"><h2>templates/resultado.html</h2><pre><code>{% extends &quot;base.html&quot; %}
@@ -1780,5 +1830,108 @@ gunicorn&gt;=22.0
 {% endblock %}
 {% block nav %}{{ barra_nav(&#x27;plan&#x27;) }}{% endblock %}
 </code></pre></section>
-</body>
+<section id="f_med"><h2>static/medir.js</h2><pre><code>/* FLEXI · medición con la cámara. La foto se analiza en el propio móvil (no se sube a ningún sitio). */
+window.FlexiMedir = (function () {
+  var CDN = &quot;https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14&quot;;
+  var MODELO = &quot;https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task&quot;;
+  // Umbrales (en &quot;torsos&quot;: distancia entre manos / distancia hombros-cadera). Se ajustan con pruebas reales.
+  var UMBRALES = { manos_espalda: { agarran: 0.2, rozan: 0.6 } };
+  var TEXTOS = {
+    manos_espalda: {
+      titulo: &quot;Medir con la cámara&quot;,
+      pasos: &quot;Apoya el móvil de pie, a 2 m, y colócate de espaldas. Cuando empiece la cuenta atrás, lleva un brazo por arriba y otro por abajo e intenta juntar las manos. Te iré contando en voz alta.&quot;,
+      mantener: &quot;Mantén la posición…&quot;
+    }
+  };
+  var L = { HI: 11, HD: 12, CI: 23, CD: 24, MI: 15, MD: 16, DI: 19, DD: 20 };
+
+  function evaluar(tipo, lm, ancho, alto) {
+    var u = UMBRALES[tipo]; if (!u || !lm) return { ok: false, motivo: &quot;No te he visto en la foto.&quot; };
+    var P = function (i) { return { x: lm[i].x * ancho, y: lm[i].y * alto, v: lm[i].visibility == null ? 1 : lm[i].visibility }; };
+    var dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
+    var req = [L.HI, L.HD, L.CI, L.CD, L.MI, L.MD].map(P);
+    if (req.some(function (p) { return p.v &lt; 0.5; })) return { ok: false, motivo: &quot;No se ve bien tu cuerpo entero. Aléjate un poco o busca más luz.&quot; };
+    var hs = { x: (req[0].x + req[1].x) / 2, y: (req[0].y + req[1].y) / 2 };
+    var cd = { x: (req[2].x + req[3].x) / 2, y: (req[2].y + req[3].y) / 2 };
+    var torso = dist(hs, cd);
+    if (torso &lt; alto * 0.12) return { ok: false, motivo: &quot;Estás demasiado lejos. Acércate un poco.&quot; };
+    var a = P(L.DI), b = P(L.DD);
+    var mano = function (m, d) { return d.v &gt;= 0.4 ? d : m; };
+    var A = mano(req[4], a), B = mano(req[5], b);
+    var arriba = A.y &lt; B.y ? A : B;
+    if (arriba.y &gt; hs.y + 0.45 * torso)   // con las manos juntas en la espalda, la de arriba queda al menos hasta media espalda
+      return { ok: false, motivo: &quot;No veo que lleves un brazo por arriba. Repite la foto.&quot; };
+    var r = dist(A, B) / torso, puntos = r &lt;= u.agarran ? 3 : (r &lt;= u.rozan ? 2 : 1);
+    return { ok: true, puntos: puntos, valor: r };
+  }
+
+  var detector = null;
+  function cargarDetector() {
+    if (!detector) detector = import(CDN + &quot;/vision_bundle.mjs&quot;).then(function (m) {
+      return m.FilesetResolver.forVisionTasks(CDN + &quot;/wasm&quot;).then(function (fs) {
+        return m.PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODELO }, runningMode: &quot;IMAGE&quot;, numPoses: 1 });
+      });
+    });
+    return detector;
+  }
+  function detectar(canvas) {
+    if (FlexiMedir._detect) return FlexiMedir._detect(canvas);   // gancho para pruebas
+    return cargarDetector().then(function (d) { var r = d.detect(canvas); return r.landmarks &amp;&amp; r.landmarks[0]; });
+  }
+
+  function hablar(t) { try { var u = new SpeechSynthesisUtterance(t); u.lang = &quot;es-ES&quot;; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+  function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
+
+  function iniciar(cfg) {            // cfg: {tipo, opciones:[{puntos,texto,valor}], elegir(valor)}
+    var T = TEXTOS[cfg.tipo], ov = document.getElementById(&quot;med&quot;), q = function (s) { return ov.querySelector(s); };
+    var video = q(&quot;video&quot;), cv = q(&quot;canvas&quot;), stream = null, timer = null;
+    function ver(estado) { ov.dataset.estado = estado; }
+    function cerrar() { clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
+    function error(msg) { q(&quot;.m-msg&quot;).textContent = msg; ver(&quot;error&quot;); }
+    q(&quot;.m-pasos&quot;).textContent = T.pasos; ver(&quot;intro&quot;); ov.hidden = false;
+    q(&quot;.m-cerrar&quot;).onclick = cerrar; q(&quot;.m-mano&quot;).onclick = cerrar; q(&quot;.m-mano2&quot;).onclick = cerrar; q(&quot;.m-repetir&quot;).onclick = function () { ver(&quot;intro&quot;); };
+
+    q(&quot;.m-empezar&quot;).onclick = function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.&quot;);
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: &quot;user&quot;, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) {
+        stream = s; video.srcObject = s; video.play(); ver(&quot;cuenta&quot;);
+        if (!FlexiMedir._detect) cargarDetector().catch(function () {});   // precarga el modelo durante la cuenta atrás
+        var n = 10; q(&quot;.m-num&quot;).textContent = n; hablar(&quot;Colócate. Empiezo a contar.&quot;);
+        timer = setInterval(function () {
+          n--; q(&quot;.m-num&quot;).textContent = n &gt; 0 ? n : &quot;📸&quot;;
+          if (n &gt; 0 &amp;&amp; n &lt;= 5) { hablar(String(n)); pitar(660); }
+          if (n === 0) { clearInterval(timer); pitar(990); capturar(); }
+        }, 1000);
+      }).catch(function () { error(&quot;No he podido abrir la cámara. Revisa el permiso o elige la respuesta a mano.&quot;); });
+    };
+
+    function capturar() {
+      var w = video.videoWidth || 640, h = video.videoHeight || 480;
+      cv.width = w; cv.height = h; cv.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h);
+      stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
+      ver(&quot;analiza&quot;);
+      detectar(cv).then(function (lm) {
+        var r = evaluar(cfg.tipo, lm, cv.width, cv.height);
+        dibujar(cv, lm);
+        if (!r.ok) { hablar(&quot;No he podido medir. Repite la foto.&quot;); return error(r.motivo); }
+        var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0];
+        q(&quot;.m-resultado&quot;).textContent = op ? op.texto : &quot;&quot;;
+        q(&quot;.m-detalle&quot;).textContent = &quot;Distancia entre manos: &quot; + r.valor.toFixed(2) + &quot; × tu torso&quot;;
+        q(&quot;.m-usar&quot;).onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+        hablar(&quot;Medido. &quot; + (op ? op.texto : &quot;&quot;));
+        ver(&quot;resultado&quot;);
+      }).catch(function () { error(&quot;No se ha podido analizar la foto (¿sin conexión?). Elige la respuesta a mano.&quot;); });
+    }
+  }
+
+  function dibujar(cv, lm) {
+    if (!lm) return; var c = cv.getContext(&quot;2d&quot;); c.fillStyle = &quot;#ffb627&quot;;
+    [L.HI, L.HD, L.CI, L.CD, L.MI, L.MD, L.DI, L.DD].forEach(function (i) {
+      if (lm[i]) { c.beginPath(); c.arc(lm[i].x * cv.width, lm[i].y * cv.height, Math.max(5, cv.width / 90), 0, 7); c.fill(); }
+    });
+  }
+  return { iniciar: iniciar, evaluar: evaluar, UMBRALES: UMBRALES };
+})();
+</code></pre></section></body>
 </html>
