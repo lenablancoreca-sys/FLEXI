@@ -1242,7 +1242,17 @@ gunicorn&gt;=22.0
     &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Prefiero elegir a mano&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-cuenta&quot;&gt;&lt;video playsinline muted&gt;&lt;/video&gt;&lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;p&gt;Midiendo…&lt;/p&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-detalle&quot;&gt;&lt;/p&gt;
+  &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;
+    &lt;div class=&quot;m-gauge&quot; aria-label=&quot;Distancia entre manos&quot;&gt;&lt;div class=&quot;m-g-verde&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-ambar&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-g-leyenda&quot;&gt;&lt;span&gt;Se agarran&lt;/span&gt;&lt;span&gt;Rozan&lt;/span&gt;&lt;span&gt;Lejos&lt;/span&gt;&lt;/div&gt;
+    &lt;dl class=&quot;m-datos&quot;&gt;
+      &lt;div&gt;&lt;dt&gt;Distancia entre manos&lt;/dt&gt;&lt;dd class=&quot;m-d-manos&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;dt&gt;Codo brazo de arriba&lt;/dt&gt;&lt;dd class=&quot;m-d-arriba&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;dt&gt;Codo brazo de abajo&lt;/dt&gt;&lt;dd class=&quot;m-d-abajo&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;dt&gt;Hombros inclinados&lt;/dt&gt;&lt;dd class=&quot;m-d-hombros&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
+      &lt;div class=&quot;m-cal-fila&quot;&gt;&lt;dt&gt;Calidad de la medición&lt;/dt&gt;&lt;dd class=&quot;m-d-cal&quot;&gt;&lt;/dd&gt;&lt;/div&gt;
+    &lt;/dl&gt;
+    &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;La medición es poco fiable (poca luz o te ve mal). Mejor repite la foto.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;Usar este resultado&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;Repetir la foto&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;
@@ -1260,9 +1270,18 @@ gunicorn&gt;=22.0
   .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .m-cuenta { position:relative; } .m-cuenta video { width:100%; max-height:calc(100dvh - 40px); object-fit:cover; border-radius:14px; transform:scaleX(-1); background:#000; }
   .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 9rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
-  .m-res canvas { width:100%; max-height:46dvh; object-fit:contain; border-radius:12px; background:#000; }
+  .m-res { gap:6px !important; }
+  .m-res canvas { width:100%; max-height:32dvh; object-fit:contain; border-radius:12px; background:#000; }
+  .m-gauge { position:relative; height:10px; border-radius:6px; background:#ff6b57; display:flex; overflow:visible; margin-top:4px; }
+  .m-g-verde { background:#3ccf91; border-radius:6px 0 0 6px; } .m-g-ambar { background:#ffb627; }
+  .m-g-marca { position:absolute; top:-5px; width:6px; height:20px; margin-left:-3px; background:#fff; border-radius:3px; box-shadow:0 0 0 2px #0f2a3d; }
+  .m-g-leyenda { display:flex; justify-content:space-between; font-size:.7rem; opacity:.7; margin-top:-2px; }
+  .m-datos { margin:2px 0; display:grid; gap:2px; font-size:.82rem; }
+  .m-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:2px 0; }
+  .m-datos dt { opacity:.75; } .m-datos dd { margin:0; font-weight:700; }
+  .m-cal-fila[data-cal=Alta] dd { color:#3ccf91; } .m-cal-fila[data-cal=Media] dd { color:#ffb627; } .m-cal-fila[data-cal=Baja] dd { color:#ff6b57; }
+  .m-aviso-cal { color:#ffb627; font-size:.8rem !important; }
   .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
-  .m-detalle { opacity:.7; font-size:.8rem !important; }
 &lt;/style&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script&gt;
@@ -1833,7 +1852,7 @@ gunicorn&gt;=22.0
 <section id="f_med"><h2>static/medir.js</h2><pre><code>/* FLEXI · medición con la cámara. La foto se analiza en el propio móvil (no se sube a ningún sitio). */
 window.FlexiMedir = (function () {
   var CDN = &quot;https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14&quot;;
-  var MODELO = &quot;https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task&quot;;
+  var MODELO = &quot;https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task&quot;;
   // Umbrales (en &quot;torsos&quot;: distancia entre manos / distancia hombros-cadera). Se ajustan con pruebas reales.
   var UMBRALES = { manos_espalda: { agarran: 0.2, rozan: 0.6 } };
   var TEXTOS = {
@@ -1843,26 +1862,48 @@ window.FlexiMedir = (function () {
       mantener: &quot;Mantén la posición…&quot;
     }
   };
-  var L = { HI: 11, HD: 12, CI: 23, CD: 24, MI: 15, MD: 16, DI: 19, DD: 20 };
+  var L = { HI: 11, HD: 12, EI: 13, ED: 14, MI: 15, MD: 16, DI: 19, DD: 20, CI: 23, CD: 24 };
+  var NFOTOS = 5, GAP = 250;   // se hacen 5 fotos en un segundo y se elige el mejor intento
 
   function evaluar(tipo, lm, ancho, alto) {
     var u = UMBRALES[tipo]; if (!u || !lm) return { ok: false, motivo: &quot;No te he visto en la foto.&quot; };
     var P = function (i) { return { x: lm[i].x * ancho, y: lm[i].y * alto, v: lm[i].visibility == null ? 1 : lm[i].visibility }; };
     var dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
-    var req = [L.HI, L.HD, L.CI, L.CD, L.MI, L.MD].map(P);
-    if (req.some(function (p) { return p.v &lt; 0.5; })) return { ok: false, motivo: &quot;No se ve bien tu cuerpo entero. Aléjate un poco o busca más luz.&quot; };
-    var hs = { x: (req[0].x + req[1].x) / 2, y: (req[0].y + req[1].y) / 2 };
-    var cd = { x: (req[2].x + req[3].x) / 2, y: (req[2].y + req[3].y) / 2 };
-    var torso = dist(hs, cd);
+    var ang = function (a, b, c) {      // ángulo en b entre a-b y c-b, en grados
+      var v1 = [a.x - b.x, a.y - b.y], v2 = [c.x - b.x, c.y - b.y];
+      var cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1])) || 1);
+      return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+    };
+    var recta = function (a, b) { var g = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; g = Math.abs(g); return Math.min(g, 180 - g); };
+    var hi = P(L.HI), hd = P(L.HD), ci = P(L.CI), cd = P(L.CD), ei = P(L.EI), ed = P(L.ED), mi = P(L.MI), md = P(L.MD);
+    var vis = Math.min(hi.v, hd.v, ci.v, cd.v, mi.v, md.v);
+    if (vis &lt; 0.5) return { ok: false, motivo: &quot;No se ve bien tu cuerpo entero. Aléjate un poco o busca más luz.&quot; };
+    var hs = { x: (hi.x + hd.x) / 2, y: (hi.y + hd.y) / 2 }, cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
+    var torso = dist(hs, cm);
     if (torso &lt; alto * 0.12) return { ok: false, motivo: &quot;Estás demasiado lejos. Acércate un poco.&quot; };
-    var a = P(L.DI), b = P(L.DD);
-    var mano = function (m, d) { return d.v &gt;= 0.4 ? d : m; };
-    var A = mano(req[4], a), B = mano(req[5], b);
-    var arriba = A.y &lt; B.y ? A : B;
-    if (arriba.y &gt; hs.y + 0.45 * torso)   // con las manos juntas en la espalda, la de arriba queda al menos hasta media espalda
-      return { ok: false, motivo: &quot;No veo que lleves un brazo por arriba. Repite la foto.&quot; };
+    var di = P(L.DI), dd = P(L.DD), A = di.v &gt;= 0.4 ? di : mi, B = dd.v &gt;= 0.4 ? dd : md;
+    var altoA = A.y &lt; B.y;                     // A es la mano de arriba
+    var arriba = altoA ? A : B;
+    if (arriba.y &gt; hs.y + 0.45 * torso) return { ok: false, motivo: &quot;No veo que lleves un brazo por arriba. Repite la foto.&quot; };
     var r = dist(A, B) / torso, puntos = r &lt;= u.agarran ? 3 : (r &lt;= u.rozan ? 2 : 1);
-    return { ok: true, puntos: puntos, valor: r };
+    var codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
+    return { ok: true, puntos: puntos, valor: r, vis: vis, torso: torso,
+      codoArriba: Math.round(altoA ? codoI : codoD), codoAbajo: Math.round(altoA ? codoD : codoI),
+      incHombros: recta(hi, hd), incCaderas: recta(ci, cd), manos: [A, B],
+      pts: { HI: hi, HD: hd, EI: ei, ED: ed, MI: mi, MD: md, CI: ci, CD: cd } };
+  }
+
+  function brillo(cv) {                         // luminosidad media 0-255 de la foto
+    var c = document.createElement(&quot;canvas&quot;); c.width = 32; c.height = 24;
+    var x = c.getContext(&quot;2d&quot;); x.drawImage(cv, 0, 0, 32, 24);
+    var d = x.getImageData(0, 0, 32, 24).data, s = 0, n = d.length / 4;
+    for (var i = 0; i &lt; d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    return s / n;
+  }
+  function calidad(mejor, validos, total, luz) {
+    if (mejor.vis &gt;= 0.8 &amp;&amp; luz &gt;= 70 &amp;&amp; validos &gt;= 3) return &quot;Alta&quot;;
+    if (mejor.vis &gt;= 0.65 &amp;&amp; luz &gt;= 45 &amp;&amp; validos &gt;= 2) return &quot;Media&quot;;
+    return &quot;Baja&quot;;
   }
 
   var detector = null;
@@ -1887,12 +1928,17 @@ window.FlexiMedir = (function () {
     var T = TEXTOS[cfg.tipo], ov = document.getElementById(&quot;med&quot;), q = function (s) { return ov.querySelector(s); };
     var video = q(&quot;video&quot;), cv = q(&quot;canvas&quot;), stream = null, timer = null;
     function ver(estado) { ov.dataset.estado = estado; }
-    function cerrar() { clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
-    function error(msg) { q(&quot;.m-msg&quot;).textContent = msg; ver(&quot;error&quot;); }
+    function parar() { clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
+    function error(msg) { parar(); q(&quot;.m-msg&quot;).textContent = msg; ver(&quot;error&quot;); }
     q(&quot;.m-pasos&quot;).textContent = T.pasos; ver(&quot;intro&quot;); ov.hidden = false;
-    q(&quot;.m-cerrar&quot;).onclick = cerrar; q(&quot;.m-mano&quot;).onclick = cerrar; q(&quot;.m-mano2&quot;).onclick = cerrar; q(&quot;.m-repetir&quot;).onclick = function () { ver(&quot;intro&quot;); };
+    q(&quot;.m-cerrar&quot;).onclick = cerrar;
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-mano&quot;), function (b) { b.onclick = cerrar; });
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-repetir&quot;), function (b) { b.onclick = empezar; });   // vuelve a empezar la cuenta atrás
+    q(&quot;.m-empezar&quot;).onclick = empezar;
 
-    q(&quot;.m-empezar&quot;).onclick = function () {
+    function empezar() {
+      parar();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.&quot;);
       navigator.mediaDevices.getUserMedia({ video: { facingMode: &quot;user&quot;, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) {
         stream = s; video.srcObject = s; video.play(); ver(&quot;cuenta&quot;);
@@ -1904,32 +1950,66 @@ window.FlexiMedir = (function () {
           if (n === 0) { clearInterval(timer); pitar(990); capturar(); }
         }, 1000);
       }).catch(function () { error(&quot;No he podido abrir la cámara. Revisa el permiso o elige la respuesta a mano.&quot;); });
-    };
+    }
 
+    function foto() {
+      var c = document.createElement(&quot;canvas&quot;), w = video.videoWidth || 640, h = video.videoHeight || 480;
+      c.width = w; c.height = h; c.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h); return c;
+    }
     function capturar() {
-      var w = video.videoWidth || 640, h = video.videoHeight || 480;
-      cv.width = w; cv.height = h; cv.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h);
-      stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
-      ver(&quot;analiza&quot;);
-      detectar(cv).then(function (lm) {
-        var r = evaluar(cfg.tipo, lm, cv.width, cv.height);
-        dibujar(cv, lm);
-        if (!r.ok) { hablar(&quot;No he podido medir. Repite la foto.&quot;); return error(r.motivo); }
-        var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0];
-        q(&quot;.m-resultado&quot;).textContent = op ? op.texto : &quot;&quot;;
-        q(&quot;.m-detalle&quot;).textContent = &quot;Distancia entre manos: &quot; + r.valor.toFixed(2) + &quot; × tu torso&quot;;
-        q(&quot;.m-usar&quot;).onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
-        hablar(&quot;Medido. &quot; + (op ? op.texto : &quot;&quot;));
-        ver(&quot;resultado&quot;);
+      var fotos = [], i = 0;
+      (function otra() {
+        fotos.push(foto()); i++;
+        if (i &lt; NFOTOS) return setTimeout(otra, GAP);
+        parar(); ver(&quot;analiza&quot;); analizar(fotos);
+      })();
+    }
+    function analizar(fotos) {
+      var res = [], seq = Promise.resolve();
+      fotos.forEach(function (f) {
+        seq = seq.then(function () { return detectar(f); }).then(function (lm) { res.push({ f: f, lm: lm, r: evaluar(cfg.tipo, lm, f.width, f.height) }); });
+      });
+      seq.then(function () {
+        var buenos = res.filter(function (x) { return x.r.ok; });
+        if (!buenos.length) { hablar(&quot;No he podido medir. Repite la foto.&quot;); return error(res[res.length - 1].r.motivo); }
+        var mejor = buenos.reduce(function (a, b) { return b.r.valor &lt; a.r.valor ? b : a; });   // el intento con las manos más juntas
+        var luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz);
+        cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext(&quot;2d&quot;).drawImage(mejor.f, 0, 0);
+        dibujar(cv, mejor.r, cfg.tipo);
+        mostrar(mejor.r, buenos.length, res.length, luz, cal);
       }).catch(function () { error(&quot;No se ha podido analizar la foto (¿sin conexión?). Elige la respuesta a mano.&quot;); });
+    }
+    function mostrar(r, validos, total, luz, cal) {
+      var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], u = UMBRALES[cfg.tipo];
+      q(&quot;.m-resultado&quot;).textContent = op ? op.texto : &quot;&quot;;
+      var set = function (k, v) { q(&quot;.m-&quot; + k).textContent = v; };
+      set(&quot;d-manos&quot;, r.valor.toFixed(2) + &quot; × torso&quot;);
+      set(&quot;d-arriba&quot;, r.codoArriba + &quot;°&quot;); set(&quot;d-abajo&quot;, r.codoAbajo + &quot;°&quot;);
+      set(&quot;d-hombros&quot;, r.incHombros.toFixed(1) + &quot;°&quot;);
+      set(&quot;d-cal&quot;, cal + &quot; · &quot; + validos + &quot;/&quot; + total + &quot; fotos&quot; + (luz &lt; 45 ? &quot; · poca luz&quot; : &quot;&quot;));
+      q(&quot;.m-cal-fila&quot;).dataset.cal = cal;
+      var max = 1.2, pos = Math.min(r.valor, max) / max * 100;
+      q(&quot;.m-g-verde&quot;).style.width = u.agarran / max * 100 + &quot;%&quot;;
+      q(&quot;.m-g-ambar&quot;).style.width = (u.rozan - u.agarran) / max * 100 + &quot;%&quot;;
+      q(&quot;.m-g-marca&quot;).style.left = pos + &quot;%&quot;;
+      q(&quot;.m-aviso-cal&quot;).hidden = cal !== &quot;Baja&quot;;
+      q(&quot;.m-usar&quot;).onclick = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+      hablar(&quot;Medido. &quot; + (op ? op.texto : &quot;&quot;));
+      ver(&quot;resultado&quot;);
     }
   }
 
-  function dibujar(cv, lm) {
-    if (!lm) return; var c = cv.getContext(&quot;2d&quot;); c.fillStyle = &quot;#ffb627&quot;;
-    [L.HI, L.HD, L.CI, L.CD, L.MI, L.MD, L.DI, L.DD].forEach(function (i) {
-      if (lm[i]) { c.beginPath(); c.arc(lm[i].x * cv.width, lm[i].y * cv.height, Math.max(5, cv.width / 90), 0, 7); c.fill(); }
-    });
+  function dibujar(cv, r, tipo) {      // puntos clave, tronco y la línea entre las manos
+    var c = cv.getContext(&quot;2d&quot;), s = Math.max(3, cv.width / 160);
+    var pts = r.pts;
+    c.lineWidth = s; c.strokeStyle = &quot;rgba(14,124,134,.95)&quot;; c.fillStyle = &quot;#ffb627&quot;;
+    if (pts) {
+      [[&quot;HI&quot;,&quot;HD&quot;],[&quot;HI&quot;,&quot;CI&quot;],[&quot;HD&quot;,&quot;CD&quot;],[&quot;CI&quot;,&quot;CD&quot;],[&quot;HI&quot;,&quot;EI&quot;],[&quot;EI&quot;,&quot;MI&quot;],[&quot;HD&quot;,&quot;ED&quot;],[&quot;ED&quot;,&quot;MD&quot;]].forEach(function (s2) {
+        c.beginPath(); c.moveTo(pts[s2[0]].x, pts[s2[0]].y); c.lineTo(pts[s2[1]].x, pts[s2[1]].y); c.stroke();
+      });
+      Object.keys(pts).forEach(function (k) { c.beginPath(); c.arc(pts[k].x, pts[k].y, s * 1.6, 0, 7); c.fill(); });
+    }
+    var a = r.manos[0], b = r.manos[1]; c.strokeStyle = &quot;#ff6b57&quot;; c.setLineDash([s * 2, s * 1.5]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]);
   }
   return { iniciar: iniciar, evaluar: evaluar, UMBRALES: UMBRALES };
 })();

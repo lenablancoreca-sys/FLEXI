@@ -35,7 +35,17 @@
     <button type="button" class="sec m-mano">Prefiero elegir a mano</button></div>
   <div class="m-caja m-cuenta"><video playsinline muted></video><div class="m-num"></div></div>
   <div class="m-caja m-analiza"><p>Midiendo…</p></div>
-  <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p><p class="m-detalle"></p>
+  <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p>
+    <div class="m-gauge" aria-label="Distancia entre manos"><div class="m-g-verde"></div><div class="m-g-ambar"></div><div class="m-g-marca"></div></div>
+    <div class="m-g-leyenda"><span>Se agarran</span><span>Rozan</span><span>Lejos</span></div>
+    <dl class="m-datos">
+      <div><dt>Distancia entre manos</dt><dd class="m-d-manos"></dd></div>
+      <div><dt>Codo brazo de arriba</dt><dd class="m-d-arriba"></dd></div>
+      <div><dt>Codo brazo de abajo</dt><dd class="m-d-abajo"></dd></div>
+      <div><dt>Hombros inclinados</dt><dd class="m-d-hombros"></dd></div>
+      <div class="m-cal-fila"><dt>Calidad de la medición</dt><dd class="m-d-cal"></dd></div>
+    </dl>
+    <p class="m-aviso-cal" hidden>La medición es poco fiable (poca luz o te ve mal). Mejor repite la foto.</p>
     <button type="button" class="m-usar">Usar este resultado</button>
     <button type="button" class="sec m-repetir">Repetir la foto</button></div>
   <div class="m-caja m-err"><p class="m-msg"></p>
@@ -53,9 +63,18 @@
   .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
   .m-cuenta { position:relative; } .m-cuenta video { width:100%; max-height:calc(100dvh - 40px); object-fit:cover; border-radius:14px; transform:scaleX(-1); background:#000; }
   .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 9rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
-  .m-res canvas { width:100%; max-height:46dvh; object-fit:contain; border-radius:12px; background:#000; }
+  .m-res { gap:6px !important; }
+  .m-res canvas { width:100%; max-height:32dvh; object-fit:contain; border-radius:12px; background:#000; }
+  .m-gauge { position:relative; height:10px; border-radius:6px; background:#ff6b57; display:flex; overflow:visible; margin-top:4px; }
+  .m-g-verde { background:#3ccf91; border-radius:6px 0 0 6px; } .m-g-ambar { background:#ffb627; }
+  .m-g-marca { position:absolute; top:-5px; width:6px; height:20px; margin-left:-3px; background:#fff; border-radius:3px; box-shadow:0 0 0 2px #0f2a3d; }
+  .m-g-leyenda { display:flex; justify-content:space-between; font-size:.7rem; opacity:.7; margin-top:-2px; }
+  .m-datos { margin:2px 0; display:grid; gap:2px; font-size:.82rem; }
+  .m-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:2px 0; }
+  .m-datos dt { opacity:.75; } .m-datos dd { margin:0; font-weight:700; }
+  .m-cal-fila[data-cal=Alta] dd { color:#3ccf91; } .m-cal-fila[data-cal=Media] dd { color:#ffb627; } .m-cal-fila[data-cal=Baja] dd { color:#ff6b57; }
+  .m-aviso-cal { color:#ffb627; font-size:.8rem !important; }
   .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
-  .m-detalle { opacity:.7; font-size:.8rem !important; }
 </style>
 <script src="{{ url_for('static', filename='medir.js') }}"></script>
 <script>
