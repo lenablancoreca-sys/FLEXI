@@ -411,7 +411,7 @@ def calendario_mover():
     filas = [{"evaluacion_id": e["evaluacion"]["id"], "sesion_id": sid, "usuario_id": session["user_id"],
               "fecha": f.isoformat()} for sid, f in cambios.items()]
     c.table("planificacion").upsert(filas, on_conflict="evaluacion_id,sesion_id").execute()
-    return jsonify(ok=True, movidas=len(filas))
+    return jsonify(ok=True, movidas=len(filas), cambios={str(sid): f.isoformat() for sid, f in cambios.items()})
 
 
 @app.route("/calendario/restablecer", methods=["POST"])

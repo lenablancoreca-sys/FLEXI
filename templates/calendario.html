@@ -59,8 +59,8 @@
   .chip.hecha { background:#c9f0dc; color:#14633f; }
   .chip.toca, .chip.atrasada, .chip.bloqueada { touch-action:none; user-select:none; -webkit-user-select:none; }
   .chip.arrastrando { opacity:.35; }
-  .fantasma { position:fixed; z-index:50; pointer-events:none; width:56px; transform:translate(-50%,-60%) scale(1.15); box-shadow:0 8px 20px rgba(0,0,0,.3); border-radius:10px; }
-  .modo .cel.encima { border:2px solid var(--acento); background:var(--acento-claro); transform:scale(1.05); }
+  .fantasma { position:fixed; left:0; top:0; z-index:50; pointer-events:none; width:56px; will-change:transform; transform:translate(-50%,-60%) scale(1.15); box-shadow:0 8px 20px rgba(0,0,0,.3); border-radius:10px; }
+  .modo .cel.encima { border:2px solid var(--acento); background:var(--acento-claro); }
   .chip.sel { outline:3px solid var(--texto); transform:scale(1.06); }
   .modo .cel.valido { border:2px dashed var(--acento); cursor:pointer; background:var(--acento-claro); }
   .modo .cel:not(.valido):not(.origen) { opacity:.45; }
@@ -110,12 +110,28 @@
     atxt.textContent = "Mover S" + s.semana + "·" + s.num + " " + s.emoji + " — toca un día";
     aviso.hidden = false;
   }
+  function colocar(cambios) {                     // mueve las fichas a su nuevo día sin recargar la página
+    var ok = true;
+    Object.keys(cambios).forEach(function (id) {
+      var s = porId(+id), chip = cal.querySelector('.chip[data-sesion="' + id + '"]'), cel = cal.querySelector('.cel[data-fecha="' + cambios[id] + '"]');
+      if (!s || !chip || !cel) { ok = false; return; }
+      s.fecha = cambios[id]; (cel.querySelector(".chips") || cel).appendChild(chip);
+    });
+    return ok;
+  }
   function mover(fecha) {
-    var fd = new FormData(); fd.append("sesion_id", sel.id); fd.append("fecha", fecha);
+    var s = sel, chip = cal.querySelector('.chip[data-sesion="' + s.id + '"]'), cel = cal.querySelector('.cel[data-fecha="' + fecha + '"]');
+    var antes = s.fecha, padre = chip && chip.parentNode;
+    if (chip && cel) { (cel.querySelector(".chips") || cel).appendChild(chip); s.fecha = fecha; }   // se ve al instante
+    limpiar(); msg("Guardando…");
+    var fd = new FormData(); fd.append("sesion_id", s.id); fd.append("fecha", fecha);
     fetch("{{ url_for('calendario_mover') }}", { method: "POST", body: fd, credentials: "same-origin" })
       .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
-      .then(function (x) { if (x[0] && x[1].ok) location.reload(); else { msg(x[1].error || "No se pudo mover."); limpiar(); } })
-      .catch(function () { msg("No se pudo guardar. Revisa tu conexión."); });
+      .then(function (x) {
+        if (x[0] && x[1].ok) { if (x[1].cambios && colocar(x[1].cambios)) { msg("Guardado"); } else location.reload(); }
+        else { msg(x[1].error || "No se pudo mover."); if (chip && padre) { padre.appendChild(chip); s.fecha = antes; } }
+      })
+      .catch(function () { msg("No se pudo guardar. Revisa tu conexión."); if (chip && padre) { padre.appendChild(chip); s.fecha = antes; } });
   }
   cal.addEventListener("click", function (e) {
     var chip = e.target.closest(".chip"), cel = e.target.closest(".cel");
@@ -128,15 +144,27 @@
 
   // Arrastrar y soltar (ratón y táctil): se mueve un poco y empieza el arrastre; si no, vale el toque.
   var arr = null, ignorarClick = false;
-  function celdaEn(x, y) { var el = document.elementFromPoint(x, y); return el && el.closest ? el.closest(".cel") : null; }
+  var celdas = [], encima = null, ultimoPunto = null, quieroFrame = false;
+  function medirCeldas() {                         // posiciones de los días, calculadas una sola vez al empezar a arrastrar
+    celdas = Array.prototype.map.call(cal.querySelectorAll(".cel"), function (c) { var r = c.getBoundingClientRect(); return { c: c, l: r.left, t: r.top, r: r.right, b: r.bottom }; });
+  }
+  function celdaEn(x, y) { for (var i = 0; i < celdas.length; i++) { var k = celdas[i]; if (x >= k.l && x <= k.r && y >= k.t && y <= k.b) return k.c; } return null; }
   function marcarEncima(c) {
-    Array.prototype.forEach.call(cal.querySelectorAll(".cel.encima"), function (o) { o.classList.remove("encima"); });
-    if (c && c.classList.contains("valido")) c.classList.add("encima");
+    if (c && !c.classList.contains("valido")) c = null;
+    if (c === encima) return;
+    if (encima) encima.classList.remove("encima");
+    if (c) c.classList.add("encima");
+    encima = c;
+  }
+  function pintar() {                              // como mucho una vez por fotograma
+    quieroFrame = false; if (!arr || !arr.fantasma || !ultimoPunto) return;
+    arr.fantasma.style.transform = "translate(" + ultimoPunto.x + "px," + ultimoPunto.y + "px) translate(-50%,-60%) scale(1.15)";
+    marcarEncima(celdaEn(ultimoPunto.x, ultimoPunto.y));
   }
   function finArrastre() {
     if (!arr) return;
     if (arr.fantasma) arr.fantasma.remove();
-    arr.chip.classList.remove("arrastrando"); marcarEncima(null); arr = null;
+    arr.chip.classList.remove("arrastrando"); marcarEncima(null); arr = null; ultimoPunto = null;
   }
   cal.addEventListener("pointerdown", function (e) {
     var chip = e.target.closest(".chip");
@@ -150,11 +178,11 @@
       arr.activo = true; elegir(arr.chip); aviso.hidden = true;
       arr.chip.classList.add("arrastrando");
       arr.fantasma = arr.chip.cloneNode(true); arr.fantasma.className = "chip toca fantasma";
-      document.body.appendChild(arr.fantasma);
+      document.body.appendChild(arr.fantasma); medirCeldas();
     }
     e.preventDefault();
-    arr.fantasma.style.left = e.clientX + "px"; arr.fantasma.style.top = e.clientY + "px";
-    marcarEncima(celdaEn(e.clientX, e.clientY));
+    ultimoPunto = { x: e.clientX, y: e.clientY };
+    if (!quieroFrame) { quieroFrame = true; requestAnimationFrame(pintar); }
   }, { passive: false });
   window.addEventListener("pointerup", function (e) {
     if (!arr || e.pointerId !== arr.id) return;
