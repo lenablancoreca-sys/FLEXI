@@ -75,9 +75,15 @@
     nav.inferior a.activo { color:var(--acento-osc); background:var(--acento-claro); }
     @media (prefers-color-scheme: dark) { nav.inferior a.activo { color:var(--acento); } }
     @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+    /* ---- iconos propios (sprite en _sprite.html) ---- */
+    .ico { width:1.15em; height:1.15em; flex:none; vertical-align:-.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .cara-1, .cara-2 { color:#2e9e6a; } .cara-3 { color:#c78a00; } .cara-4 { color:#e0783a; } .cara-5 { color:#e0483a; }
+    .ico.relleno { fill:currentColor; stroke:none; }
   </style>
+  <script>window.ico = function (n, c) { return '<svg class="ico ' + (c || '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };</script>
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
+{% include "_sprite.html" %}
   <header class="barra">
     <a class="logo" href="{{ url_for('inicio') }}">FLEXI</a>
     {% if session.get('access_token') %}<span>Hola, {{ session.get('nombre') }}</span>{% endif %}

@@ -18,12 +18,12 @@
   <div id="g2" class="grafica" role="img" aria-label="Evolución de tu puntuación y planes" hidden></div>
 </div>
 
-<h2 class="reg-tit">Registro de sesiones <a class="reg-link" href="{{ url_for('ejecuciones') }}">📸 Mis ejecuciones</a> <a class="reg-link" href="{{ url_for('fotos_test') }}">🖼️ Fotos de tests</a></h2>
+<h2 class="reg-tit">Registro de sesiones <a class="reg-link" href="{{ url_for('ejecuciones') }}">{{ ico("foco") }} Mis ejecuciones</a> <a class="reg-link" href="{{ url_for('fotos_test') }}">{{ ico("imagen") }} Fotos de tests</a></h2>
 <ol class="registro" id="registro">
   {% for s in sesiones|reverse %}
   <li data-n="{{ s.n }}" class="d{{ s.dificultad }}">
-    <span class="r-cara">{{ s.cara }}</span>
-    <span class="r-txt"><b>{{ s.emoji }} {{ s.zona }}</b><small>Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}</small></span>
+    <span class="r-cara cara-{{ s.dificultad }}">{{ ico(s.cara) }}</span>
+    <span class="r-txt"><b>{{ ico(s.emoji) }} {{ s.zona }}</b><small>Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}</small></span>
     <span class="r-niv">{{ s.texto }}</span>
   </li>
   {% else %}
@@ -54,7 +54,7 @@
   .registro li.d1{border-left-color:#2e9e6a} .registro li.d2{border-left-color:#8cc84b} .registro li.d3{border-left-color:#ffb627}
   .registro li.d4{border-left-color:#ff8a3d} .registro li.d5{border-left-color:#ff4d4d}
   .registro li.sel { background:var(--mango-claro); }
-  .r-cara { font-size:1.6rem; } .r-txt { display:flex; flex-direction:column; flex:1; min-width:0; } .r-txt small { color:var(--suave); }
+  .r-cara { font-size:1.9rem; line-height:1; } .r-txt { display:flex; flex-direction:column; flex:1; min-width:0; } .r-txt small { color:var(--suave); }
   .r-niv { font-size:.78rem; font-weight:600; color:var(--suave); }
 </style>
 {% endblock %}

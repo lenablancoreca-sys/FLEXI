@@ -4,7 +4,7 @@
 {% block bodyclass %}conNav{% endblock %}
 {% block contenido %}
 <div class="cal-cab">
-  <a class="cal-volver" href="{{ url_for('inicio') }}" aria-label="Volver al plan">←</a>
+  <a class="cal-volver" href="{{ url_for('inicio') }}" aria-label="Volver al plan">{{ ico("atras") }}</a>
   <div><h1>Calendario</h1><p class="suave">Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana.</p></div>
 </div>
 
@@ -19,7 +19,7 @@
          aria-label="{{ d.num }} {{ d.mes }}{% if s %}: semana {{ s.semana }}, sesión {{ s.num }}, {{ s.zona }}{{ ', hecha' if s.estado == 'hecha' }}{% endif %}">
       <span class="num">{{ d.num }}{% if d.mes %}<small>{{ d.mes }}</small>{% endif %}</span>
       {% if s %}
-      <span class="chip {{ s.estado }}" data-sesion="{{ s.id }}"><i>{{ s.emoji }}</i><b>S{{ s.semana }}·{{ s.num }}</b>{% if s.estado == 'hecha' %}<em>✓</em>{% endif %}</span>
+      <span class="chip {{ s.estado }}" data-sesion="{{ s.id }}"><i>{{ ico(s.emoji) }}</i><b>S{{ s.semana }}·{{ s.num }}</b>{% if s.estado == 'hecha' %}<em>{{ ico('check') }}</em>{% endif %}</span>
       {% endif %}
     </div>
     {% endfor %}
@@ -53,7 +53,7 @@
   .cel.pasado .num { opacity:.5; }
   .cel.hoy { border-color:var(--mango); background:var(--mango-claro); } .cel.hoy .num { color:#8a5a00; font-weight:800; }
   .chip { display:flex; flex-direction:column; align-items:center; border-radius:9px; padding:2px 1px; width:100%; line-height:1.1; font-size:.68rem; }
-  .chip i { font-style:normal; font-size:1.2rem; } .chip b { font-weight:700; } .chip em { font-style:normal; font-weight:800; }
+  .chip i { font-style:normal; font-size:1.2rem; color:var(--acento); line-height:1; } .chip.hecha i { color:var(--verde); } .chip b { font-weight:700; } .chip em { font-style:normal; font-weight:800; }
   .chip.toca, .chip.atrasada, .chip.bloqueada { background:var(--acento-claro); color:var(--acento-osc); cursor:pointer; }
   .chip.atrasada { background:#ffe0dc; color:#8a3a2f; }
   .chip.hecha { background:#c9f0dc; color:#14633f; }
@@ -107,7 +107,7 @@
       if (c.dataset.fecha === s.fecha) c.classList.add("origen");
       else if (valido(s, c.dataset.fecha)) c.classList.add("valido");
     });
-    atxt.textContent = "Mover S" + s.semana + "·" + s.num + " " + s.emoji + " — toca un día";
+    atxt.innerHTML = "Mover S" + s.semana + "·" + s.num + " " + ico(s.emoji) + " — toca un día";
     aviso.hidden = false;
   }
   function colocar(cambios) {                     // mueve las fichas a su nuevo día sin recargar la página

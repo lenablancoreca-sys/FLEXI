@@ -14,10 +14,10 @@
 {% if evaluacion %}
 <div class="nivel nivel-{{ evaluacion.nivel }}">
   <span class="nivel-etq">Tu nivel actual</span>
-  <strong>{{ {'bajo':'🌱','medio':'🌿','alto':'🌳'}.get(evaluacion.nivel, '') }} {{ evaluacion.nivel|capitalize }}</strong>
+  <strong>{{ ico({'bajo':'brote','medio':'hoja','alto':'arbol'}.get(evaluacion.nivel, 'brote')) }} {{ evaluacion.nivel|capitalize }}</strong>
   <span class="nivel-pts">{{ evaluacion.puntuacion_final }} de 21 puntos</span>
 </div>
-<a class="boton rep" href="{{ url_for('test') }}">🔁 Repetir el test</a>
+<a class="boton rep" href="{{ url_for('test') }}">{{ ico("repetirtest") }} Repetir el test</a>
 <div class="datos">
   <div><span class="suave">Objetivo</span><b>{{ evaluacion.objetivo }}</b></div>
   <div><span class="suave">Plan</span><b>{{ plan.nombre if plan else 'Sin plan' }}</b></div>
@@ -25,7 +25,7 @@
 </div>
 {% else %}
 <div class="tarjeta"><p>Todavía no has hecho el test. Con él FLEXI calcula tu nivel y tu objetivo.</p></div>
-<a class="boton rep" href="{{ url_for('test') }}">📝 Hacer el test</a>
+<a class="boton rep" href="{{ url_for('test') }}">{{ ico("nota") }} Hacer el test</a>
 {% endif %}
 
 <div class="tarjeta">

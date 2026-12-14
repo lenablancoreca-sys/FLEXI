@@ -24,7 +24,7 @@
     ver("intro"); ov.hidden = false;
     if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});
   };
-  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) { b.textContent = M.camara.etiqueta(); }); }
+  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) { b.innerHTML = M.camara.etiqueta(); }); }
   Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) {
     b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta" && q(".t-rec").hidden) empezar(modo); };
   });
@@ -48,9 +48,9 @@
         var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(".t-vwrap"), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
         var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + "px"; caja.style.height = ancho * h / w + "px";
         live.width = w; live.height = h; ver("cuenta"); q(".t-rec").hidden = true; vivo();
-        var total = m === "foto" ? 10 : 5, n = total; q(".t-num").textContent = n; hablar("Colócate. Empiezo a contar.");
+        var total = m === "foto" ? 10 : 5, n = total; q(".t-num").innerHTML = "<span>" + n + "</span>"; hablar("Colócate. Empiezo a contar.");
         timer = setInterval(function () {
-          n--; q(".t-num").textContent = n > 0 ? n : "";
+          n--; q(".t-num").innerHTML = n > 0 ? "<span>" + n + "</span>" : "";
           if (n > 0 && n <= 3) { hablar(String(n)); pitar(660); }
           if (n === 0) { clearInterval(timer); pitar(990); m === "foto" ? capturarFoto() : grabar(); }
         }, 1000);
@@ -66,7 +66,7 @@
         var c = live.getContext("2d"); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d, live.width, live.height);
         var vv = function (i) { return d.pose[i].visibility; }, ok = !!d.pose && Math.max(vv(11), vv(12)) >= 0.3 && Math.max(vv(23), vv(24)) >= 0.3;     // basta con el lado cercano
         estadoVivo = ok ? "ok" : "no"; var e = q(".t-estado"); e.dataset.e = estadoVivo;
-        e.textContent = ok ? "✅ Te veo bien" : "⚠️ No te veo entero: aléjate o ajusta el móvil";
+        e.innerHTML = ok ? ico("ok") + " Te veo bien" : ico("alerta") + " No te veo entero: aléjate o ajusta el móvil";
       }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
     })();
   }
@@ -88,7 +88,7 @@
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : { videoBitsPerSecond: 1500000 }); } catch (e) { return error("Este navegador no puede grabar vídeo. Prueba con la foto.", e && e.message); }
     rec.ondataavailable = function (e) { if (e.data && e.data.size) trozos.push(e.data); };
     var marcos = [], miniatura = null, ini = performance.now(), DUR = 8000, terminado = false;
-    q(".t-rec").hidden = false; q(".t-num").textContent = ""; hablar("Grabando"); rec.start(500);
+    q(".t-rec").hidden = false; q(".t-num").innerHTML = ""; hablar("Grabando"); rec.start(500);
     var fin = function () {
       if (terminado) return; terminado = true; bucle = false; q(".t-rec").hidden = true;
       rec.onstop = function () {
@@ -131,10 +131,10 @@
     var cv = q(".t-res canvas"), fr = rep.f || mini; if (fr) { cv.width = fr.width; cv.height = fr.height; cv.getContext("2d").drawImage(fr, 0, 0); pintar(cv, rep.lm, fr.width, fr.height); cv.hidden = false; } else cv.hidden = true;
     q(".t-punt").style.setProperty("--p", r.puntuacion == null ? 0 : r.puntuacion); q(".t-punt b").textContent = r.puntuacion == null ? "–" : r.puntuacion; q(".t-etq").textContent = r.etiqueta;
     var html = "";
-    r.avisos.forEach(function (a) { html += '<p class="t-av">ℹ️ ' + esc(a) + "</p>"; });
+    r.avisos.forEach(function (a) { html += '<p class="t-av">' + ico("ojo") + "<span>" + esc(a) + "</span></p>"; });
     if (r.corregir.length) { html += "<h3>A corregir</h3>"; r.corregir.forEach(function (x) { html += '<div class="t-card mal"><b>' + esc(x.t) + " · " + esc(x.v) + "</b><span>" + esc(x.c) + "</span></div>"; }); }
-    if (r.bien.length) { html += "<h3>Lo haces bien</h3><ul>"; r.bien.forEach(function (x) { html += "<li>✅ " + esc(x) + "</li>"; }); html += "</ul>"; }
-    if (r.consejo) html += '<div class="t-card cons"><b>💡 Consejo clave</b><span>' + esc(r.consejo) + "</span></div>";
+    if (r.bien.length) { html += "<h3>Lo haces bien</h3><ul>"; r.bien.forEach(function (x) { html += "<li>" + ico("ok") + "<span>" + esc(x) + "</span></li>"; }); html += "</ul>"; }
+    if (r.consejo) html += '<div class="t-card cons"><b>' + ico("idea") + ' Consejo clave</b><span>' + esc(r.consejo) + "</span></div>";
     if (r.datos.length) { html += '<details><summary>Datos medidos</summary><dl class="t-datos">'; r.datos.forEach(function (d) { html += "<div><dt>" + esc(d[0]) + "</dt><dd>" + esc(d[1]) + "</dd></div>"; }); html += "</dl></details>"; }
     q(".t-fb").innerHTML = html; ver("resultado"); q(".t-res").scrollTop = 0;
     hablar(r.etiqueta + ". " + (r.corregir[0] ? "Lo principal: " + r.corregir[0].c : "Sigue así."));
@@ -143,7 +143,7 @@
 
   function aJpeg(canvas) { return new Promise(function (ok) { canvas.toBlob(ok, "image/jpeg", 0.85); }); }
   function guardar(r, tipo, blob, fr, mini, cv) {
-    var est = q(".t-guard"); est.innerHTML = "💾 Guardando en tu cuenta (privado)…";
+    var est = q(".t-guard"); est.innerHTML = ico("nube") + " Guardando en tu cuenta (privado)…";
     var original = fr || mini, pasos = [];
     if (tipo === "foto") pasos.push(original ? aJpeg(original) : Promise.resolve(null)); else pasos.push(Promise.resolve(blob), mini ? aJpeg(mini) : (original ? aJpeg(original) : Promise.resolve(null)));
     Promise.all(pasos).then(function (b) {
@@ -155,8 +155,8 @@
       if (tipo === "video" && b[1]) f.append("miniatura", new File([b[1]], "mini.jpg", { type: "image/jpeg" }));
       return fetch(URL_GUARDAR, { method: "POST", body: f, credentials: "same-origin" }).then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); });
     }).then(function (x) {
-      if (x[0] && x[1].ok) est.innerHTML = '✅ Guardado en privado · <a href="' + URL_LISTA + '">Ver mis ejecuciones</a>';
+      if (x[0] && x[1].ok) est.innerHTML = ico('ok') + ' Guardado en privado · <a href="' + URL_LISTA + '">Ver mis ejecuciones</a>';
       else throw new Error((x[1] && x[1].error) || "Error al guardar");
-    }).catch(function (e) { est.innerHTML = '⚠️ No se pudo guardar (' + esc(e.message) + '). <button type="button" class="t-reint">Reintentar</button>'; var b = est.querySelector(".t-reint"); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, cv); }; });
+    }).catch(function (e) { est.innerHTML = ico('alerta') + ' No se pudo guardar (' + esc(e.message) + '). <button type="button" class="t-reint">Reintentar</button>'; var b = est.querySelector(".t-reint"); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, cv); }; });
   }
 })();

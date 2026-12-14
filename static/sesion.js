@@ -52,7 +52,7 @@
   }
   function callar() { if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
   var btnVoz = document.getElementById("voz");
-  function pintarVoz() { if (btnVoz) { btnVoz.textContent = voz ? "🔊 Voz" : "🔇 Voz"; btnVoz.setAttribute("aria-pressed", voz); } }
+  function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? "volumen" : "mudo") + " Voz"; btnVoz.setAttribute("aria-pressed", voz); } }
   if (btnVoz) {
     if (!TTS) btnVoz.hidden = true;
     btnVoz.onclick = function () {
@@ -172,8 +172,8 @@
   Crono.prototype.terminar = function () {
     clearInterval(this.timer); this.estado = "hecho"; pantallaEncendida(false);
     this.p.classList.remove("prep", "trabajo", "descanso", "contraccion"); this.p.classList.add("hecho");
-    this.fase.textContent = "¡Ejercicio completado! ✓"; this.sub.textContent = "Pulsa Siguiente para continuar";
-    this.num.textContent = "✓"; this.aro.style.strokeDashoffset = "0";
+    this.fase.textContent = "¡Ejercicio completado!"; this.sub.textContent = "Pulsa Siguiente para continuar";
+    this.num.innerHTML = ico("check"); this.aro.style.strokeDashoffset = "0";
     this.btn.textContent = "Repetir"; sonido.fin(); vibrar([120, 60, 120]);
     setTimeout(function () { di("Ejercicio completado. Pulsa siguiente cuando quieras."); }, 700);
   };

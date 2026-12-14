@@ -26,7 +26,7 @@
     <div class="hero-fila">
       <div class="hero-texto">
         <span class="hero-etiqueta">{{ {'hoy':'Te toca hoy','atrasada':'Sesión pendiente','proxima':'Tu próxima sesión'}[siguiente.cuando] }}</span>
-        <strong class="hero-titulo">{{ siguiente.emoji }} {{ siguiente.zona }}</strong>
+        <strong class="hero-titulo">{{ ico(siguiente.emoji) }} {{ siguiente.zona }}</strong>
         <span class="hero-meta">Semana {{ siguiente.semana }}, sesión {{ siguiente.num }} · {{ siguiente.duracion }} min · {{ siguiente.dia_largo }} {{ siguiente.dia_num }} {{ siguiente.mes }}</span>
         <a class="hero-boton" href="{{ url_for('sesion', sesion_id=siguiente.id) }}">{{ 'Empezar sesión' if siguiente.cuando != 'proxima' else 'Empezar ya' }}</a>
       </div>
@@ -39,17 +39,17 @@
       <span class="mini-dias">
         {% for d in semana_mini %}
         <span class="mini-dia{{ ' hoy' if d.hoy }}{{ ' con' if d.sesion }}{{ ' hecha' if d.sesion and d.sesion.estado == 'hecha' }}">
-          <small>{{ d.letra }}</small><b>{{ d.num }}</b><i>{{ d.sesion.emoji if d.sesion else '' }}</i>
+          <small>{{ d.letra }}</small><b>{{ d.num }}</b><i>{% if d.sesion %}{{ ico(d.sesion.emoji) }}{% endif %}</i>
         </span>
         {% endfor %}
       </span>
-      <span class="mini-pie">📅 Organizar sesiones en el calendario</span>
+      <span class="mini-pie">{{ ico("calendario") }} Organizar sesiones en el calendario</span>
     </a>
   </div>
   {% endif %}
 
   {% set sem_actual = siguiente.semana if siguiente else 1 %}
-  {% if sem_actual > 1 %}<p class="suave" style="margin:0 0 6px;font-size:.85rem">✅ {{ 'Semana 1 completada' if sem_actual == 2 else 'Semanas 1 a ' ~ (sem_actual - 1) ~ ' completadas' }} · puedes verlas en el calendario</p>{% endif %}
+  {% if sem_actual > 1 %}<p class="suave" style="margin:0 0 6px;font-size:.85rem">{{ ico("ok") }} {{ 'Semana 1 completada' if sem_actual == 2 else 'Semanas 1 a ' ~ (sem_actual - 1) ~ ' completadas' }} · puedes verlas en el calendario</p>{% endif %}
   {% for sem in range(sem_actual, 4) %}
   <section class="semana">
     <h2>Semana {{ sem }}</h2>
@@ -58,17 +58,17 @@
       {% if s.estado == 'bloqueada' %}
       <div class="dia bloqueada" aria-label="Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, bloqueada hasta completar la anterior">
         <span class="dia-fecha"><b>{{ s.dia_corto }}</b> {{ s.dia_num }}</span>
-        <span class="dia-emoji">{{ s.emoji }}</span>
+        <span class="dia-emoji">{{ ico(s.emoji) }}</span>
         <span class="dia-zona">{{ s.zona_corta }}</span>
-        <span class="dia-pie">🔒 Bloqueada</span>
+        <span class="dia-pie">{{ ico("candado") }} Bloqueada</span>
       </div>
       {% else %}
       <a class="dia {{ s.estado }}{{ ' hoy' if s.es_hoy }}" href="{{ url_for('sesion', sesion_id=s.id) }}"
          aria-label="Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, {{ s.dia_largo }} {{ s.dia_num }} {{ s.mes }}{{ ', hecha' if s.estado == 'hecha' }}">
         <span class="dia-fecha"><b>{{ s.dia_corto }}</b> {{ s.dia_num }}</span>
-        <span class="dia-emoji">{{ s.emoji }}</span>
+        <span class="dia-emoji">{{ ico(s.emoji) }}</span>
         <span class="dia-zona">{{ s.zona_corta }}</span>
-        <span class="dia-pie">{% if s.estado == 'hecha' %}Hecha {{ s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}</span>
+        <span class="dia-pie">{% if s.estado == 'hecha' %}Hecha {{ ico(s.dificultad_emoji, 'cara-' ~ s.dificultad) if s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}</span>
       </a>
       {% endif %}
       {% endfor %}
@@ -115,7 +115,7 @@
   .dia { display:flex; flex-direction:column; align-items:center; gap:1px; text-align:center; text-decoration:none; color:var(--texto);
     background:var(--tarjeta); border:2px solid var(--borde); border-radius:16px; padding:8px 4px 8px; min-height:92px; }
   .dia-fecha { font-size:.82rem; color:var(--suave); } .dia-fecha b { font-weight:700; color:var(--texto); text-transform:none; }
-  .dia-emoji { font-size:1.5rem; line-height:1.3; }
+  .dia-emoji { font-size:1.5rem; line-height:1.3; color:var(--acento); } .dia-emoji .ico { stroke-width:1.6; }
   .dia-zona { font-size:.8rem; font-weight:600; line-height:1.15; }
   .dia-pie { font-size:.74rem; color:var(--suave); margin-top:auto; }
   .dia.hecha { background:var(--acento-claro); border-color:transparent; }

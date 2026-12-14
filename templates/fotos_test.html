@@ -3,7 +3,7 @@
 {% block titulo %}Fotos de mis tests · FLEXI{% endblock %}
 {% block bodyclass %}conNav{% endblock %}
 {% block contenido %}
-<div class="ej-cab"><a class="ej-volver" href="{{ url_for('progreso') }}" aria-label="Volver al registro">←</a>
+<div class="ej-cab"><a class="ej-volver" href="{{ url_for('progreso') }}" aria-label="Volver al registro">{{ ico("atras") }}</a>
   <div><h1>Fotos de mis tests</h1><p class="suave">Las fotos con las que se midió cada pregunta, para comparar tu evolución. Solo las ves tú.</p></div></div>
 {% for g in grupos %}
 <article class="tarjeta ft">

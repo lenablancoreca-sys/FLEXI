@@ -99,10 +99,18 @@ DIAS_CORTOS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
-EMOJIS_ZONA = [("cadera", "🦵"), ("pierna", "🦵"), ("espalda", "🧘"), ("hombro", "💪"),
-               ("integra", "🔄"), ("cuerpo", "🔄")]
-CARAS = {1: ("😄", "Muy fácil"), 2: ("🙂", "Fácil"), 3: ("😐", "Normal"),
-         4: ("😓", "Difícil"), 5: ("🥵", "Muy difícil")}
+@app.template_global()
+def ico(nombre, clase=""):
+    """Icono SVG del sprite (templates/_sprite.html). Hereda el color del texto."""
+    from markupsafe import Markup, escape
+    return Markup('<svg class="ico %s" aria-hidden="true"><use href="#i-%s"/></svg>' % (escape(clase), escape(nombre)))
+
+
+# Zona del cuerpo -> nombre de icono (ver templates/_sprite.html)
+EMOJIS_ZONA = [("cadera", "pierna"), ("pierna", "pierna"), ("espalda", "espalda"), ("hombro", "hombro"),
+               ("integra", "cuerpo"), ("cuerpo", "cuerpo")]
+CARAS = {1: ("cara1", "Muy fácil"), 2: ("cara2", "Fácil"), 3: ("cara3", "Normal"),
+         4: ("cara4", "Difícil"), 5: ("cara5", "Muy difícil")}
 
 
 def hoy():
@@ -171,7 +179,7 @@ def datos_sesion(nombre):
 
 def emoji_zona(zona):
     z = zona.lower()
-    return next((e for k, e in EMOJIS_ZONA if k in z), "🤸")
+    return next((e for k, e in EMOJIS_ZONA if k in z), "cuerpo")
 
 
 def zona_corta(zona):

@@ -18,7 +18,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <h1>FLEXI: código de la aplicación</h1>
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
-<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a><a href="#f_fotos">templates/fotos_test.html</a><a href="#f_mig">009_mediciones_test.sql</a></nav>
+<nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a><a href="#f_fotos">templates/fotos_test.html</a><a href="#f_css">static/overlay.css</a><a href="#f_spr">templates/_sprite.html</a><a href="#f_mig">009_mediciones_test.sql</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import os
 import re
 import time
@@ -120,10 +120,18 @@ DIAS_CORTOS = [&quot;lun&quot;, &quot;mar&quot;, &quot;mié&quot;, &quot;jue&quo
 DIAS_LARGOS = [&quot;lunes&quot;, &quot;martes&quot;, &quot;miércoles&quot;, &quot;jueves&quot;, &quot;viernes&quot;, &quot;sábado&quot;, &quot;domingo&quot;]
 MESES = [&quot;ene&quot;, &quot;feb&quot;, &quot;mar&quot;, &quot;abr&quot;, &quot;may&quot;, &quot;jun&quot;, &quot;jul&quot;, &quot;ago&quot;, &quot;sep&quot;, &quot;oct&quot;, &quot;nov&quot;, &quot;dic&quot;]
 DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
-EMOJIS_ZONA = [(&quot;cadera&quot;, &quot;🦵&quot;), (&quot;pierna&quot;, &quot;🦵&quot;), (&quot;espalda&quot;, &quot;🧘&quot;), (&quot;hombro&quot;, &quot;💪&quot;),
-               (&quot;integra&quot;, &quot;🔄&quot;), (&quot;cuerpo&quot;, &quot;🔄&quot;)]
-CARAS = {1: (&quot;😄&quot;, &quot;Muy fácil&quot;), 2: (&quot;🙂&quot;, &quot;Fácil&quot;), 3: (&quot;😐&quot;, &quot;Normal&quot;),
-         4: (&quot;😓&quot;, &quot;Difícil&quot;), 5: (&quot;🥵&quot;, &quot;Muy difícil&quot;)}
+@app.template_global()
+def ico(nombre, clase=&quot;&quot;):
+    &quot;&quot;&quot;Icono SVG del sprite (templates/_sprite.html). Hereda el color del texto.&quot;&quot;&quot;
+    from markupsafe import Markup, escape
+    return Markup(&#x27;&lt;svg class=&quot;ico %s&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-%s&quot;/&gt;&lt;/svg&gt;&#x27; % (escape(clase), escape(nombre)))
+
+
+# Zona del cuerpo -&gt; nombre de icono (ver templates/_sprite.html)
+EMOJIS_ZONA = [(&quot;cadera&quot;, &quot;pierna&quot;), (&quot;pierna&quot;, &quot;pierna&quot;), (&quot;espalda&quot;, &quot;espalda&quot;), (&quot;hombro&quot;, &quot;hombro&quot;),
+               (&quot;integra&quot;, &quot;cuerpo&quot;), (&quot;cuerpo&quot;, &quot;cuerpo&quot;)]
+CARAS = {1: (&quot;cara1&quot;, &quot;Muy fácil&quot;), 2: (&quot;cara2&quot;, &quot;Fácil&quot;), 3: (&quot;cara3&quot;, &quot;Normal&quot;),
+         4: (&quot;cara4&quot;, &quot;Difícil&quot;), 5: (&quot;cara5&quot;, &quot;Muy difícil&quot;)}
 
 
 def hoy():
@@ -192,7 +200,7 @@ def datos_sesion(nombre):
 
 def emoji_zona(zona):
     z = zona.lower()
-    return next((e for k, e in EMOJIS_ZONA if k in z), &quot;🤸&quot;)
+    return next((e for k, e in EMOJIS_ZONA if k in z), &quot;cuerpo&quot;)
 
 
 def zona_corta(zona):
@@ -980,9 +988,15 @@ httpx&gt;=0.27
     nav.inferior a.activo { color:var(--acento-osc); background:var(--acento-claro); }
     @media (prefers-color-scheme: dark) { nav.inferior a.activo { color:var(--acento); } }
     @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+    /* ---- iconos propios (sprite en _sprite.html) ---- */
+    .ico { width:1.15em; height:1.15em; flex:none; vertical-align:-.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .cara-1, .cara-2 { color:#2e9e6a; } .cara-3 { color:#c78a00; } .cara-4 { color:#e0783a; } .cara-5 { color:#e0483a; }
+    .ico.relleno { fill:currentColor; stroke:none; }
   &lt;/style&gt;
+  &lt;script&gt;window.ico = function (n, c) { return &#x27;&lt;svg class=&quot;ico &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-&#x27; + n + &#x27;&quot;/&gt;&lt;/svg&gt;&#x27;; };&lt;/script&gt;
 &lt;/head&gt;
 &lt;body class=&quot;{% block bodyclass %}{% endblock %}&quot;&gt;
+{% include &quot;_sprite.html&quot; %}
   &lt;header class=&quot;barra&quot;&gt;
     &lt;a class=&quot;logo&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot;&gt;FLEXI&lt;/a&gt;
     {% if session.get(&#x27;access_token&#x27;) %}&lt;span&gt;Hola, {{ session.get(&#x27;nombre&#x27;) }}&lt;/span&gt;{% endif %}
@@ -1051,7 +1065,7 @@ httpx&gt;=0.27
     &lt;div class=&quot;hero-fila&quot;&gt;
       &lt;div class=&quot;hero-texto&quot;&gt;
         &lt;span class=&quot;hero-etiqueta&quot;&gt;{{ {&#x27;hoy&#x27;:&#x27;Te toca hoy&#x27;,&#x27;atrasada&#x27;:&#x27;Sesión pendiente&#x27;,&#x27;proxima&#x27;:&#x27;Tu próxima sesión&#x27;}[siguiente.cuando] }}&lt;/span&gt;
-        &lt;strong class=&quot;hero-titulo&quot;&gt;{{ siguiente.emoji }} {{ siguiente.zona }}&lt;/strong&gt;
+        &lt;strong class=&quot;hero-titulo&quot;&gt;{{ ico(siguiente.emoji) }} {{ siguiente.zona }}&lt;/strong&gt;
         &lt;span class=&quot;hero-meta&quot;&gt;Semana {{ siguiente.semana }}, sesión {{ siguiente.num }} · {{ siguiente.duracion }} min · {{ siguiente.dia_largo }} {{ siguiente.dia_num }} {{ siguiente.mes }}&lt;/span&gt;
         &lt;a class=&quot;hero-boton&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=siguiente.id) }}&quot;&gt;{{ &#x27;Empezar sesión&#x27; if siguiente.cuando != &#x27;proxima&#x27; else &#x27;Empezar ya&#x27; }}&lt;/a&gt;
       &lt;/div&gt;
@@ -1064,17 +1078,17 @@ httpx&gt;=0.27
       &lt;span class=&quot;mini-dias&quot;&gt;
         {% for d in semana_mini %}
         &lt;span class=&quot;mini-dia{{ &#x27; hoy&#x27; if d.hoy }}{{ &#x27; con&#x27; if d.sesion }}{{ &#x27; hecha&#x27; if d.sesion and d.sesion.estado == &#x27;hecha&#x27; }}&quot;&gt;
-          &lt;small&gt;{{ d.letra }}&lt;/small&gt;&lt;b&gt;{{ d.num }}&lt;/b&gt;&lt;i&gt;{{ d.sesion.emoji if d.sesion else &#x27;&#x27; }}&lt;/i&gt;
+          &lt;small&gt;{{ d.letra }}&lt;/small&gt;&lt;b&gt;{{ d.num }}&lt;/b&gt;&lt;i&gt;{% if d.sesion %}{{ ico(d.sesion.emoji) }}{% endif %}&lt;/i&gt;
         &lt;/span&gt;
         {% endfor %}
       &lt;/span&gt;
-      &lt;span class=&quot;mini-pie&quot;&gt;📅 Organizar sesiones en el calendario&lt;/span&gt;
+      &lt;span class=&quot;mini-pie&quot;&gt;{{ ico(&quot;calendario&quot;) }} Organizar sesiones en el calendario&lt;/span&gt;
     &lt;/a&gt;
   &lt;/div&gt;
   {% endif %}
 
   {% set sem_actual = siguiente.semana if siguiente else 1 %}
-  {% if sem_actual &gt; 1 %}&lt;p class=&quot;suave&quot; style=&quot;margin:0 0 6px;font-size:.85rem&quot;&gt;✅ {{ &#x27;Semana 1 completada&#x27; if sem_actual == 2 else &#x27;Semanas 1 a &#x27; ~ (sem_actual - 1) ~ &#x27; completadas&#x27; }} · puedes verlas en el calendario&lt;/p&gt;{% endif %}
+  {% if sem_actual &gt; 1 %}&lt;p class=&quot;suave&quot; style=&quot;margin:0 0 6px;font-size:.85rem&quot;&gt;{{ ico(&quot;ok&quot;) }} {{ &#x27;Semana 1 completada&#x27; if sem_actual == 2 else &#x27;Semanas 1 a &#x27; ~ (sem_actual - 1) ~ &#x27; completadas&#x27; }} · puedes verlas en el calendario&lt;/p&gt;{% endif %}
   {% for sem in range(sem_actual, 4) %}
   &lt;section class=&quot;semana&quot;&gt;
     &lt;h2&gt;Semana {{ sem }}&lt;/h2&gt;
@@ -1083,17 +1097,17 @@ httpx&gt;=0.27
       {% if s.estado == &#x27;bloqueada&#x27; %}
       &lt;div class=&quot;dia bloqueada&quot; aria-label=&quot;Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, bloqueada hasta completar la anterior&quot;&gt;
         &lt;span class=&quot;dia-fecha&quot;&gt;&lt;b&gt;{{ s.dia_corto }}&lt;/b&gt; {{ s.dia_num }}&lt;/span&gt;
-        &lt;span class=&quot;dia-emoji&quot;&gt;{{ s.emoji }}&lt;/span&gt;
+        &lt;span class=&quot;dia-emoji&quot;&gt;{{ ico(s.emoji) }}&lt;/span&gt;
         &lt;span class=&quot;dia-zona&quot;&gt;{{ s.zona_corta }}&lt;/span&gt;
-        &lt;span class=&quot;dia-pie&quot;&gt;🔒 Bloqueada&lt;/span&gt;
+        &lt;span class=&quot;dia-pie&quot;&gt;{{ ico(&quot;candado&quot;) }} Bloqueada&lt;/span&gt;
       &lt;/div&gt;
       {% else %}
       &lt;a class=&quot;dia {{ s.estado }}{{ &#x27; hoy&#x27; if s.es_hoy }}&quot; href=&quot;{{ url_for(&#x27;sesion&#x27;, sesion_id=s.id) }}&quot;
          aria-label=&quot;Semana {{ s.semana }}, sesión {{ s.num }}: {{ s.zona }}, {{ s.dia_largo }} {{ s.dia_num }} {{ s.mes }}{{ &#x27;, hecha&#x27; if s.estado == &#x27;hecha&#x27; }}&quot;&gt;
         &lt;span class=&quot;dia-fecha&quot;&gt;&lt;b&gt;{{ s.dia_corto }}&lt;/b&gt; {{ s.dia_num }}&lt;/span&gt;
-        &lt;span class=&quot;dia-emoji&quot;&gt;{{ s.emoji }}&lt;/span&gt;
+        &lt;span class=&quot;dia-emoji&quot;&gt;{{ ico(s.emoji) }}&lt;/span&gt;
         &lt;span class=&quot;dia-zona&quot;&gt;{{ s.zona_corta }}&lt;/span&gt;
-        &lt;span class=&quot;dia-pie&quot;&gt;{% if s.estado == &#x27;hecha&#x27; %}Hecha {{ s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}&lt;/span&gt;
+        &lt;span class=&quot;dia-pie&quot;&gt;{% if s.estado == &#x27;hecha&#x27; %}Hecha {{ ico(s.dificultad_emoji, &#x27;cara-&#x27; ~ s.dificultad) if s.dificultad_emoji }}{% elif s.es_hoy %}Hoy{% else %}{{ s.duracion }} min{% endif %}&lt;/span&gt;
       &lt;/a&gt;
       {% endif %}
       {% endfor %}
@@ -1140,7 +1154,7 @@ httpx&gt;=0.27
   .dia { display:flex; flex-direction:column; align-items:center; gap:1px; text-align:center; text-decoration:none; color:var(--texto);
     background:var(--tarjeta); border:2px solid var(--borde); border-radius:16px; padding:8px 4px 8px; min-height:92px; }
   .dia-fecha { font-size:.82rem; color:var(--suave); } .dia-fecha b { font-weight:700; color:var(--texto); text-transform:none; }
-  .dia-emoji { font-size:1.5rem; line-height:1.3; }
+  .dia-emoji { font-size:1.5rem; line-height:1.3; color:var(--acento); } .dia-emoji .ico { stroke-width:1.6; }
   .dia-zona { font-size:.8rem; font-weight:600; line-height:1.15; }
   .dia-pie { font-size:.74rem; color:var(--suave); margin-top:auto; }
   .dia.hecha { background:var(--acento-claro); border-color:transparent; }
@@ -1163,7 +1177,7 @@ httpx&gt;=0.27
 &lt;div class=&quot;cab&quot;&gt;
   &lt;a class=&quot;salir&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Salir de la sesión&quot;&gt;✕&lt;/a&gt;
   &lt;span id=&quot;contador&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
-  &lt;span class=&quot;cab-btns&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;tecnica&quot; class=&quot;vozbtn&quot;&gt;📸 Técnica&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;voz&quot; class=&quot;vozbtn&quot; aria-pressed=&quot;true&quot;&gt;🔊 Voz&lt;/button&gt;&lt;/span&gt;
+  &lt;span class=&quot;cab-btns&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;tecnica&quot; class=&quot;vozbtn&quot;&gt;{{ ico(&quot;foco&quot;) }} Técnica&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;voz&quot; class=&quot;vozbtn&quot; aria-pressed=&quot;true&quot;&gt;{{ ico(&quot;volumen&quot;) }} Voz&lt;/button&gt;&lt;/span&gt;
 &lt;/div&gt;
 &lt;div class=&quot;progreso&quot;&gt;&lt;div id=&quot;barra&quot; style=&quot;width:0&quot;&gt;&lt;/div&gt;&lt;/div&gt;
 
@@ -1204,7 +1218,7 @@ httpx&gt;=0.27
         {% for n, (cara, texto) in caras.items() %}
         &lt;label class=&quot;cara c{{ n }}&quot;&gt;
           &lt;input type=&quot;radio&quot; name=&quot;dificultad&quot; value=&quot;{{ n }}&quot; required&gt;
-          &lt;span class=&quot;emo&quot;&gt;{{ cara }}&lt;/span&gt;&lt;span class=&quot;txt&quot;&gt;{{ texto }}&lt;/span&gt;
+          &lt;span class=&quot;emo cara-{{ n }}&quot;&gt;{{ ico(cara) }}&lt;/span&gt;&lt;span class=&quot;txt&quot;&gt;{{ texto }}&lt;/span&gt;
         &lt;/label&gt;
         {% endfor %}
       &lt;/div&gt;
@@ -1215,8 +1229,8 @@ httpx&gt;=0.27
 &lt;/div&gt;
 
 &lt;div class=&quot;nav-pasos&quot; id=&quot;nav&quot;&gt;
-  &lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;ant&quot;&gt;← Anterior&lt;/button&gt;
-  &lt;button type=&quot;button&quot; id=&quot;sig&quot;&gt;Siguiente →&lt;/button&gt;
+  &lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;ant&quot;&gt;{{ ico(&quot;atras&quot;) }} Anterior&lt;/button&gt;
+  &lt;button type=&quot;button&quot; id=&quot;sig&quot;&gt;Siguiente {{ ico(&quot;adelante&quot;) }}&lt;/button&gt;
 &lt;/div&gt;
 
 &lt;style&gt;
@@ -1259,63 +1273,37 @@ httpx&gt;=0.27
   @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
 &lt;/style&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;sesion.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;overlay.css&#x27;) }}&quot;&gt;
 &lt;div id=&quot;tec&quot; hidden data-estado=&quot;intro&quot; data-guardar=&quot;{{ url_for(&#x27;guardar_ejecucion&#x27;) }}&quot; data-lista=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;
-  &lt;button type=&quot;button&quot; class=&quot;t-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;✕&lt;/button&gt;
-  &lt;div class=&quot;t-caja t-intro&quot;&gt;&lt;h2&gt;📸 Revisar mi técnica&lt;/h2&gt;&lt;p class=&quot;t-nombre&quot;&gt;&lt;/p&gt;
+  &lt;button type=&quot;button&quot; class=&quot;t-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;{{ ico(&quot;cerrar&quot;) }}&lt;/button&gt;
+  &lt;div class=&quot;t-caja t-intro&quot;&gt;
+    &lt;div class=&quot;m-insignia&quot;&gt;{{ ico(&quot;foco&quot;) }}&lt;/div&gt;
+    &lt;h2&gt;Revisar mi técnica&lt;/h2&gt;&lt;p class=&quot;t-nombre&quot;&gt;&lt;/p&gt;
     &lt;p class=&quot;t-coloca&quot;&gt;&lt;/p&gt;
+    &lt;div class=&quot;t-opciones&quot;&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-opcion t-foto&quot;&gt;{{ ico(&quot;camara&quot;) }} Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-opcion t-video&quot;&gt;{{ ico(&quot;video&quot;) }} Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
+    &lt;/div&gt;
     &lt;p class=&quot;t-priv&quot;&gt;La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;t-foto&quot;&gt;📷 Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;t-video&quot;&gt;🎥 Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-carga&quot;&gt;&lt;p&gt;⏳ Preparando el detector…&lt;br&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector&lt;/b&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-cuenta&quot;&gt;
-    &lt;div class=&quot;t-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;t-live&quot;&gt;&lt;/canvas&gt;&lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;🔴 Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;t-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;t-live&quot;&gt;&lt;/canvas&gt;
+      &lt;i class=&quot;m-esq a&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq b&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq c&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq d&quot;&gt;&lt;/i&gt;
+      &lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;p class=&quot;t-estado&quot;&gt;&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-analiza&quot;&gt;&lt;p&gt;🔎 Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-analiza&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-res&quot;&gt;
     &lt;canvas hidden&gt;&lt;/canvas&gt;
     &lt;div class=&quot;t-cab&quot;&gt;&lt;div class=&quot;t-punt&quot; style=&quot;--p:0&quot;&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;p class=&quot;t-etq&quot;&gt;&lt;/p&gt;&lt;/div&gt;
     &lt;div class=&quot;t-fb&quot;&gt;&lt;/div&gt;
     &lt;p class=&quot;t-guard&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;t-bot&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-repetir&quot;&gt;Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;t-fin&quot;&gt;Seguir con la sesión&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-err&quot;&gt;&lt;p class=&quot;t-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;t-det&quot;&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;t-repetir&quot;&gt;Intentarlo otra vez&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Cerrar&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;t-bot&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;t-fin&quot;&gt;Seguir con la sesión&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;t-caja t-err&quot;&gt;&lt;div class=&quot;m-aviso-ico&quot;&gt;{{ ico(&quot;alerta&quot;) }}&lt;/div&gt;&lt;p class=&quot;t-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;t-det&quot;&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;t-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Intentarlo otra vez&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Cerrar&lt;/button&gt;&lt;/div&gt;
 &lt;/div&gt;
 &lt;div id=&quot;tec-aviso&quot; class=&quot;t-aviso&quot; hidden&gt;&lt;/div&gt;
-&lt;style&gt;
-  #tec { position:fixed; inset:0; z-index:100; background:var(--texto, #0f2a3d); color:#fff; display:flex; align-items:center; justify-content:center; padding:16px; }
-  #tec[hidden], .t-aviso[hidden] { display:none; }
-  #tec .t-caja { display:none; width:100%; max-width:440px; flex-direction:column; gap:10px; max-height:100%; }
-  #tec[data-estado=intro] .t-intro, #tec[data-estado=carga] .t-carga, #tec[data-estado=cuenta] .t-cuenta, #tec[data-estado=analiza] .t-analiza,
-  #tec[data-estado=resultado] .t-res, #tec[data-estado=error] .t-err { display:flex; }
-  #tec h2 { font-size:1.2rem; } #tec p { font-size:.93rem; line-height:1.35; margin:0; } #tec .t-priv { opacity:.7; font-size:.78rem; }
-  #tec .t-nombre { font-weight:700; color:var(--mango); }
-  #tec button.sec { color:#fff; border-color:#fff; } #tec button small { display:block; font-weight:400; opacity:.85; font-size:.75rem; }
-  .t-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
-  .t-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
-  .t-vwrap video, .t-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
-  .t-vwrap.trasera video, .t-vwrap.trasera canvas { transform:none; }
-  .t-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
-  .t-rec { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.6); padding:4px 10px; border-radius:20px; font-weight:700; font-size:.85rem; }
-  .t-estado { text-align:center; font-weight:700; } .t-estado[data-e=ok] { color:#3ccf91; } .t-estado[data-e=no] { color:#ff6b57; }
-  .t-det { font-size:.7rem !important; opacity:.6; word-break:break-word; }
-  .t-res { overflow-y:auto; justify-content:flex-start; padding-top:34px; } .t-res canvas { width:100%; max-height:30dvh; object-fit:contain; border-radius:12px; background:#000; flex:none; }
-  .t-cab { display:flex; align-items:center; gap:12px; }
-  .t-punt { --p:0; width:64px; height:64px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--mango) calc(var(--p) * 1%), rgba(255,255,255,.18) 0); position:relative; }
-  .t-punt::before { content:&quot;&quot;; position:absolute; inset:7px; background:#0f2a3d; border-radius:50%; } .t-punt b { position:relative; font:800 1.4rem var(--tit); }
-  .t-etq { font-weight:700; font-size:1.05rem !important; }
-  .t-fb h3 { font-size:.95rem; margin:10px 0 4px; } .t-fb ul { margin:0; padding:0; list-style:none; display:grid; gap:3px; font-size:.88rem; }
-  .t-card { border-radius:12px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; margin-bottom:6px; font-size:.88rem; }
-  .t-card.mal { background:rgba(255,107,87,.18); border-left:4px solid #ff6b57; } .t-card.cons { background:rgba(255,182,39,.16); border-left:4px solid #ffb627; margin-top:8px; }
-  .t-av { font-size:.82rem !important; opacity:.85; }
-  .t-fb details { margin-top:8px; font-size:.85rem; } .t-datos { margin:4px 0 0; display:grid; gap:2px; }
-  .t-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:2px 0; } .t-datos dt { opacity:.75; } .t-datos dd { margin:0; font-weight:700; }
-  .t-guard { font-size:.8rem !important; opacity:.85; } .t-guard a { color:var(--mango); } .t-guard button { padding:2px 10px; font-size:.8rem; }
-  .t-bot { display:flex; gap:8px; position:sticky; bottom:0; padding:8px 0 2px; background:#0f2a3d; } .t-bot button { flex:1; padding:12px 8px; }
-  .t-aviso { position:fixed; left:12px; right:12px; bottom:96px; z-index:90; background:var(--texto); color:var(--tarjeta); border-radius:12px; padding:10px 14px; text-align:center; font-size:.9rem; }
-&lt;/style&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica_ui.js&#x27;) }}&quot;&gt;&lt;/script&gt;
@@ -1342,12 +1330,12 @@ httpx&gt;=0.27
   &lt;div id=&quot;g2&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Evolución de tu puntuación y planes&quot; hidden&gt;&lt;/div&gt;
 &lt;/div&gt;
 
-&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;📸 Mis ejecuciones&lt;/a&gt; &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;fotos_test&#x27;) }}&quot;&gt;🖼️ Fotos de tests&lt;/a&gt;&lt;/h2&gt;
+&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;{{ ico(&quot;foco&quot;) }} Mis ejecuciones&lt;/a&gt; &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;fotos_test&#x27;) }}&quot;&gt;{{ ico(&quot;imagen&quot;) }} Fotos de tests&lt;/a&gt;&lt;/h2&gt;
 &lt;ol class=&quot;registro&quot; id=&quot;registro&quot;&gt;
   {% for s in sesiones|reverse %}
   &lt;li data-n=&quot;{{ s.n }}&quot; class=&quot;d{{ s.dificultad }}&quot;&gt;
-    &lt;span class=&quot;r-cara&quot;&gt;{{ s.cara }}&lt;/span&gt;
-    &lt;span class=&quot;r-txt&quot;&gt;&lt;b&gt;{{ s.emoji }} {{ s.zona }}&lt;/b&gt;&lt;small&gt;Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}&lt;/small&gt;&lt;/span&gt;
+    &lt;span class=&quot;r-cara cara-{{ s.dificultad }}&quot;&gt;{{ ico(s.cara) }}&lt;/span&gt;
+    &lt;span class=&quot;r-txt&quot;&gt;&lt;b&gt;{{ ico(s.emoji) }} {{ s.zona }}&lt;/b&gt;&lt;small&gt;Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}&lt;/small&gt;&lt;/span&gt;
     &lt;span class=&quot;r-niv&quot;&gt;{{ s.texto }}&lt;/span&gt;
   &lt;/li&gt;
   {% else %}
@@ -1378,7 +1366,7 @@ httpx&gt;=0.27
   .registro li.d1{border-left-color:#2e9e6a} .registro li.d2{border-left-color:#8cc84b} .registro li.d3{border-left-color:#ffb627}
   .registro li.d4{border-left-color:#ff8a3d} .registro li.d5{border-left-color:#ff4d4d}
   .registro li.sel { background:var(--mango-claro); }
-  .r-cara { font-size:1.6rem; } .r-txt { display:flex; flex-direction:column; flex:1; min-width:0; } .r-txt small { color:var(--suave); }
+  .r-cara { font-size:1.9rem; line-height:1; } .r-txt { display:flex; flex-direction:column; flex:1; min-width:0; } .r-txt small { color:var(--suave); }
   .r-niv { font-size:.78rem; font-weight:600; color:var(--suave); }
 &lt;/style&gt;
 {% endblock %}
@@ -1400,10 +1388,10 @@ httpx&gt;=0.27
 {% if evaluacion %}
 &lt;div class=&quot;nivel nivel-{{ evaluacion.nivel }}&quot;&gt;
   &lt;span class=&quot;nivel-etq&quot;&gt;Tu nivel actual&lt;/span&gt;
-  &lt;strong&gt;{{ {&#x27;bajo&#x27;:&#x27;🌱&#x27;,&#x27;medio&#x27;:&#x27;🌿&#x27;,&#x27;alto&#x27;:&#x27;🌳&#x27;}.get(evaluacion.nivel, &#x27;&#x27;) }} {{ evaluacion.nivel|capitalize }}&lt;/strong&gt;
+  &lt;strong&gt;{{ ico({&#x27;bajo&#x27;:&#x27;brote&#x27;,&#x27;medio&#x27;:&#x27;hoja&#x27;,&#x27;alto&#x27;:&#x27;arbol&#x27;}.get(evaluacion.nivel, &#x27;brote&#x27;)) }} {{ evaluacion.nivel|capitalize }}&lt;/strong&gt;
   &lt;span class=&quot;nivel-pts&quot;&gt;{{ evaluacion.puntuacion_final }} de 21 puntos&lt;/span&gt;
 &lt;/div&gt;
-&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;🔁 Repetir el test&lt;/a&gt;
+&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;{{ ico(&quot;repetirtest&quot;) }} Repetir el test&lt;/a&gt;
 &lt;div class=&quot;datos&quot;&gt;
   &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Objetivo&lt;/span&gt;&lt;b&gt;{{ evaluacion.objetivo }}&lt;/b&gt;&lt;/div&gt;
   &lt;div&gt;&lt;span class=&quot;suave&quot;&gt;Plan&lt;/span&gt;&lt;b&gt;{{ plan.nombre if plan else &#x27;Sin plan&#x27; }}&lt;/b&gt;&lt;/div&gt;
@@ -1411,7 +1399,7 @@ httpx&gt;=0.27
 &lt;/div&gt;
 {% else %}
 &lt;div class=&quot;tarjeta&quot;&gt;&lt;p&gt;Todavía no has hecho el test. Con él FLEXI calcula tu nivel y tu objetivo.&lt;/p&gt;&lt;/div&gt;
-&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;📝 Hacer el test&lt;/a&gt;
+&lt;a class=&quot;boton rep&quot; href=&quot;{{ url_for(&#x27;test&#x27;) }}&quot;&gt;{{ ico(&quot;nota&quot;) }} Hacer el test&lt;/a&gt;
 {% endif %}
 
 &lt;div class=&quot;tarjeta&quot;&gt;
@@ -1453,9 +1441,9 @@ httpx&gt;=0.27
   &lt;/div&gt;
 
   &lt;ul class=&quot;intro-lista&quot;&gt;
-    &lt;li&gt;&lt;span&gt;📝&lt;/span&gt;&lt;div&gt;&lt;b&gt;{{ preguntas }} pruebas y 1 pregunta&lt;/b&gt;&lt;small&gt;Movimientos sencillos, con vídeo y dibujo para hacerlos bien.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
-    &lt;li&gt;&lt;span&gt;⏱️&lt;/span&gt;&lt;div&gt;&lt;b&gt;Unos 5 minutos&lt;/b&gt;&lt;small&gt;Sin prisa: elige lo que mejor describa lo que logras.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
-    &lt;li&gt;&lt;span&gt;👟&lt;/span&gt;&lt;div&gt;&lt;b&gt;Prepara un hueco libre&lt;/b&gt;&lt;small&gt;Ropa cómoda y espacio en el suelo, cerca de una pared. Si algo duele, para.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;span&gt;{{ ico(&quot;nota&quot;) }}&lt;/span&gt;&lt;div&gt;&lt;b&gt;{{ preguntas }} pruebas y 1 pregunta&lt;/b&gt;&lt;small&gt;Movimientos sencillos, con vídeo y dibujo para hacerlos bien.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;span&gt;{{ ico(&quot;reloj&quot;) }}&lt;/span&gt;&lt;div&gt;&lt;b&gt;Unos 5 minutos&lt;/b&gt;&lt;small&gt;Sin prisa: elige lo que mejor describa lo que logras.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;span&gt;{{ ico(&quot;zapatilla&quot;) }}&lt;/span&gt;&lt;div&gt;&lt;b&gt;Prepara un hueco libre&lt;/b&gt;&lt;small&gt;Ropa cómoda y espacio en el suelo, cerca de una pared. Si algo duele, para.&lt;/small&gt;&lt;/div&gt;&lt;/li&gt;
   &lt;/ul&gt;
 
   &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;test_empezar&#x27;) }}&quot;&gt;
@@ -1471,7 +1459,7 @@ httpx&gt;=0.27
   .intro-cab h1 { font-size:1.6rem; margin-bottom:6px; } .intro-cab p { color:var(--suave); margin:0 auto; max-width:30ch; }
   .intro-lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
   .intro-lista li { display:flex; gap:12px; align-items:center; background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:10px 14px; }
-  .intro-lista li &gt; span { font-size:1.6rem; } .intro-lista b { display:block; } .intro-lista small { color:var(--suave); font-size:.85rem; line-height:1.3; display:block; }
+  .intro-lista li &gt; span { width:42px; height:42px; flex:none; border-radius:14px; background:var(--acento-claro); color:var(--acento-osc); display:flex; align-items:center; justify-content:center; font-size:1.5rem; } .intro-lista b { display:block; } .intro-lista small { color:var(--suave); font-size:.85rem; line-height:1.3; display:block; }
   .intro-boton { width:100%; padding:16px; font-size:1.15rem; background:var(--mango); color:#3b2a1c; font-weight:800; }
   .intro-salir { text-align:center; color:var(--suave); }
 &lt;/style&gt;
@@ -1484,7 +1472,7 @@ httpx&gt;=0.27
 {% block contenido %}
 &lt;p class=&quot;suave&quot; style=&quot;display:flex;justify-content:space-between;margin:0 0 4px&quot;&gt;
   &lt;span&gt;Pregunta {{ n }} de {{ total }}&lt;/span&gt;
-  {% if n &gt; 1 %}&lt;a class=&quot;suave&quot; href=&quot;{{ url_for(&#x27;test_paso&#x27;, n=n - 1) }}&quot;&gt;← Anterior&lt;/a&gt;{% endif %}
+  {% if n &gt; 1 %}&lt;a class=&quot;suave&quot; href=&quot;{{ url_for(&#x27;test_paso&#x27;, n=n - 1) }}&quot;&gt;{{ ico(&quot;atras&quot;) }} Anterior&lt;/a&gt;{% endif %}
 &lt;/p&gt;
 &lt;div class=&quot;progreso&quot; role=&quot;progressbar&quot; aria-valuemin=&quot;1&quot; aria-valuemax=&quot;{{ total }}&quot; aria-valuenow=&quot;{{ n }}&quot;&gt;
   &lt;div style=&quot;width: {{ (n / total * 100)|round|int }}%&quot;&gt;&lt;/div&gt;
@@ -1494,7 +1482,7 @@ httpx&gt;=0.27
   &lt;div class=&quot;tarjeta&quot;&gt;
     &lt;h2 style=&quot;font-size:.9rem;font-weight:600;line-height:1.3&quot;&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
     {{ media(foto, video, v_ini, v_fin, titulo[:60]) }}
-    {% if medir %}&lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;medir-btn&quot; style=&quot;padding:8px 12px;margin:2px 0 4px;font-size:.92rem&quot;&gt;📷 Medirlo con la cámara&lt;/button&gt;{% endif %}
+    {% if medir %}&lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;medir-btn&quot; style=&quot;padding:8px 12px;margin:2px 0 4px;font-size:.92rem&quot;&gt;{{ ico(&quot;regla&quot;) }} Medirlo con la cámara&lt;/button&gt;{% endif %}
     {% for o in opciones %}
       &lt;label class=&quot;opcion&quot;&gt;
         &lt;input type=&quot;radio&quot; name=&quot;opcion&quot; value=&quot;{{ o.valor }}&quot; {% if o.valor == actual %}checked{% endif %}
@@ -1506,69 +1494,50 @@ httpx&gt;=0.27
   &lt;noscript&gt;&lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
 &lt;/form&gt;
 {% if medir %}
+&lt;link rel=&quot;stylesheet&quot; href=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;overlay.css&#x27;) }}&quot;&gt;
 &lt;div id=&quot;med&quot; hidden data-estado=&quot;intro&quot;&gt;
-  &lt;button type=&quot;button&quot; class=&quot;m-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;✕&lt;/button&gt;
-  &lt;div class=&quot;m-caja m-intro&quot;&gt;&lt;h2&gt;📷 Medir con la cámara&lt;/h2&gt;&lt;p class=&quot;m-pasos&quot;&gt;&lt;/p&gt;
-    &lt;label class=&quot;m-alt&quot;&gt;Tu altura &lt;input type=&quot;number&quot; class=&quot;m-altura&quot; inputmode=&quot;numeric&quot; min=&quot;100&quot; max=&quot;230&quot; placeholder=&quot;170&quot;&gt; cm&lt;/label&gt;
+  &lt;button type=&quot;button&quot; class=&quot;m-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;{{ ico(&quot;cerrar&quot;) }}&lt;/button&gt;
+
+  &lt;div class=&quot;m-caja m-intro&quot;&gt;
+    &lt;div class=&quot;m-insignia&quot;&gt;{{ ico(&quot;regla&quot;) }}&lt;/div&gt;
+    &lt;h2&gt;Medir con la cámara&lt;/h2&gt;
+    &lt;ol class=&quot;m-pasos&quot;&gt;&lt;/ol&gt;
+    &lt;div class=&quot;m-alt&quot;&gt;&lt;span&gt;{{ ico(&quot;cuerpo&quot;) }} Tu altura&lt;/span&gt;
+      &lt;div class=&quot;m-campo&quot;&gt;&lt;input type=&quot;number&quot; class=&quot;m-altura&quot; inputmode=&quot;numeric&quot; min=&quot;100&quot; max=&quot;230&quot; placeholder=&quot;170&quot; aria-label=&quot;Tu altura en centímetros&quot;&gt;&lt;small&gt;cm&lt;/small&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;p class=&quot;m-alt-aviso&quot; hidden&gt;Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.&lt;/p&gt;
-    &lt;p class=&quot;m-priv&quot;&gt;Cuenta atrás de 5 s y después la app te sigue en directo mientras haces el ejercicio: detecta el movimiento, elige tu mejor momento y termina sola cuando mantienes la posición. Las imágenes se analizan en tu móvil. Al usar el resultado, la foto se guarda en tu cuenta (solo tú la ves) para que puedas comparar tu evolución. Tu altura también se guarda en tu perfil.&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;Empezar&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Prefiero elegir a mano&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;p&gt;⏳ Preparando el detector…&lt;br&gt;&lt;small&gt;La primera vez descarga unos 40 MB y puede tardar un poco.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-chips&quot;&gt;&lt;span&gt;{{ ico(&quot;reloj&quot;) }} 5 s para colocarte&lt;/span&gt;&lt;span&gt;{{ ico(&quot;ojo&quot;) }} Te sigue en directo&lt;/span&gt;&lt;span&gt;{{ ico(&quot;candado&quot;) }} Foto privada&lt;/span&gt;&lt;/div&gt;
+    &lt;p class=&quot;m-priv&quot;&gt;Se analiza en tu móvil. Al usar el resultado, se guarda la mejor foto en tu cuenta (solo tú la ves) para comparar tu evolución. Tu altura se guarda en tu perfil.&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;{{ ico(&quot;play&quot;, &quot;relleno&quot;) }} Empezar&lt;/button&gt;
+    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector&lt;/b&gt;&lt;small&gt;La primera vez descarga unos 40 MB y puede tardar un poco.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+
   &lt;div class=&quot;m-caja m-cuenta&quot;&gt;
-    &lt;div class=&quot;m-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;m-live&quot;&gt;&lt;/canvas&gt;&lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;p class=&quot;m-rec&quot; hidden&gt;🔴 Analizando · &lt;b&gt;&lt;/b&gt;&lt;/p&gt;
+    &lt;div class=&quot;m-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;m-live&quot;&gt;&lt;/canvas&gt;
+      &lt;i class=&quot;m-esq a&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq b&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq c&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq d&quot;&gt;&lt;/i&gt;
+      &lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;
+      &lt;div class=&quot;m-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Analizando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;
+      &lt;div class=&quot;m-prog&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;p class=&quot;m-viva&quot;&gt;&lt;/p&gt;
     &lt;p class=&quot;m-estado&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;m-botones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-ahora&quot;&gt;▶ Empezar ya&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;img class=&quot;m-foto-prev&quot; alt=&quot;Foto hecha&quot;&gt;&lt;p&gt;✅ Listo. Calculando el resultado…&lt;/p&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-botones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;m-ahora&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;div class=&quot;m-escaneo&quot;&gt;&lt;img class=&quot;m-foto-prev&quot; alt=&quot;Mejor momento&quot;&gt;&lt;/div&gt;&lt;p&gt;{{ ico(&quot;ok&quot;) }} Listo. Calculando el resultado…&lt;/p&gt;&lt;/div&gt;
+
   &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-medida&quot;&gt;&lt;/p&gt;
     &lt;div class=&quot;m-gauge&quot;&gt;&lt;div class=&quot;m-g1&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g2&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g3&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;div class=&quot;m-g-leyenda&quot;&gt;&lt;span class=&quot;m-l1&quot;&gt;&lt;/span&gt;&lt;span class=&quot;m-l2&quot;&gt;&lt;/span&gt;&lt;span class=&quot;m-l3&quot;&gt;&lt;/span&gt;&lt;/div&gt;
     &lt;dl class=&quot;m-datos&quot;&gt;&lt;/dl&gt;
-    &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;La medición es poco fiable, pero puedes usarla igualmente o repetir la medición.&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;Usar este resultado&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;Repetir la medición&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-det&quot;&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-repetir&quot;&gt;Intentarlo otra vez&lt;/button&gt;
+    &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;{{ ico(&quot;alerta&quot;) }}&lt;span&gt;La medición es poco fiable, pero puedes usarla igualmente o repetirla.&lt;/span&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;{{ ico(&quot;check&quot;) }} Usar este resultado&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir la medición&lt;/button&gt;&lt;/div&gt;
+
+  &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;div class=&quot;m-aviso-ico&quot;&gt;{{ ico(&quot;alerta&quot;) }}&lt;/div&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-det&quot;&gt;&lt;/p&gt;
+    &lt;button type=&quot;button&quot; class=&quot;m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Intentarlo otra vez&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
 &lt;/div&gt;
-&lt;style&gt;
-  #med { position:fixed; inset:0; z-index:100; background:var(--texto, #0f2a3d); color:#fff; display:flex; align-items:center; justify-content:center; padding:16px; }
-  #med[hidden] { display:none; }
-  #med .m-caja { display:none; width:100%; max-width:420px; flex-direction:column; gap:10px; max-height:100%; align-items:stretch; }
-  #med[data-estado=intro] .m-intro, #med[data-estado=carga] .m-carga, #med[data-estado=cuenta] .m-cuenta, #med[data-estado=analiza] .m-analiza,
-  #med[data-estado=resultado] .m-res, #med[data-estado=error] .m-err { display:flex; }
-  #med h2 { font-size:1.2rem; } #med p { font-size:.95rem; line-height:1.35; margin:0; } #med .m-priv { opacity:.75; font-size:.8rem; }
-  #med button.sec { color:#fff; border-color:#fff; }
-  .m-alt { display:flex; align-items:center; gap:8px; font-weight:600; }
-  .m-altura { width:90px; font:inherit; font-size:1.1rem; padding:8px; border-radius:10px; border:2px solid #fff; background:transparent; color:#fff; text-align:center; }
-  .m-alt-aviso { color:#ffb627; font-size:.85rem !important; }
-  .m-cerrar { position:absolute; top:10px; right:10px; background:rgba(255,255,255,.15); padding:6px 12px; border-radius:50%; }
-  .m-vwrap { position:relative; margin:0 auto; border-radius:14px; overflow:hidden; background:#000; }
-  .m-vwrap video, .m-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
-  .m-vwrap.trasera video, .m-vwrap.trasera canvas { transform:none; }
-  .m-rec { text-align:center; font-weight:800; color:#ff6b57; }
-  .m-botones { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
-  .m-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 8rem var(--tit); text-shadow:0 4px 20px rgba(0,0,0,.6); }
-  .m-estado { text-align:center; font-weight:700; } .m-estado[data-e=ok] { color:#3ccf91; } .m-estado[data-e=manos] { color:#ffb627; } .m-estado[data-e=no] { color:#ff6b57; }
-  .m-foto-prev { width:100%; max-height:55dvh; object-fit:contain; border-radius:12px; animation:flash .5s; }
-  @keyframes flash { from { filter:brightness(4); } to { filter:none; } }
-  .m-det { font-size:.7rem !important; opacity:.6; word-break:break-word; }
-  .m-res { gap:6px !important; }
-  .m-res canvas { width:100%; max-height:30dvh; object-fit:contain; border-radius:12px; background:#000; }
-  .m-resultado { font-weight:700; font-size:1.05rem !important; color:var(--mango); }
-  .m-gauge { position:relative; height:10px; border-radius:6px; background:#ff6b57; display:flex; margin-top:4px; }
-  .m-g1 { border-radius:6px 0 0 6px; } .m-g3 { border-radius:0 6px 6px 0; }
-  .m-medida { font-size:.85rem !important; opacity:.85; }
-  .m-g-marca { position:absolute; top:-5px; width:6px; height:20px; margin-left:-3px; background:#fff; border-radius:3px; box-shadow:0 0 0 2px #0f2a3d; }
-  .m-g-leyenda { display:flex; justify-content:space-between; font-size:.7rem; opacity:.7; margin-top:-2px; }
-  .m-datos { margin:2px 0; display:grid; gap:2px; font-size:.82rem; }
-  .m-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:2px 0; }
-  .m-datos dt { opacity:.75; } .m-datos dd { margin:0; font-weight:700; }
-  .m-cal-fila[data-cal=Alta] dd { color:#3ccf91; } .m-cal-fila[data-cal=Media] dd { color:#ffb627; } .m-cal-fila[data-cal=Baja] dd { color:#ff6b57; }
-  .m-aviso-cal { color:#ffb627; font-size:.8rem !important; }
-&lt;/style&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script&gt;
   document.getElementById(&quot;medir-btn&quot;).onclick = function () {
@@ -1692,7 +1661,7 @@ httpx&gt;=0.27
   }
   function callar() { if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
   var btnVoz = document.getElementById(&quot;voz&quot;);
-  function pintarVoz() { if (btnVoz) { btnVoz.textContent = voz ? &quot;🔊 Voz&quot; : &quot;🔇 Voz&quot;; btnVoz.setAttribute(&quot;aria-pressed&quot;, voz); } }
+  function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? &quot;volumen&quot; : &quot;mudo&quot;) + &quot; Voz&quot;; btnVoz.setAttribute(&quot;aria-pressed&quot;, voz); } }
   if (btnVoz) {
     if (!TTS) btnVoz.hidden = true;
     btnVoz.onclick = function () {
@@ -1812,8 +1781,8 @@ httpx&gt;=0.27
   Crono.prototype.terminar = function () {
     clearInterval(this.timer); this.estado = &quot;hecho&quot;; pantallaEncendida(false);
     this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;); this.p.classList.add(&quot;hecho&quot;);
-    this.fase.textContent = &quot;¡Ejercicio completado! ✓&quot;; this.sub.textContent = &quot;Pulsa Siguiente para continuar&quot;;
-    this.num.textContent = &quot;✓&quot;; this.aro.style.strokeDashoffset = &quot;0&quot;;
+    this.fase.textContent = &quot;¡Ejercicio completado!&quot;; this.sub.textContent = &quot;Pulsa Siguiente para continuar&quot;;
+    this.num.innerHTML = ico(&quot;check&quot;); this.aro.style.strokeDashoffset = &quot;0&quot;;
     this.btn.textContent = &quot;Repetir&quot;; sonido.fin(); vibrar([120, 60, 120]);
     setTimeout(function () { di(&quot;Ejercicio completado. Pulsa siguiente cuando quieras.&quot;); }, 700);
   };
@@ -1973,7 +1942,7 @@ httpx&gt;=0.27
 {% block bodyclass %}conNav{% endblock %}
 {% block contenido %}
 &lt;div class=&quot;cal-cab&quot;&gt;
-  &lt;a class=&quot;cal-volver&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Volver al plan&quot;&gt;←&lt;/a&gt;
+  &lt;a class=&quot;cal-volver&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Volver al plan&quot;&gt;{{ ico(&quot;atras&quot;) }}&lt;/a&gt;
   &lt;div&gt;&lt;h1&gt;Calendario&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana.&lt;/p&gt;&lt;/div&gt;
 &lt;/div&gt;
 
@@ -1988,7 +1957,7 @@ httpx&gt;=0.27
          aria-label=&quot;{{ d.num }} {{ d.mes }}{% if s %}: semana {{ s.semana }}, sesión {{ s.num }}, {{ s.zona }}{{ &#x27;, hecha&#x27; if s.estado == &#x27;hecha&#x27; }}{% endif %}&quot;&gt;
       &lt;span class=&quot;num&quot;&gt;{{ d.num }}{% if d.mes %}&lt;small&gt;{{ d.mes }}&lt;/small&gt;{% endif %}&lt;/span&gt;
       {% if s %}
-      &lt;span class=&quot;chip {{ s.estado }}&quot; data-sesion=&quot;{{ s.id }}&quot;&gt;&lt;i&gt;{{ s.emoji }}&lt;/i&gt;&lt;b&gt;S{{ s.semana }}·{{ s.num }}&lt;/b&gt;{% if s.estado == &#x27;hecha&#x27; %}&lt;em&gt;✓&lt;/em&gt;{% endif %}&lt;/span&gt;
+      &lt;span class=&quot;chip {{ s.estado }}&quot; data-sesion=&quot;{{ s.id }}&quot;&gt;&lt;i&gt;{{ ico(s.emoji) }}&lt;/i&gt;&lt;b&gt;S{{ s.semana }}·{{ s.num }}&lt;/b&gt;{% if s.estado == &#x27;hecha&#x27; %}&lt;em&gt;{{ ico(&#x27;check&#x27;) }}&lt;/em&gt;{% endif %}&lt;/span&gt;
       {% endif %}
     &lt;/div&gt;
     {% endfor %}
@@ -2022,7 +1991,7 @@ httpx&gt;=0.27
   .cel.pasado .num { opacity:.5; }
   .cel.hoy { border-color:var(--mango); background:var(--mango-claro); } .cel.hoy .num { color:#8a5a00; font-weight:800; }
   .chip { display:flex; flex-direction:column; align-items:center; border-radius:9px; padding:2px 1px; width:100%; line-height:1.1; font-size:.68rem; }
-  .chip i { font-style:normal; font-size:1.2rem; } .chip b { font-weight:700; } .chip em { font-style:normal; font-weight:800; }
+  .chip i { font-style:normal; font-size:1.2rem; color:var(--acento); line-height:1; } .chip.hecha i { color:var(--verde); } .chip b { font-weight:700; } .chip em { font-style:normal; font-weight:800; }
   .chip.toca, .chip.atrasada, .chip.bloqueada { background:var(--acento-claro); color:var(--acento-osc); cursor:pointer; }
   .chip.atrasada { background:#ffe0dc; color:#8a3a2f; }
   .chip.hecha { background:#c9f0dc; color:#14633f; }
@@ -2076,7 +2045,7 @@ httpx&gt;=0.27
       if (c.dataset.fecha === s.fecha) c.classList.add(&quot;origen&quot;);
       else if (valido(s, c.dataset.fecha)) c.classList.add(&quot;valido&quot;);
     });
-    atxt.textContent = &quot;Mover S&quot; + s.semana + &quot;·&quot; + s.num + &quot; &quot; + s.emoji + &quot; — toca un día&quot;;
+    atxt.innerHTML = &quot;Mover S&quot; + s.semana + &quot;·&quot; + s.num + &quot; &quot; + ico(s.emoji) + &quot; — toca un día&quot;;
     aviso.hidden = false;
   }
   function colocar(cambios) {                     // mueve las fichas a su nuevo día sin recargar la página
@@ -2233,7 +2202,7 @@ window.FlexiMedir = (function () {
         var tibia = Math.atan2((mejor.kn.x - mejor.an.x) * mejor.dir, mejor.an.y - mejor.kn.y) * 180 / Math.PI;
         return { puntos: mejor.adv &gt;= 10 ? 3 : (mejor.adv &gt;= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + &quot; cm de rodilla pasada los dedos&quot;,
           postura: !talonArriba,
-          extras: [[&quot;Rodilla pasa los dedos&quot;, F1(mejor.adv) + &quot; cm&quot;], [&quot;Inclinación de la tibia&quot;, Math.round(tibia) + &quot;°&quot;], [&quot;Talón&quot;, talonArriba ? &quot;levantado ⚠️&quot; : &quot;apoyado&quot;]] };
+          extras: [[&quot;Rodilla pasa los dedos&quot;, F1(mejor.adv) + &quot; cm&quot;], [&quot;Inclinación de la tibia&quot;, Math.round(tibia) + &quot;°&quot;], [&quot;Talón&quot;, talonArriba ? &quot;levantado&quot; : &quot;apoyado&quot;]] };
       }
     },
     sit_reach: {
@@ -2269,7 +2238,7 @@ window.FlexiMedir = (function () {
         var cm = r * K.muslo * c.H;
         return { puntos: r &lt;= 0.6 ? (elevada ? 2 : 3) : 1, valor: r, texto: F1(cm) + &quot; cm de talón a glúteo&quot; + (elevada ? &quot;, cadera levantada&quot; : &quot;&quot;),
           postura: flex &lt; 130,
-          extras: [[&quot;Talón–glúteo&quot;, F1(cm) + &quot; cm&quot;], [&quot;Flexión de rodilla&quot;, Math.round(flex) + &quot;°&quot;], [&quot;Cadera&quot;, elevada ? &quot;levantada ⚠️&quot; : &quot;apoyada&quot;]] };
+          extras: [[&quot;Talón–glúteo&quot;, F1(cm) + &quot; cm&quot;], [&quot;Flexión de rodilla&quot;, Math.round(flex) + &quot;°&quot;], [&quot;Cadera&quot;, elevada ? &quot;levantada&quot; : &quot;apoyada&quot;]] };
       }
     },
     thomas: {
@@ -2360,6 +2329,7 @@ window.FlexiMedir = (function () {
     for (var i = 0; i &lt; d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
     return s / (d.length / 4);
   }
+  function esc(s) { return String(s).replace(/[&amp;&lt;&gt;&quot;]/g, function (c) { return { &quot;&amp;&quot;: &quot;&amp;amp;&quot;, &quot;&lt;&quot;: &quot;&amp;lt;&quot;, &quot;&gt;&quot;: &quot;&amp;gt;&quot;, &#x27;&quot;&#x27;: &quot;&amp;quot;&quot; }[c]; }); }
   function desviacion(v) { var m = v.reduce(function (a, b) { return a + b; }, 0) / v.length; return Math.sqrt(v.reduce(function (a, b) { return a + Math.pow(b - m, 2); }, 0) / v.length); }
   function calidad(mejor, validos, total, luz, sd) {
     if (!mejor.postura) return &quot;Baja&quot;;
@@ -2414,7 +2384,7 @@ window.FlexiMedir = (function () {
       var pedir = function (fm) { var v = { width: base.width, height: base.height }; if (fm) v.facingMode = fm; return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); };
       return pedir({ ideal: lado }).catch(function (e) { if (e &amp;&amp; e.name === &quot;NotAllowedError&quot;) throw e; return pedir(null); });
     },
-    etiqueta: function () { return CAM.get() === &quot;user&quot; ? &quot;🔄 Usar cámara trasera&quot; : &quot;🔄 Usar cámara delantera&quot;; }
+    etiqueta: function () { return ico(&quot;voltear&quot;) + (CAM.get() === &quot;user&quot; ? &quot; Cámara trasera&quot; : &quot; Cámara delantera&quot;); }
   };
 
   /* ---------- pantalla ---------- */
@@ -2426,12 +2396,12 @@ window.FlexiMedir = (function () {
     function parar() { clearInterval(timer); bucle = false; fase = &quot;&quot;; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
     function error(msg, det) { parar(); q(&quot;.m-msg&quot;).textContent = msg; q(&quot;.m-det&quot;).textContent = det ? &quot;Detalle técnico: &quot; + det : &quot;&quot;; ver(&quot;error&quot;); }
-    q(&quot;.m-pasos&quot;).textContent = T.pasos; if (cfg.altura) alturaIn.value = cfg.altura; ver(&quot;intro&quot;); ov.hidden = false;
+    q(&quot;.m-pasos&quot;).innerHTML = T.pasos.split(/(?&lt;=\.)\s+/).filter(Boolean).map(function (s) { return &quot;&lt;li&gt;&quot; + esc(s) + &quot;&lt;/li&gt;&quot;; }).join(&quot;&quot;); if (cfg.altura) alturaIn.value = cfg.altura; ver(&quot;intro&quot;); ov.hidden = false;
     q(&quot;.m-cerrar&quot;).onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-mano&quot;), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-repetir&quot;), function (b) { b.onclick = empezar; });
     q(&quot;.m-empezar&quot;).onclick = empezar;
-    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) { b.textContent = CAM.etiqueta(); }); }
+    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) { b.innerHTML = CAM.etiqueta(); }); }
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) {
       b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot;) empezar(); };
     });
@@ -2462,15 +2432,16 @@ window.FlexiMedir = (function () {
         var caja_ = q(&quot;.m-vwrap&quot;), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
         var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + &quot;px&quot;; caja_.style.height = ancho * hh / w + &quot;px&quot;;
         live.width = w; live.height = hh; ver(&quot;cuenta&quot;); vivo();
-        var n = 5; q(&quot;.m-num&quot;).textContent = n; q(&quot;.m-rec&quot;).hidden = true; q(&quot;.m-ahora&quot;).textContent = &quot;▶ Empezar ya&quot;; hablar(&quot;Colócate. Empiezo a contar.&quot;);
+        var n = 5; numero(n); q(&quot;.m-rec&quot;).hidden = true; q(&quot;.m-viva&quot;).textContent = &quot;&quot;; q(&quot;.m-prog i&quot;).style.width = &quot;0&quot;; q(&quot;.m-ahora&quot;).innerHTML = ico(&quot;play&quot;, &quot;relleno&quot;) + &quot; Empezar ya&quot;; hablar(&quot;Colócate. Empiezo a contar.&quot;);
         timer = setInterval(function () {
-          n--; q(&quot;.m-num&quot;).textContent = n &gt; 0 ? n : &quot;&quot;;
+          n--; numero(n &gt; 0 ? n : &quot;&quot;);
           if (n === 3) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;Te veo, pero no distingo las manos&quot; : &quot;No te veo bien, ajusta el móvil&quot;));
           if (n &gt; 0 &amp;&amp; n &lt;= 3) pitar(660);
           if (n === 0) { clearInterval(timer); arrancar(); }
         }, 1000);
       }).catch(function (e) { error(&quot;No he podido preparar la cámara o el detector. Revisa el permiso y la conexión, o elige la respuesta a mano.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
     }
+    function numero(n) { var e = q(&quot;.m-num&quot;); e.innerHTML = n === &quot;&quot; ? &quot;&quot; : &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot;; }
     function esperarVideo() {
       return new Promise(function (ok) { if (video.videoWidth) return ok(); video.onloadedmetadata = function () { ok(); }; setTimeout(ok, 3000); });
     }
@@ -2491,7 +2462,7 @@ window.FlexiMedir = (function () {
           estadoVivo = !ok ? &quot;no&quot; : ((T.manos &amp;&amp; (d.manos || []).length &lt; 2) ? &quot;manos&quot; : &quot;ok&quot;);
           if (fase === &quot;graba&quot;) procesar(d, f, t);
           else {
-            q(&quot;.m-estado&quot;).textContent = estadoVivo === &quot;ok&quot; ? &quot;✅ Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;👀 Te veo, pero no distingo las dos manos&quot; : &quot;⚠️ No te veo bien: aléjate o colócate en el encuadre&quot;);
+            q(&quot;.m-estado&quot;).innerHTML = estadoVivo === &quot;ok&quot; ? ico(&quot;ok&quot;) + &quot; Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? ico(&quot;ojo&quot;) + &quot; Te veo, pero no distingo las dos manos&quot; : ico(&quot;alerta&quot;) + &quot; No te veo bien: aléjate o colócate en el encuadre&quot;);
             q(&quot;.m-estado&quot;).dataset.e = estadoVivo;
           }
         }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
@@ -2511,17 +2482,17 @@ window.FlexiMedir = (function () {
       clearInterval(timer); if (fase === &quot;graba&quot;) return;
       var span = TESTS[cfg.tipo].gauge.max - TESTS[cfg.tipo].gauge.min;
       REC = { t0: performance.now(), anillo: [], valores: [], mejor: null, movimiento: false, tol: span * 0.04, eps: span * 0.01, span: span, n: 0, validos: 0, ultimoMotivo: &quot;&quot;, sinVer: 0, aviso: false };
-      fase = &quot;graba&quot;; q(&quot;.m-num&quot;).textContent = &quot;&quot;; q(&quot;.m-rec&quot;).hidden = false; q(&quot;.m-ahora&quot;).textContent = &quot;✅ Terminar ya&quot;;
+      fase = &quot;graba&quot;; numero(&quot;&quot;); q(&quot;.m-rec&quot;).hidden = false; q(&quot;.m-ahora&quot;).innerHTML = ico(&quot;check&quot;) + &quot; Terminar ya&quot;;
       q(&quot;.m-estado&quot;).dataset.e = &quot;&quot;; hablar(&quot;Ya. Haz el ejercicio.&quot;); pitar(880);
     }
     function procesar(d, f, t) {
       var R = REC, g = TESTS[cfg.tipo].gauge, seg = (t - R.t0) / 1000;
       R.n++;
       var r = evaluar(cfg.tipo, d, f.width, f.height, cfg.altura);
-      q(&quot;.m-rec b&quot;).textContent = Math.max(0, Math.ceil(25 - seg)) + &quot; s&quot;;
+      q(&quot;.m-rec b&quot;).textContent = Math.max(0, Math.ceil(25 - seg)) + &quot; s&quot;; q(&quot;.m-prog i&quot;).style.width = Math.min(100, seg / 25 * 100) + &quot;%&quot;;
       if (!r.ok) {
         R.ultimoMotivo = r.motivo; R.sinVer++;
-        q(&quot;.m-estado&quot;).dataset.e = &quot;no&quot;; q(&quot;.m-estado&quot;).textContent = &quot;⚠️ No te veo bien: colócate en el encuadre&quot;;
+        q(&quot;.m-estado&quot;).dataset.e = &quot;no&quot;; q(&quot;.m-estado&quot;).innerHTML = ico(&quot;alerta&quot;) + &quot; No te veo bien: colócate en el encuadre&quot;; q(&quot;.m-viva&quot;).textContent = &quot;&quot;;
         if (R.sinVer === 40) hablar(&quot;No te veo bien, ajusta el móvil&quot;);
       } else {
         R.sinVer = 0; R.validos++;
@@ -2542,7 +2513,8 @@ window.FlexiMedir = (function () {
         }
         var vivoTxt = r.texto;
         q(&quot;.m-estado&quot;).dataset.e = &quot;ok&quot;;
-        q(&quot;.m-estado&quot;).textContent = (estable ? &quot;⏸ Mantén así · &quot; : (R.movimiento ? &quot;👀 Moviéndote · &quot; : &quot;✅ Te veo · &quot;)) + vivoTxt;
+        q(&quot;.m-estado&quot;).innerHTML = estable ? ico(&quot;pausa&quot;) + &quot; Mantén así&quot; : (R.movimiento ? ico(&quot;ojo&quot;) + &quot; Te estoy siguiendo&quot; : ico(&quot;ok&quot;) + &quot; Te veo, empieza cuando quieras&quot;);
+        q(&quot;.m-viva&quot;).textContent = vivoTxt;
         // ¿terminamos?
         if (R.mejor) {
           var desde = t - R.mejor.t;
@@ -2572,7 +2544,7 @@ window.FlexiMedir = (function () {
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext(&quot;2d&quot;).drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
       info = info || {};
-      var ex = [[&quot;Momento elegido&quot;, info.mejor ? &quot;segundo &quot; + info.seg.toFixed(1) + &quot; de &quot; + info.durac.toFixed(0) + &quot; s grabados&quot; : &quot;sin posición mantenida: últimos fotogramas&quot;], [&quot;Análisis&quot;, (info.validos || buenos.length) + &quot; de &quot; + (info.total || res.length) + &quot; fotogramas medidos&quot; + (info.movimiento ? &quot; · movimiento detectado&quot; : &quot;&quot;)]];
+      var ex = [[&quot;Mejor momento&quot;, info.mejor ? &quot;a los &quot; + info.seg.toFixed(1) + &quot; s&quot; : &quot;últimos fotogramas&quot;], [&quot;Fotogramas&quot;, (info.validos || buenos.length) + &quot; medidos&quot; + (info.movimiento ? &quot; · con movimiento&quot; : &quot;&quot;)]];
       mejor.r.extras = mejor.r.extras.concat(ex);
       mostrar(mejor.r, buenos.length, res.length, luz, cal);
     }
@@ -2591,9 +2563,9 @@ window.FlexiMedir = (function () {
       q(&quot;.m-usar&quot;).onclick = function () {
         var btn = q(&quot;.m-usar&quot;), seguir = function () { cerrar(); if (op) cfg.elegir(op.valor); };
         if (!cfg.guardar) return seguir();
-        btn.disabled = true; btn.textContent = &quot;💾 Guardando foto…&quot;;
-        var lim = setTimeout(function () { btn.disabled = false; btn.textContent = &quot;Usar este resultado&quot;; seguir(); }, 8000), listo = false;
-        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.textContent = &quot;Usar este resultado&quot;; seguir(); };
+        btn.disabled = true; btn.innerHTML = ico(&quot;nube&quot;) + &quot; Guardando foto…&quot;;
+        var lim = setTimeout(function () { btn.disabled = false; btn.innerHTML = ico(&quot;check&quot;) + &quot; Usar este resultado&quot;; seguir(); }, 8000), listo = false;
+        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.innerHTML = ico(&quot;check&quot;) + &quot; Usar este resultado&quot;; seguir(); };
         (original || cv).toBlob(function (b) {
           try { Promise.resolve(cfg.guardar(b, { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras })).then(fin, fin); } catch (e) { fin(); }
         }, &quot;image/jpeg&quot;, 0.85);
@@ -2934,7 +2906,7 @@ window.FlexiTecnica = (function () {
     ver(&quot;intro&quot;); ov.hidden = false;
     if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});
   };
-  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) { b.textContent = M.camara.etiqueta(); }); }
+  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) { b.innerHTML = M.camara.etiqueta(); }); }
   Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) {
     b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot; &amp;&amp; q(&quot;.t-rec&quot;).hidden) empezar(modo); };
   });
@@ -2958,9 +2930,9 @@ window.FlexiTecnica = (function () {
         var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(&quot;.t-vwrap&quot;), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
         var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + &quot;px&quot;; caja.style.height = ancho * h / w + &quot;px&quot;;
         live.width = w; live.height = h; ver(&quot;cuenta&quot;); q(&quot;.t-rec&quot;).hidden = true; vivo();
-        var total = m === &quot;foto&quot; ? 10 : 5, n = total; q(&quot;.t-num&quot;).textContent = n; hablar(&quot;Colócate. Empiezo a contar.&quot;);
+        var total = m === &quot;foto&quot; ? 10 : 5, n = total; q(&quot;.t-num&quot;).innerHTML = &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot;; hablar(&quot;Colócate. Empiezo a contar.&quot;);
         timer = setInterval(function () {
-          n--; q(&quot;.t-num&quot;).textContent = n &gt; 0 ? n : &quot;&quot;;
+          n--; q(&quot;.t-num&quot;).innerHTML = n &gt; 0 ? &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot; : &quot;&quot;;
           if (n &gt; 0 &amp;&amp; n &lt;= 3) { hablar(String(n)); pitar(660); }
           if (n === 0) { clearInterval(timer); pitar(990); m === &quot;foto&quot; ? capturarFoto() : grabar(); }
         }, 1000);
@@ -2976,7 +2948,7 @@ window.FlexiTecnica = (function () {
         var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d, live.width, live.height);
         var vv = function (i) { return d.pose[i].visibility; }, ok = !!d.pose &amp;&amp; Math.max(vv(11), vv(12)) &gt;= 0.3 &amp;&amp; Math.max(vv(23), vv(24)) &gt;= 0.3;     // basta con el lado cercano
         estadoVivo = ok ? &quot;ok&quot; : &quot;no&quot;; var e = q(&quot;.t-estado&quot;); e.dataset.e = estadoVivo;
-        e.textContent = ok ? &quot;✅ Te veo bien&quot; : &quot;⚠️ No te veo entero: aléjate o ajusta el móvil&quot;;
+        e.innerHTML = ok ? ico(&quot;ok&quot;) + &quot; Te veo bien&quot; : ico(&quot;alerta&quot;) + &quot; No te veo entero: aléjate o ajusta el móvil&quot;;
       }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
     })();
   }
@@ -2998,7 +2970,7 @@ window.FlexiTecnica = (function () {
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : { videoBitsPerSecond: 1500000 }); } catch (e) { return error(&quot;Este navegador no puede grabar vídeo. Prueba con la foto.&quot;, e &amp;&amp; e.message); }
     rec.ondataavailable = function (e) { if (e.data &amp;&amp; e.data.size) trozos.push(e.data); };
     var marcos = [], miniatura = null, ini = performance.now(), DUR = 8000, terminado = false;
-    q(&quot;.t-rec&quot;).hidden = false; q(&quot;.t-num&quot;).textContent = &quot;&quot;; hablar(&quot;Grabando&quot;); rec.start(500);
+    q(&quot;.t-rec&quot;).hidden = false; q(&quot;.t-num&quot;).innerHTML = &quot;&quot;; hablar(&quot;Grabando&quot;); rec.start(500);
     var fin = function () {
       if (terminado) return; terminado = true; bucle = false; q(&quot;.t-rec&quot;).hidden = true;
       rec.onstop = function () {
@@ -3041,10 +3013,10 @@ window.FlexiTecnica = (function () {
     var cv = q(&quot;.t-res canvas&quot;), fr = rep.f || mini; if (fr) { cv.width = fr.width; cv.height = fr.height; cv.getContext(&quot;2d&quot;).drawImage(fr, 0, 0); pintar(cv, rep.lm, fr.width, fr.height); cv.hidden = false; } else cv.hidden = true;
     q(&quot;.t-punt&quot;).style.setProperty(&quot;--p&quot;, r.puntuacion == null ? 0 : r.puntuacion); q(&quot;.t-punt b&quot;).textContent = r.puntuacion == null ? &quot;–&quot; : r.puntuacion; q(&quot;.t-etq&quot;).textContent = r.etiqueta;
     var html = &quot;&quot;;
-    r.avisos.forEach(function (a) { html += &#x27;&lt;p class=&quot;t-av&quot;&gt;ℹ️ &#x27; + esc(a) + &quot;&lt;/p&gt;&quot;; });
+    r.avisos.forEach(function (a) { html += &#x27;&lt;p class=&quot;t-av&quot;&gt;&#x27; + ico(&quot;ojo&quot;) + &quot;&lt;span&gt;&quot; + esc(a) + &quot;&lt;/span&gt;&lt;/p&gt;&quot;; });
     if (r.corregir.length) { html += &quot;&lt;h3&gt;A corregir&lt;/h3&gt;&quot;; r.corregir.forEach(function (x) { html += &#x27;&lt;div class=&quot;t-card mal&quot;&gt;&lt;b&gt;&#x27; + esc(x.t) + &quot; · &quot; + esc(x.v) + &quot;&lt;/b&gt;&lt;span&gt;&quot; + esc(x.c) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;; }); }
-    if (r.bien.length) { html += &quot;&lt;h3&gt;Lo haces bien&lt;/h3&gt;&lt;ul&gt;&quot;; r.bien.forEach(function (x) { html += &quot;&lt;li&gt;✅ &quot; + esc(x) + &quot;&lt;/li&gt;&quot;; }); html += &quot;&lt;/ul&gt;&quot;; }
-    if (r.consejo) html += &#x27;&lt;div class=&quot;t-card cons&quot;&gt;&lt;b&gt;💡 Consejo clave&lt;/b&gt;&lt;span&gt;&#x27; + esc(r.consejo) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
+    if (r.bien.length) { html += &quot;&lt;h3&gt;Lo haces bien&lt;/h3&gt;&lt;ul&gt;&quot;; r.bien.forEach(function (x) { html += &quot;&lt;li&gt;&quot; + ico(&quot;ok&quot;) + &quot;&lt;span&gt;&quot; + esc(x) + &quot;&lt;/span&gt;&lt;/li&gt;&quot;; }); html += &quot;&lt;/ul&gt;&quot;; }
+    if (r.consejo) html += &#x27;&lt;div class=&quot;t-card cons&quot;&gt;&lt;b&gt;&#x27; + ico(&quot;idea&quot;) + &#x27; Consejo clave&lt;/b&gt;&lt;span&gt;&#x27; + esc(r.consejo) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
     if (r.datos.length) { html += &#x27;&lt;details&gt;&lt;summary&gt;Datos medidos&lt;/summary&gt;&lt;dl class=&quot;t-datos&quot;&gt;&#x27;; r.datos.forEach(function (d) { html += &quot;&lt;div&gt;&lt;dt&gt;&quot; + esc(d[0]) + &quot;&lt;/dt&gt;&lt;dd&gt;&quot; + esc(d[1]) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot;; }); html += &quot;&lt;/dl&gt;&lt;/details&gt;&quot;; }
     q(&quot;.t-fb&quot;).innerHTML = html; ver(&quot;resultado&quot;); q(&quot;.t-res&quot;).scrollTop = 0;
     hablar(r.etiqueta + &quot;. &quot; + (r.corregir[0] ? &quot;Lo principal: &quot; + r.corregir[0].c : &quot;Sigue así.&quot;));
@@ -3053,7 +3025,7 @@ window.FlexiTecnica = (function () {
 
   function aJpeg(canvas) { return new Promise(function (ok) { canvas.toBlob(ok, &quot;image/jpeg&quot;, 0.85); }); }
   function guardar(r, tipo, blob, fr, mini, cv) {
-    var est = q(&quot;.t-guard&quot;); est.innerHTML = &quot;💾 Guardando en tu cuenta (privado)…&quot;;
+    var est = q(&quot;.t-guard&quot;); est.innerHTML = ico(&quot;nube&quot;) + &quot; Guardando en tu cuenta (privado)…&quot;;
     var original = fr || mini, pasos = [];
     if (tipo === &quot;foto&quot;) pasos.push(original ? aJpeg(original) : Promise.resolve(null)); else pasos.push(Promise.resolve(blob), mini ? aJpeg(mini) : (original ? aJpeg(original) : Promise.resolve(null)));
     Promise.all(pasos).then(function (b) {
@@ -3065,9 +3037,9 @@ window.FlexiTecnica = (function () {
       if (tipo === &quot;video&quot; &amp;&amp; b[1]) f.append(&quot;miniatura&quot;, new File([b[1]], &quot;mini.jpg&quot;, { type: &quot;image/jpeg&quot; }));
       return fetch(URL_GUARDAR, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }).then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); });
     }).then(function (x) {
-      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = &#x27;✅ Guardado en privado · &lt;a href=&quot;&#x27; + URL_LISTA + &#x27;&quot;&gt;Ver mis ejecuciones&lt;/a&gt;&#x27;;
+      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = ico(&#x27;ok&#x27;) + &#x27; Guardado en privado · &lt;a href=&quot;&#x27; + URL_LISTA + &#x27;&quot;&gt;Ver mis ejecuciones&lt;/a&gt;&#x27;;
       else throw new Error((x[1] &amp;&amp; x[1].error) || &quot;Error al guardar&quot;);
-    }).catch(function (e) { est.innerHTML = &#x27;⚠️ No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, cv); }; });
+    }).catch(function (e) { est.innerHTML = ico(&#x27;alerta&#x27;) + &#x27; No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, cv); }; });
   }
 })();
 </code></pre></section><section id="f_ejec"><h2>templates/ejecuciones.html</h2><pre><code>{% extends &quot;base.html&quot; %}
@@ -3075,7 +3047,7 @@ window.FlexiTecnica = (function () {
 {% block titulo %}Mis ejecuciones · FLEXI{% endblock %}
 {% block bodyclass %}conNav{% endblock %}
 {% block contenido %}
-&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;←&lt;/a&gt;
+&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;{{ ico(&quot;atras&quot;) }}&lt;/a&gt;
   &lt;div&gt;&lt;h1&gt;Mis ejecuciones&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Fotos y vídeos de tu técnica, solo visibles para ti.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
 {% for f in filas %}
 &lt;article class=&quot;tarjeta ej&quot;&gt;
@@ -3083,18 +3055,18 @@ window.FlexiTecnica = (function () {
     &lt;video controls playsinline preload=&quot;metadata&quot; {% if f.url_mini %}poster=&quot;{{ f.url_mini }}&quot;{% endif %} src=&quot;{{ f.url }}&quot;&gt;&lt;/video&gt;
   {% elif f.url_mini %}&lt;img src=&quot;{{ f.url_mini }}&quot; alt=&quot;Tu ejecución de {{ f.ejercicio }}&quot; loading=&quot;lazy&quot;&gt;{% endif %}
   &lt;div class=&quot;ej-fila&quot;&gt;&lt;b&gt;{{ f.ejercicio }}&lt;/b&gt;&lt;span class=&quot;ej-punt p{{ (f.puntuacion or 0) // 25 }}&quot;&gt;{{ f.puntuacion if f.puntuacion is not none else &quot;–&quot; }}&lt;/span&gt;&lt;/div&gt;
-  &lt;p class=&quot;suave ej-meta&quot;&gt;{{ f.fecha_txt }} · {{ &#x27;🎥 Vídeo&#x27; if f.tipo == &#x27;video&#x27; else &#x27;📷 Foto&#x27; }} · {{ f.feedback.get(&#x27;etiqueta&#x27;, &#x27;&#x27;) }}&lt;/p&gt;
+  &lt;p class=&quot;suave ej-meta&quot;&gt;{{ f.fecha_txt }} · {{ &#x27;Vídeo&#x27; if f.tipo == &#x27;video&#x27; else &#x27;Foto&#x27; }} · {{ f.feedback.get(&#x27;etiqueta&#x27;, &#x27;&#x27;) }}&lt;/p&gt;
   {% if f.feedback.get(&#x27;corregir&#x27;) %}
-  &lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.corregir %}&lt;li&gt;⚠️ &lt;b&gt;{{ x.t }}:&lt;/b&gt; {{ x.c }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;
+  &lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.corregir %}&lt;li&gt;{{ ico(&quot;alerta&quot;) }} &lt;b&gt;{{ x.t }}:&lt;/b&gt; {{ x.c }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;
   {% endif %}
   {% if f.feedback.get(&#x27;bien&#x27;) %}
-  &lt;details&gt;&lt;summary&gt;Lo que hacías bien&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.bien %}&lt;li&gt;✅ {{ x }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
+  &lt;details&gt;&lt;summary&gt;Lo que hacías bien&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.bien %}&lt;li&gt;{{ ico(&quot;ok&quot;) }} {{ x }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
   {% endif %}
-  {% if f.feedback.get(&#x27;consejo&#x27;) %}&lt;p class=&quot;ej-cons&quot;&gt;💡 {{ f.feedback.consejo }}&lt;/p&gt;{% endif %}
+  {% if f.feedback.get(&#x27;consejo&#x27;) %}&lt;p class=&quot;ej-cons&quot;&gt;{{ ico(&quot;idea&quot;) }} {{ f.feedback.consejo }}&lt;/p&gt;{% endif %}
   &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;borrar_ejecucion&#x27;, eid=f.id) }}&quot; onsubmit=&quot;return confirm(&#x27;¿Borrar esta ejecución?&#x27;)&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec ej-borrar&quot;&gt;Borrar&lt;/button&gt;&lt;/form&gt;
 &lt;/article&gt;
 {% else %}
-&lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no has guardado ninguna. En una sesión, pulsa «📸 Técnica» durante un ejercicio.&lt;/p&gt;
+&lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no has guardado ninguna. En una sesión, pulsa «Técnica» durante un ejercicio.&lt;/p&gt;
 {% endfor %}
 &lt;style&gt;
   .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
@@ -3113,7 +3085,7 @@ window.FlexiTecnica = (function () {
 {% block titulo %}Fotos de mis tests · FLEXI{% endblock %}
 {% block bodyclass %}conNav{% endblock %}
 {% block contenido %}
-&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;←&lt;/a&gt;
+&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;{{ ico(&quot;atras&quot;) }}&lt;/a&gt;
   &lt;div&gt;&lt;h1&gt;Fotos de mis tests&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Las fotos con las que se midió cada pregunta, para comparar tu evolución. Solo las ves tú.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
 {% for g in grupos %}
 &lt;article class=&quot;tarjeta ft&quot;&gt;
@@ -3169,5 +3141,165 @@ create policy mediciones_test_insert_propia on public.mediciones_test for insert
 create policy mediciones_test_update_propia on public.mediciones_test for update to authenticated using (usuario_id = auth.uid());
 create policy mediciones_test_delete_propia on public.mediciones_test for delete to authenticated using (usuario_id = auth.uid());
 grant select, insert, update, delete on public.mediciones_test to authenticated;
+</code></pre></section><section id="f_css"><h2>static/overlay.css</h2><pre><code>/* FLEXI · pantallas a pantalla completa de la cámara: medir en el test (#med) y revisar la técnica (#tec). */
+#med, #tec { position:fixed; inset:0; z-index:100; color:#fff; display:flex; align-items:center; justify-content:center; padding:16px;
+  background:radial-gradient(130% 70% at 50% -10%, #1a6671 0%, #0d2f3b 48%, #08202a 100%); font-family:var(--cuerpo); }
+#med[hidden], #tec[hidden], .t-aviso[hidden] { display:none; }
+#med .m-caja, #tec .t-caja { display:none; width:100%; max-width:420px; flex-direction:column; gap:12px; max-height:100%; align-items:stretch; }
+#med[data-estado=intro] .m-intro, #med[data-estado=carga] .m-carga, #med[data-estado=cuenta] .m-cuenta, #med[data-estado=analiza] .m-analiza,
+#med[data-estado=resultado] .m-res, #med[data-estado=error] .m-err,
+#tec[data-estado=intro] .t-intro, #tec[data-estado=carga] .t-carga, #tec[data-estado=cuenta] .t-cuenta, #tec[data-estado=analiza] .t-analiza,
+#tec[data-estado=resultado] .t-res, #tec[data-estado=error] .t-err { display:flex; animation:ov-entra .28s ease-out; }
+@keyframes ov-entra { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+#med h2, #tec h2 { font-size:1.55rem; font-weight:800; letter-spacing:-.015em; margin:0; }
+#med p, #tec p { font-size:.95rem; line-height:1.4; margin:0; }
+#med .ico, #tec .ico { stroke-width:1.9; }
+
+/* botones */
+#med button, #tec button { font:600 1rem var(--cuerpo); border-radius:16px; padding:14px 18px; border:0; display:flex; align-items:center; justify-content:center; gap:8px; }
+#med button:not(.sec):not(.m-cerrar):not(.m-cam), #tec button:not(.sec):not(.t-cerrar):not(.t-cam):not(.t-opcion) { background:linear-gradient(180deg,#ffc23d,#ffa800); color:#2b1d00; box-shadow:0 6px 18px rgba(255,168,0,.28); }
+#med button.sec, #tec button.sec { background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.22); }
+#med button.m-cam, #tec button.t-cam { background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.18); padding:10px 14px; font-size:.88rem; font-weight:500; }
+#med button:disabled, #tec button:disabled { opacity:.55; }
+.m-cerrar, .t-cerrar { position:absolute; top:12px; right:12px; width:42px; height:42px; padding:0 !important; border-radius:50% !important; background:rgba(255,255,255,.12) !important; color:#fff !important; border:1px solid rgba(255,255,255,.2) !important; box-shadow:none !important; }
+
+/* introducción */
+.m-insignia { width:58px; height:58px; border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:1.9rem; background:rgba(255,182,39,.16); color:#ffc23d; border:1px solid rgba(255,182,39,.35); }
+.m-pasos { list-style:none; margin:0; padding:0; display:grid; gap:8px; counter-reset:paso; }
+.m-pasos li { counter-increment:paso; display:flex; gap:10px; align-items:flex-start; font-size:.92rem; line-height:1.35; background:rgba(255,255,255,.07); border-radius:14px; padding:9px 12px; }
+.m-pasos li::before { content:counter(paso); flex:none; width:22px; height:22px; border-radius:50%; background:#ffc23d; color:#2b1d00; font:800 .8rem/22px var(--tit); text-align:center; margin-top:1px; }
+.m-alt { display:flex; align-items:center; justify-content:space-between; gap:10px; background:rgba(255,255,255,.07); border-radius:16px; padding:8px 8px 8px 14px; font-weight:600; margin:0; }
+.m-alt span { display:flex; align-items:center; gap:8px; }
+.m-alt label { all:unset; }
+.m-alt .m-campo { display:flex; align-items:baseline; gap:6px; background:rgba(0,0,0,.25); border-radius:12px; padding:4px 12px; }
+.m-altura { width:64px; font:800 1.5rem var(--tit); padding:2px 0; border:0; background:transparent; color:#fff; text-align:center; outline:none; }
+.m-altura::placeholder { color:rgba(255,255,255,.3); } .m-campo small { opacity:.7; font-weight:600; }
+.m-alt:focus-within { box-shadow:0 0 0 2px #ffc23d; }
+.m-alt-aviso { color:#ffc23d; font-size:.85rem !important; }
+.m-chips { display:flex; flex-wrap:wrap; gap:6px; } .m-chips span { display:inline-flex; align-items:center; gap:6px; font-size:.78rem; background:rgba(255,255,255,.07); border-radius:20px; padding:5px 10px; opacity:.92; }
+.m-priv, .t-priv { font-size:.78rem !important; opacity:.7; line-height:1.35; }
+.m-acciones { display:flex; gap:8px; } .m-acciones &gt; * { flex:1; }
+
+/* carga */
+.m-carga, .t-carga { align-items:center; text-align:center; gap:16px !important; }
+.m-aro { width:64px; height:64px; border-radius:50%; border:5px solid rgba(255,255,255,.15); border-top-color:#ffc23d; animation:ov-gira 1s linear infinite; }
+@keyframes ov-gira { to { transform:rotate(360deg); } }
+.m-carga small, .t-carga small { opacity:.7; display:block; margin-top:4px; }
+
+/* cámara */
+.m-vwrap, .t-vwrap { position:relative; margin:0 auto; border-radius:24px; overflow:hidden; background:#000; border:2px solid rgba(255,255,255,.2); box-shadow:0 14px 40px rgba(0,0,0,.45); }
+.m-vwrap video, .m-vwrap canvas, .t-vwrap video, .t-vwrap canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); }
+.m-vwrap.trasera video, .m-vwrap.trasera canvas, .t-vwrap.trasera video, .t-vwrap.trasera canvas { transform:none; }
+.m-esq { position:absolute; width:26px; height:26px; border:3px solid #ffc23d; opacity:.95; pointer-events:none; }
+.m-esq.a { top:12px; left:12px; border-right:0; border-bottom:0; border-top-left-radius:10px; } .m-esq.b { top:12px; right:12px; border-left:0; border-bottom:0; border-top-right-radius:10px; }
+.m-esq.c { bottom:12px; left:12px; border-right:0; border-top:0; border-bottom-left-radius:10px; } .m-esq.d { bottom:12px; right:12px; border-left:0; border-top:0; border-bottom-right-radius:10px; }
+.m-num, .t-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+.m-num:not(:empty)::before, .t-num:not(:empty)::before { content:&quot;&quot;; position:absolute; width:128px; height:128px; border-radius:50%; background:rgba(8,32,42,.55); backdrop-filter:blur(6px); border:3px solid #ffc23d; }
+.m-num span, .t-num span { position:relative; font:800 4.8rem var(--tit); text-shadow:0 2px 14px rgba(0,0,0,.4); animation:ov-pop .8s ease-out; }
+@keyframes ov-pop { 0% { transform:scale(1.5); opacity:0; } 25% { transform:scale(1); opacity:1; } 100% { transform:scale(.92); opacity:.85; } }
+.m-rec, .t-rec { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; background:rgba(8,32,42,.7); backdrop-filter:blur(6px); border-radius:20px; padding:5px 12px; font-weight:700; font-size:.85rem; white-space:nowrap; }
+.m-rec i, .t-rec i { width:10px; height:10px; border-radius:50%; background:#ff5a47; animation:ov-late 1s infinite; }
+@keyframes ov-late { 50% { opacity:.25; transform:scale(.8); } }
+.m-prog { position:absolute; left:0; right:0; bottom:0; height:5px; background:rgba(255,255,255,.18); } .m-prog i { display:block; height:100%; width:0; background:linear-gradient(90deg,#3ccf91,#ffc23d); transition:width .25s linear; }
+.m-viva { text-align:center; font:800 1.5rem var(--tit); min-height:1.6em; line-height:1.6; color:#fff; }
+.m-viva:empty::before { content:&quot;\00a0&quot;; }
+.m-estado, .t-estado { display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:.9rem; border-radius:14px; padding:8px 12px; background:rgba(255,255,255,.08); }
+.m-estado[data-e=ok], .t-estado[data-e=ok] { background:rgba(60,207,145,.16); color:#7ee6b8; }
+.m-estado[data-e=manos] { background:rgba(255,194,61,.16); color:#ffd36b; } .m-estado[data-e=no], .t-estado[data-e=no] { background:rgba(255,107,87,.18); color:#ff9484; }
+.m-estado:empty, .t-estado:empty { visibility:hidden; }
+.m-botones { display:flex; gap:8px; } .m-botones .m-ahora { flex:1; }
+
+/* análisis */
+.m-analiza, .t-analiza { align-items:center; text-align:center; }
+.m-escaneo { position:relative; border-radius:20px; overflow:hidden; width:100%; line-height:0; } .m-foto-prev { width:100%; max-height:52dvh; object-fit:contain; background:#000; }
+.m-escaneo::after { content:&quot;&quot;; position:absolute; left:0; right:0; height:36%; top:-36%; background:linear-gradient(180deg,transparent,rgba(255,194,61,.45) 80%,rgba(255,194,61,.9)); animation:ov-barre 1.1s ease-in-out infinite; }
+@keyframes ov-barre { to { top:100%; } }
+.m-analiza p, .t-analiza p { display:flex; align-items:center; gap:8px; font-weight:600; }
+
+/* resultado */
+.m-res { gap:8px !important; }
+.m-res canvas { width:100%; max-height:25dvh; object-fit:contain; border-radius:18px; background:#000; border:1px solid rgba(255,255,255,.15); }
+.m-resultado { font:800 1.15rem/1.2 var(--tit); color:#ffc23d; } .m-medida { font:600 .95rem var(--cuerpo); opacity:.9; }
+.m-gauge { position:relative; height:12px; border-radius:8px; display:flex; margin:10px 0 0; background:#ff6b57; } .m-gauge &gt; div:not(.m-g-marca) { height:100%; }
+.m-g1 { border-radius:8px 0 0 8px; } .m-g3 { border-radius:0 8px 8px 0; }
+.m-g-marca { position:absolute; top:-6px; width:8px; height:24px; margin-left:-4px; background:#fff; border-radius:4px; box-shadow:0 0 0 3px #0d2f3b, 0 4px 10px rgba(0,0,0,.4); }
+.m-g-leyenda { display:flex; justify-content:space-between; gap:6px; font-size:.7rem; opacity:.75; } .m-g-leyenda span { flex:1; } .m-g-leyenda span:nth-child(2) { text-align:center; } .m-g-leyenda span:last-child { text-align:right; }
+.m-datos { margin:2px 0; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.m-datos div { background:rgba(255,255,255,.07); border-radius:12px; padding:6px 10px; display:flex; flex-direction:column; border:0; }
+.m-datos dt { font-size:.68rem; opacity:.7; } .m-datos dd { margin:0; font-weight:700; font-size:.88rem; }
+.m-cal-fila { grid-column:1 / -1; flex-direction:row !important; justify-content:space-between; align-items:center; }
+.m-cal-fila[data-cal=Alta] dd { color:#7ee6b8; } .m-cal-fila[data-cal=Media] dd { color:#ffd36b; } .m-cal-fila[data-cal=Baja] dd { color:#ff9484; }
+.m-aviso-cal { color:#ffd36b; font-size:.8rem !important; display:flex; gap:6px; }
+
+/* error */
+.m-err, .t-err { align-items:center; text-align:center; } .m-err &gt; button, .t-err &gt; button { width:100%; }
+.m-aviso-ico { width:64px; height:64px; border-radius:50%; background:rgba(255,107,87,.18); color:#ff9484; display:flex; align-items:center; justify-content:center; font-size:2rem; }
+.m-det, .t-det { font-size:.7rem !important; opacity:.55; word-break:break-word; }
+
+/* técnica: opciones, resultado */
+.t-nombre { font-weight:700; color:#ffc23d; font-size:1.05rem !important; }
+.t-opciones { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#tec button.t-opcion { flex-direction:column; gap:4px; padding:16px 8px; background:rgba(255,255,255,.09); color:#fff; border:1px solid rgba(255,255,255,.2); font-size:1rem; }
+#tec button.t-opcion .ico { font-size:1.9rem; color:#ffc23d; } #tec button small { display:block; font-weight:400; opacity:.75; font-size:.72rem; }
+.t-res { overflow-y:auto; justify-content:flex-start; padding-top:40px; } .t-res canvas { width:100%; max-height:28dvh; object-fit:contain; border-radius:18px; background:#000; flex:none; }
+.t-cab { display:flex; align-items:center; gap:14px; }
+.t-punt { --p:0; width:68px; height:68px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; background:conic-gradient(#ffc23d calc(var(--p) * 1%), rgba(255,255,255,.18) 0); position:relative; }
+.t-punt::before { content:&quot;&quot;; position:absolute; inset:7px; background:#0d2f3b; border-radius:50%; } .t-punt b { position:relative; font:800 1.4rem var(--tit); }
+.t-etq { font:800 1.15rem var(--tit) !important; }
+.t-fb h3 { font-size:.95rem; margin:10px 0 4px; } .t-fb ul { margin:0; padding:0; list-style:none; display:grid; gap:4px; font-size:.88rem; } .t-fb li { display:flex; gap:8px; align-items:flex-start; } .t-fb li .ico { color:#7ee6b8; margin-top:2px; }
+.t-card { border-radius:14px; padding:9px 12px; display:flex; flex-direction:column; gap:2px; margin-bottom:6px; font-size:.88rem; }
+.t-card.mal { background:rgba(255,107,87,.16); border-left:4px solid #ff6b57; } .t-card.cons { background:rgba(255,194,61,.14); border-left:4px solid #ffc23d; margin-top:8px; }
+.t-card b { display:flex; gap:6px; align-items:center; }
+.t-av { font-size:.82rem !important; opacity:.85; display:flex; gap:6px; }
+.t-fb details { margin-top:8px; font-size:.85rem; } .t-datos { margin:4px 0 0; display:grid; gap:2px; }
+.t-datos div { display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); padding:3px 0; } .t-datos dt { opacity:.75; } .t-datos dd { margin:0; font-weight:700; }
+.t-guard { font-size:.8rem !important; opacity:.9; display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .t-guard a { color:#ffc23d; } #tec .t-guard button { padding:3px 12px; font-size:.8rem; border-radius:10px; }
+.t-bot { display:flex; gap:8px; position:sticky; bottom:0; padding:10px 0 2px; background:linear-gradient(180deg,transparent,#0d2f3b 30%); } .t-bot button { flex:1; padding:13px 8px; }
+.t-aviso { position:fixed; left:12px; right:12px; bottom:96px; z-index:90; background:var(--texto); color:var(--tarjeta); border-radius:14px; padding:10px 14px; text-align:center; font-size:.9rem; }
+@media (prefers-reduced-motion: reduce) { #med *, #tec * { animation:none !important; transition:none !important; } }
+</code></pre></section><section id="f_spr"><h2>templates/_sprite.html</h2><pre><code>&lt;svg width=&quot;0&quot; height=&quot;0&quot; style=&quot;position:absolute&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;
+&lt;defs&gt;
+&lt;symbol id=&quot;i-camara&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12.5&quot; r=&quot;3.4&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-video&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;3&quot; y=&quot;6.5&quot; width=&quot;13&quot; height=&quot;11&quot; rx=&quot;2.8&quot;/&gt;&lt;path d=&quot;m16 10.8 4.6-2.8v8l-4.6-2.8&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-grabar&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;4.2&quot; fill=&quot;currentColor&quot; stroke=&quot;none&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-alerta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M10.4 4.6a1.8 1.8 0 0 1 3.2 0l7.2 12.8a1.8 1.8 0 0 1-1.6 2.6H4.8a1.8 1.8 0 0 1-1.6-2.6z&quot;/&gt;&lt;path d=&quot;M12 9.5v4.2M12 16.6v.1&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-ok&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;path d=&quot;m8 12.4 2.8 2.8L16.2 9.6&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-check&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m5 12.6 4.6 4.6L19 7.6&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-repetir&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M20 12a8 8 0 1 1-2.5-5.8&quot;/&gt;&lt;path d=&quot;M20.5 4v4.8h-4.8&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-voltear&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M4.2 10A8 8 0 0 1 18.5 7M19 3.8V7.5h-3.7&quot;/&gt;&lt;path d=&quot;M19.8 14A8 8 0 0 1 5.500 17M5 20.2V16.500h3.700&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-atras&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M19 12H5.5M11.500 6 5.500 12l6 6&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-adelante&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h13.500M12.500 6l6 6-6 6&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cerrar&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m6.500 6.500 11 11M17.500 6.500l-11 11&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-nube&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M7.200 18.500a4.400 4.400 0 0 1-.7-8.700A6 6 0 0 1 18 10.800a3.900 3.900 0 0 1-.7 7.700z&quot;/&gt;&lt;path d=&quot;m9.600 13.600 1.900 1.900 3.300-3.600&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-idea&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M9.500 18.500h5M10.300 21h3.400&quot;/&gt;&lt;path d=&quot;M12 3a6 6 0 0 0-3.600 10.800c.7.600 1.100 1.400 1.100 2.200h5c0-.8.400-1.600 1.100-2.200A6 6 0 0 0 12 3z&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-volumen&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M4 10v4h3.600L12 17.800V6.200L7.600 10z&quot;/&gt;&lt;path d=&quot;M15.600 9.200a4 4 0 0 1 0 5.600M18.200 6.600a7.600 7.600 0 0 1 0 10.800&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-mudo&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M4 10v4h3.600L12 17.800V6.200L7.600 10z&quot;/&gt;&lt;path d=&quot;m16 9.800 4.600 4.400M20.600 9.800 16 14.200&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-pausa&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;6.200&quot; y=&quot;5&quot; width=&quot;3.800&quot; height=&quot;14&quot; rx=&quot;1.400&quot;/&gt;&lt;rect x=&quot;14&quot; y=&quot;5&quot; width=&quot;3.800&quot; height=&quot;14&quot; rx=&quot;1.400&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-play&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M8.200 5.800v12.400a.8.8 0 0 0 1.200.7l9.600-6.200a.8.8 0 0 0 0-1.400L9.400 5.100a.8.8 0 0 0-1.200.7z&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-calendario&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;3.500&quot; y=&quot;5&quot; width=&quot;17&quot; height=&quot;15.500&quot; rx=&quot;3.200&quot;/&gt;&lt;path d=&quot;M3.500 10h17M8 3v4M16 3v4&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-candado&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;5&quot; y=&quot;11&quot; width=&quot;14&quot; height=&quot;9.500&quot; rx=&quot;2.800&quot;/&gt;&lt;path d=&quot;M8 11V8a4 4 0 0 1 8 0v3&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-nota&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;5&quot; y=&quot;4.500&quot; width=&quot;14&quot; height=&quot;16.500&quot; rx=&quot;2.800&quot;/&gt;&lt;path d=&quot;M9 4.500V3.500h6v1M9 10.500h6M9 14.200h6M9 17.800h3&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-reloj&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;13&quot; r=&quot;7.800&quot;/&gt;&lt;path d=&quot;M12 8.800V13l2.800 1.800M9.800 3h4.400&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-zapatilla&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M3 17.500v-6l3.300-.7c.9 1.800 2.200 2.800 4.400 3.100 3 .4 6.600 1.200 8.300 3.300v1.800a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z&quot;/&gt;&lt;path d=&quot;M10.600 8.600 12 7.300M8.800 10l1.100-1.200&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-brote&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12 21v-9&quot;/&gt;&lt;path d=&quot;M12 12c0-4.200 2.600-6.600 7.200-6.600 0 4.200-2.600 6.600-7.200 6.600z&quot;/&gt;&lt;path d=&quot;M12 15c0-3.200-2.100-5.200-6.800-5.200 0 3.200 2.100 5.200 6.800 5.200z&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-hoja&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 19.500C4.500 10.500 9.500 5 20 4.200 20 14.500 14.500 19.800 5 19.500z&quot;/&gt;&lt;path d=&quot;M5 19.500 13.500 11&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-arbol&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12 21v-5.500&quot;/&gt;&lt;path d=&quot;M12 3.300c-3 0-5.400 2.100-5.400 4.800 0 .5.100 1 .3 1.400A3.700 3.700 0 0 0 5.200 12.800c0 2 1.700 3.400 3.700 3.400h6.200c2 0 3.700-1.400 3.700-3.400a3.700 3.700 0 0 0-1.700-3.300c.2-.4.300-.9.300-1.400 0-2.700-2.400-4.800-5.400-4.800z&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-imagen&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;3.500&quot; y=&quot;4.500&quot; width=&quot;17&quot; height=&quot;15&quot; rx=&quot;3.200&quot;/&gt;&lt;circle cx=&quot;9&quot; cy=&quot;10&quot; r=&quot;1.700&quot;/&gt;&lt;path d=&quot;m4 17 5-4.500 3.800 3.300 3-2.600 4.700 4&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-lupa&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;11&quot; cy=&quot;11&quot; r=&quot;6.500&quot;/&gt;&lt;path d=&quot;m16 16 4.500 4.500&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-ojo&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M2.500 12S6 5.800 12 5.800 21.500 12 21.500 12 18 18.200 12 18.200 2.500 12 2.500 12z&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;2.800&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-foco&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M4 8.500V6.500A2.500 2.500 0 0 1 6.500 4h2M15.500 4h2A2.500 2.500 0 0 1 20 6.500v2M20 15.500v2a2.500 2.500 0 0 1-2.500 2.500h-2M8.500 20h-2A2.500 2.500 0 0 1 4 17.500v-2&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;9.800&quot; r=&quot;1.900&quot;/&gt;&lt;path d=&quot;M8.600 16.800c.3-2.400 1.700-3.800 3.400-3.800s3.100 1.400 3.400 3.800&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-regla&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect x=&quot;3&quot; y=&quot;8&quot; width=&quot;18&quot; height=&quot;8.500&quot; rx=&quot;2.200&quot;/&gt;&lt;path d=&quot;M7 8v3.200M11 8v4.400M15 8v3.200M19 8v2&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cuerpo&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;4.800&quot; r=&quot;2.100&quot;/&gt;&lt;path d=&quot;M12 7.800v6.200M5 10.200l7-2.400 7 2.400M12 14l-3.800 6.800M12 14l3.800 6.800&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-espalda&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;4.600&quot; r=&quot;2.100&quot;/&gt;&lt;path d=&quot;M12 7.800c-2.600 2-2.600 5 0 7s2.600 3.400 0 5.800&quot;/&gt;&lt;path d=&quot;M7 10.200c2.800-1.200 7.200-1.200 10 0&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-hombro&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;6.200&quot; r=&quot;2.600&quot;/&gt;&lt;path d=&quot;M3.600 20.500c0-5 3-8.200 8.400-8.200s8.400 3.200 8.400 8.200&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-pierna&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M7.600 3.500h8.800l1.300 17h-4.200L12 11.500l-1.500 9H6.300z&quot;/&gt;&lt;path d=&quot;M7.800 7.500h8.400&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cara1&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;path d=&quot;M9 10v.6M15 10v.6&quot;/&gt;&lt;path d=&quot;M7.800 13.800c.8 3 7.600 3 8.400 0z&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cara2&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;path d=&quot;M9 10v.6M15 10v.6&quot;/&gt;&lt;path d=&quot;M8.400 14.200c1.600 1.800 5.600 1.800 7.200 0&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cara3&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;path d=&quot;M9 10v.6M15 10v.6&quot;/&gt;&lt;path d=&quot;M9 15.200h6&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cara4&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;path d=&quot;M9 10v.6M15 10v.6&quot;/&gt;&lt;path d=&quot;M8.600 16c1.500-1.700 5.300-1.700 6.800 0&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-cara5&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot;/&gt;&lt;path d=&quot;m7.800 9.200 2.400 1.100M16.200 9.200l-2.400 1.100&quot;/&gt;&lt;path d=&quot;M8.600 16.600c1.500-2 5.300-2 6.800 0&quot;/&gt;&lt;/symbol&gt;
+&lt;symbol id=&quot;i-repetirtest&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12.500a7 7 0 0 1 12-5l2 2M19 5v4.500h-4.500&quot;/&gt;&lt;path d=&quot;M19 11.500a7 7 0 0 1-12 5l-2-2M5 19v-4.500h4.500&quot;/&gt;&lt;/symbol&gt;
+&lt;/defs&gt;
+&lt;/svg&gt;
 </code></pre></section></body>
 </html>

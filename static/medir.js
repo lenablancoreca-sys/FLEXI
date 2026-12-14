@@ -62,7 +62,7 @@ window.FlexiMedir = (function () {
         var tibia = Math.atan2((mejor.kn.x - mejor.an.x) * mejor.dir, mejor.an.y - mejor.kn.y) * 180 / Math.PI;
         return { puntos: mejor.adv >= 10 ? 3 : (mejor.adv >= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + " cm de rodilla pasada los dedos",
           postura: !talonArriba,
-          extras: [["Rodilla pasa los dedos", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado ⚠️" : "apoyado"]] };
+          extras: [["Rodilla pasa los dedos", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado" : "apoyado"]] };
       }
     },
     sit_reach: {
@@ -98,7 +98,7 @@ window.FlexiMedir = (function () {
         var cm = r * K.muslo * c.H;
         return { puntos: r <= 0.6 ? (elevada ? 2 : 3) : 1, valor: r, texto: F1(cm) + " cm de talón a glúteo" + (elevada ? ", cadera levantada" : ""),
           postura: flex < 130,
-          extras: [["Talón–glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada ⚠️" : "apoyada"]] };
+          extras: [["Talón–glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada" : "apoyada"]] };
       }
     },
     thomas: {
@@ -189,6 +189,7 @@ window.FlexiMedir = (function () {
     for (var i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
     return s / (d.length / 4);
   }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function desviacion(v) { var m = v.reduce(function (a, b) { return a + b; }, 0) / v.length; return Math.sqrt(v.reduce(function (a, b) { return a + Math.pow(b - m, 2); }, 0) / v.length); }
   function calidad(mejor, validos, total, luz, sd) {
     if (!mejor.postura) return "Baja";
@@ -243,7 +244,7 @@ window.FlexiMedir = (function () {
       var pedir = function (fm) { var v = { width: base.width, height: base.height }; if (fm) v.facingMode = fm; return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); };
       return pedir({ ideal: lado }).catch(function (e) { if (e && e.name === "NotAllowedError") throw e; return pedir(null); });
     },
-    etiqueta: function () { return CAM.get() === "user" ? "🔄 Usar cámara trasera" : "🔄 Usar cámara delantera"; }
+    etiqueta: function () { return ico("voltear") + (CAM.get() === "user" ? " Cámara trasera" : " Cámara delantera"); }
   };
 
   /* ---------- pantalla ---------- */
@@ -255,12 +256,12 @@ window.FlexiMedir = (function () {
     function parar() { clearInterval(timer); bucle = false; fase = ""; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
     function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
-    q(".m-pasos").textContent = T.pasos; if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
+    q(".m-pasos").innerHTML = T.pasos.split(/(?<=\.)\s+/).filter(Boolean).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join(""); if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
     q(".m-cerrar").onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(".m-mano"), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(".m-repetir"), function (b) { b.onclick = empezar; });
     q(".m-empezar").onclick = empezar;
-    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) { b.textContent = CAM.etiqueta(); }); }
+    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) { b.innerHTML = CAM.etiqueta(); }); }
     Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) {
       b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta") empezar(); };
     });
@@ -291,15 +292,16 @@ window.FlexiMedir = (function () {
         var caja_ = q(".m-vwrap"), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
         var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + "px"; caja_.style.height = ancho * hh / w + "px";
         live.width = w; live.height = hh; ver("cuenta"); vivo();
-        var n = 5; q(".m-num").textContent = n; q(".m-rec").hidden = true; q(".m-ahora").textContent = "▶ Empezar ya"; hablar("Colócate. Empiezo a contar.");
+        var n = 5; numero(n); q(".m-rec").hidden = true; q(".m-viva").textContent = ""; q(".m-prog i").style.width = "0"; q(".m-ahora").innerHTML = ico("play", "relleno") + " Empezar ya"; hablar("Colócate. Empiezo a contar.");
         timer = setInterval(function () {
-          n--; q(".m-num").textContent = n > 0 ? n : "";
+          n--; numero(n > 0 ? n : "");
           if (n === 3) hablar(estadoVivo === "ok" ? "Te veo bien" : (estadoVivo === "manos" ? "Te veo, pero no distingo las manos" : "No te veo bien, ajusta el móvil"));
           if (n > 0 && n <= 3) pitar(660);
           if (n === 0) { clearInterval(timer); arrancar(); }
         }, 1000);
       }).catch(function (e) { error("No he podido preparar la cámara o el detector. Revisa el permiso y la conexión, o elige la respuesta a mano.", e && (e.name + ": " + e.message)); });
     }
+    function numero(n) { var e = q(".m-num"); e.innerHTML = n === "" ? "" : "<span>" + n + "</span>"; }
     function esperarVideo() {
       return new Promise(function (ok) { if (video.videoWidth) return ok(); video.onloadedmetadata = function () { ok(); }; setTimeout(ok, 3000); });
     }
@@ -320,7 +322,7 @@ window.FlexiMedir = (function () {
           estadoVivo = !ok ? "no" : ((T.manos && (d.manos || []).length < 2) ? "manos" : "ok");
           if (fase === "graba") procesar(d, f, t);
           else {
-            q(".m-estado").textContent = estadoVivo === "ok" ? "✅ Te veo bien" : (estadoVivo === "manos" ? "👀 Te veo, pero no distingo las dos manos" : "⚠️ No te veo bien: aléjate o colócate en el encuadre");
+            q(".m-estado").innerHTML = estadoVivo === "ok" ? ico("ok") + " Te veo bien" : (estadoVivo === "manos" ? ico("ojo") + " Te veo, pero no distingo las dos manos" : ico("alerta") + " No te veo bien: aléjate o colócate en el encuadre");
             q(".m-estado").dataset.e = estadoVivo;
           }
         }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
@@ -340,17 +342,17 @@ window.FlexiMedir = (function () {
       clearInterval(timer); if (fase === "graba") return;
       var span = TESTS[cfg.tipo].gauge.max - TESTS[cfg.tipo].gauge.min;
       REC = { t0: performance.now(), anillo: [], valores: [], mejor: null, movimiento: false, tol: span * 0.04, eps: span * 0.01, span: span, n: 0, validos: 0, ultimoMotivo: "", sinVer: 0, aviso: false };
-      fase = "graba"; q(".m-num").textContent = ""; q(".m-rec").hidden = false; q(".m-ahora").textContent = "✅ Terminar ya";
+      fase = "graba"; numero(""); q(".m-rec").hidden = false; q(".m-ahora").innerHTML = ico("check") + " Terminar ya";
       q(".m-estado").dataset.e = ""; hablar("Ya. Haz el ejercicio."); pitar(880);
     }
     function procesar(d, f, t) {
       var R = REC, g = TESTS[cfg.tipo].gauge, seg = (t - R.t0) / 1000;
       R.n++;
       var r = evaluar(cfg.tipo, d, f.width, f.height, cfg.altura);
-      q(".m-rec b").textContent = Math.max(0, Math.ceil(25 - seg)) + " s";
+      q(".m-rec b").textContent = Math.max(0, Math.ceil(25 - seg)) + " s"; q(".m-prog i").style.width = Math.min(100, seg / 25 * 100) + "%";
       if (!r.ok) {
         R.ultimoMotivo = r.motivo; R.sinVer++;
-        q(".m-estado").dataset.e = "no"; q(".m-estado").textContent = "⚠️ No te veo bien: colócate en el encuadre";
+        q(".m-estado").dataset.e = "no"; q(".m-estado").innerHTML = ico("alerta") + " No te veo bien: colócate en el encuadre"; q(".m-viva").textContent = "";
         if (R.sinVer === 40) hablar("No te veo bien, ajusta el móvil");
       } else {
         R.sinVer = 0; R.validos++;
@@ -371,7 +373,8 @@ window.FlexiMedir = (function () {
         }
         var vivoTxt = r.texto;
         q(".m-estado").dataset.e = "ok";
-        q(".m-estado").textContent = (estable ? "⏸ Mantén así · " : (R.movimiento ? "👀 Moviéndote · " : "✅ Te veo · ")) + vivoTxt;
+        q(".m-estado").innerHTML = estable ? ico("pausa") + " Mantén así" : (R.movimiento ? ico("ojo") + " Te estoy siguiendo" : ico("ok") + " Te veo, empieza cuando quieras");
+        q(".m-viva").textContent = vivoTxt;
         // ¿terminamos?
         if (R.mejor) {
           var desde = t - R.mejor.t;
@@ -401,7 +404,7 @@ window.FlexiMedir = (function () {
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
       info = info || {};
-      var ex = [["Momento elegido", info.mejor ? "segundo " + info.seg.toFixed(1) + " de " + info.durac.toFixed(0) + " s grabados" : "sin posición mantenida: últimos fotogramas"], ["Análisis", (info.validos || buenos.length) + " de " + (info.total || res.length) + " fotogramas medidos" + (info.movimiento ? " · movimiento detectado" : "")]];
+      var ex = [["Mejor momento", info.mejor ? "a los " + info.seg.toFixed(1) + " s" : "últimos fotogramas"], ["Fotogramas", (info.validos || buenos.length) + " medidos" + (info.movimiento ? " · con movimiento" : "")]];
       mejor.r.extras = mejor.r.extras.concat(ex);
       mostrar(mejor.r, buenos.length, res.length, luz, cal);
     }
@@ -420,9 +423,9 @@ window.FlexiMedir = (function () {
       q(".m-usar").onclick = function () {
         var btn = q(".m-usar"), seguir = function () { cerrar(); if (op) cfg.elegir(op.valor); };
         if (!cfg.guardar) return seguir();
-        btn.disabled = true; btn.textContent = "💾 Guardando foto…";
-        var lim = setTimeout(function () { btn.disabled = false; btn.textContent = "Usar este resultado"; seguir(); }, 8000), listo = false;
-        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.textContent = "Usar este resultado"; seguir(); };
+        btn.disabled = true; btn.innerHTML = ico("nube") + " Guardando foto…";
+        var lim = setTimeout(function () { btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); }, 8000), listo = false;
+        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); };
         (original || cv).toBlob(function (b) {
           try { Promise.resolve(cfg.guardar(b, { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras })).then(fin, fin); } catch (e) { fin(); }
         }, "image/jpeg", 0.85);
