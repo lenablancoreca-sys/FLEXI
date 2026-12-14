@@ -79,8 +79,15 @@
     .ico { width:1.15em; height:1.15em; flex:none; vertical-align:-.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .cara-1, .cara-2 { color:#2e9e6a; } .cara-3 { color:#c78a00; } .cara-4 { color:#e0783a; } .cara-5 { color:#e0483a; }
     .ico.relleno { fill:currentColor; stroke:none; }
+    img.ico { object-fit:contain; vertical-align:-.2em; }
   </style>
-  <script>window.ico = function (n, c) { return '<svg class="ico ' + (c || '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };</script>
+  <script>
+    window.EMO = {{ emoji_mapa()|tojson }};
+    window.ico = function (n, c) {
+      if (EMO.mapa[n]) return '<img class="ico emo ' + (c || '') + '" src="' + EMO.url + EMO.mapa[n] + '.svg" alt="" aria-hidden="true">';
+      return '<svg class="ico ' + (c || '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>';
+    };
+  </script>
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
 {% include "_sprite.html" %}

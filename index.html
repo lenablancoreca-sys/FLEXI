@@ -120,10 +120,31 @@ DIAS_CORTOS = [&quot;lun&quot;, &quot;mar&quot;, &quot;mié&quot;, &quot;jue&quo
 DIAS_LARGOS = [&quot;lunes&quot;, &quot;martes&quot;, &quot;miércoles&quot;, &quot;jueves&quot;, &quot;viernes&quot;, &quot;sábado&quot;, &quot;domingo&quot;]
 MESES = [&quot;ene&quot;, &quot;feb&quot;, &quot;mar&quot;, &quot;abr&quot;, &quot;may&quot;, &quot;jun&quot;, &quot;jul&quot;, &quot;ago&quot;, &quot;sep&quot;, &quot;oct&quot;, &quot;nov&quot;, &quot;dic&quot;]
 DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
+# Iconos: emoticonos a color (Twemoji, CC-BY 4.0, en static/emoji) y unos pocos iconos de línea (sprite) para flechas y cerrar.
+EMOJI_ICONOS = {
+    &quot;cara1&quot;: &quot;1f604&quot;, &quot;cara2&quot;: &quot;1f642&quot;, &quot;cara3&quot;: &quot;1f610&quot;, &quot;cara4&quot;: &quot;1f613&quot;, &quot;cara5&quot;: &quot;1f975&quot;,
+    &quot;pierna&quot;: &quot;1f9b5&quot;, &quot;espalda&quot;: &quot;1f9d8&quot;, &quot;hombro&quot;: &quot;1f4aa&quot;, &quot;cuerpo&quot;: &quot;1f938&quot;,
+    &quot;brote&quot;: &quot;1f331&quot;, &quot;hoja&quot;: &quot;1f33f&quot;, &quot;arbol&quot;: &quot;1f333&quot;,
+    &quot;camara&quot;: &quot;1f4f7&quot;, &quot;foco&quot;: &quot;1f4f8&quot;, &quot;video&quot;: &quot;1f3a5&quot;, &quot;regla&quot;: &quot;1f4cf&quot;,
+    &quot;ok&quot;: &quot;2705&quot;, &quot;alerta&quot;: &quot;26a0&quot;, &quot;idea&quot;: &quot;1f4a1&quot;, &quot;nube&quot;: &quot;1f4be&quot;, &quot;volumen&quot;: &quot;1f50a&quot;, &quot;mudo&quot;: &quot;1f507&quot;,
+    &quot;repetir&quot;: &quot;1f504&quot;, &quot;voltear&quot;: &quot;1f504&quot;, &quot;repetirtest&quot;: &quot;1f501&quot;, &quot;calendario&quot;: &quot;1f4c5&quot;, &quot;candado&quot;: &quot;1f512&quot;,
+    &quot;nota&quot;: &quot;1f4dd&quot;, &quot;reloj&quot;: &quot;23f1&quot;, &quot;zapatilla&quot;: &quot;1f45f&quot;, &quot;imagen&quot;: &quot;1f5bc&quot;, &quot;lupa&quot;: &quot;1f50e&quot;, &quot;ojo&quot;: &quot;1f440&quot;,
+    &quot;grabar&quot;: &quot;1f534&quot;, &quot;play&quot;: &quot;25b6&quot;, &quot;pausa&quot;: &quot;23f8&quot;,
+}
+
+
+@app.template_global()
+def emoji_mapa():
+    return {&quot;mapa&quot;: EMOJI_ICONOS, &quot;url&quot;: url_for(&quot;static&quot;, filename=&quot;emoji/x.svg&quot;).replace(&quot;x.svg&quot;, &quot;&quot;)}
+
+
 @app.template_global()
 def ico(nombre, clase=&quot;&quot;):
-    &quot;&quot;&quot;Icono SVG del sprite (templates/_sprite.html). Hereda el color del texto.&quot;&quot;&quot;
+    &quot;&quot;&quot;Icono: emoticono a color (static/emoji) o, para flechas/cerrar/check, icono de línea del sprite.&quot;&quot;&quot;
     from markupsafe import Markup, escape
+    if nombre in EMOJI_ICONOS:
+        return Markup(&#x27;&lt;img class=&quot;ico emo %s&quot; src=&quot;%s&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot;&gt;&#x27; % (
+            escape(clase), url_for(&quot;static&quot;, filename=&quot;emoji/%s.svg&quot; % EMOJI_ICONOS[nombre])))
     return Markup(&#x27;&lt;svg class=&quot;ico %s&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-%s&quot;/&gt;&lt;/svg&gt;&#x27; % (escape(clase), escape(nombre)))
 
 
@@ -992,8 +1013,15 @@ httpx&gt;=0.27
     .ico { width:1.15em; height:1.15em; flex:none; vertical-align:-.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .cara-1, .cara-2 { color:#2e9e6a; } .cara-3 { color:#c78a00; } .cara-4 { color:#e0783a; } .cara-5 { color:#e0483a; }
     .ico.relleno { fill:currentColor; stroke:none; }
+    img.ico { object-fit:contain; vertical-align:-.2em; }
   &lt;/style&gt;
-  &lt;script&gt;window.ico = function (n, c) { return &#x27;&lt;svg class=&quot;ico &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-&#x27; + n + &#x27;&quot;/&gt;&lt;/svg&gt;&#x27;; };&lt;/script&gt;
+  &lt;script&gt;
+    window.EMO = {{ emoji_mapa()|tojson }};
+    window.ico = function (n, c) {
+      if (EMO.mapa[n]) return &#x27;&lt;img class=&quot;ico emo &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; src=&quot;&#x27; + EMO.url + EMO.mapa[n] + &#x27;.svg&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot;&gt;&#x27;;
+      return &#x27;&lt;svg class=&quot;ico &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-&#x27; + n + &#x27;&quot;/&gt;&lt;/svg&gt;&#x27;;
+    };
+  &lt;/script&gt;
 &lt;/head&gt;
 &lt;body class=&quot;{% block bodyclass %}{% endblock %}&quot;&gt;
 {% include &quot;_sprite.html&quot; %}
@@ -1261,7 +1289,7 @@ httpx&gt;=0.27
   .cara { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0 8px; border:2px solid var(--borde);
     border-radius:16px; background:var(--tarjeta); cursor:pointer; transition:transform .15s, background .15s, border-color .15s; }
   .cara input { position:absolute; opacity:0; inset:0; cursor:pointer; }
-  .cara .emo { font-size:2.5rem; line-height:1; } .cara:not(:has(input:checked)) .emo .ico { opacity:.85; } .cara .txt { font-size:.68rem; font-weight:600; color:var(--suave); text-align:center; line-height:1.1; }
+  .cara .emo { font-size:2.1rem; line-height:1; } .cara:not(:has(input:checked)) .emo .ico { opacity:.85; } .cara .txt { font-size:.68rem; font-weight:600; color:var(--suave); text-align:center; line-height:1.1; }
   .cara:has(input:checked) { transform:translateY(-6px) scale(1.08); border-color:var(--texto); }
   .cara:has(input:checked) .txt { color:var(--texto); }
   .cara:has(input:focus-visible) { outline:3px solid var(--mango); outline-offset:2px; }

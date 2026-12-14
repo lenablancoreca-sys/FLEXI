@@ -47,3 +47,7 @@ Las imágenes de las preguntas se suben al bucket público `ejercicios` de Supab
 - Variables de entorno: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `FLASK_SECRET_KEY`
 
 No subas nunca el archivo `.env` a GitHub.
+
+
+## Créditos
+Emoticonos: [Twemoji](https://github.com/jdecked/twemoji) (gráficos CC-BY 4.0), copiados en `static/emoji/`.

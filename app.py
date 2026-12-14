@@ -99,10 +99,31 @@ DIAS_CORTOS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
+# Iconos: emoticonos a color (Twemoji, CC-BY 4.0, en static/emoji) y unos pocos iconos de línea (sprite) para flechas y cerrar.
+EMOJI_ICONOS = {
+    "cara1": "1f604", "cara2": "1f642", "cara3": "1f610", "cara4": "1f613", "cara5": "1f975",
+    "pierna": "1f9b5", "espalda": "1f9d8", "hombro": "1f4aa", "cuerpo": "1f938",
+    "brote": "1f331", "hoja": "1f33f", "arbol": "1f333",
+    "camara": "1f4f7", "foco": "1f4f8", "video": "1f3a5", "regla": "1f4cf",
+    "ok": "2705", "alerta": "26a0", "idea": "1f4a1", "nube": "1f4be", "volumen": "1f50a", "mudo": "1f507",
+    "repetir": "1f504", "voltear": "1f504", "repetirtest": "1f501", "calendario": "1f4c5", "candado": "1f512",
+    "nota": "1f4dd", "reloj": "23f1", "zapatilla": "1f45f", "imagen": "1f5bc", "lupa": "1f50e", "ojo": "1f440",
+    "grabar": "1f534", "play": "25b6", "pausa": "23f8",
+}
+
+
+@app.template_global()
+def emoji_mapa():
+    return {"mapa": EMOJI_ICONOS, "url": url_for("static", filename="emoji/x.svg").replace("x.svg", "")}
+
+
 @app.template_global()
 def ico(nombre, clase=""):
-    """Icono SVG del sprite (templates/_sprite.html). Hereda el color del texto."""
+    """Icono: emoticono a color (static/emoji) o, para flechas/cerrar/check, icono de línea del sprite."""
     from markupsafe import Markup, escape
+    if nombre in EMOJI_ICONOS:
+        return Markup('<img class="ico emo %s" src="%s" alt="" aria-hidden="true">' % (
+            escape(clase), url_for("static", filename="emoji/%s.svg" % EMOJI_ICONOS[nombre])))
     return Markup('<svg class="ico %s" aria-hidden="true"><use href="#i-%s"/></svg>' % (escape(clase), escape(nombre)))
 
 
