@@ -689,5 +689,5 @@ window.FlexiMedir = (function () {
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
     precargar: function (tipo) { try { return cargar(!!TESTS[tipo].manos).catch(function () {}); } catch (e) {} },
-    util: { modeloBytes: modeloBytes, camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { activarInclinacion: activarInclinacion, inclinacionMovil: inclinacion_movil, modeloBytes: modeloBytes, camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();

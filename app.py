@@ -679,6 +679,14 @@ def ejecuciones():
     return render_template("ejecuciones.html", filas=filas)
 
 
+@app.route("/ejecucion/<int:eid>/pose")
+@login_required
+def pose_ejecucion(eid):
+    fila = primero(db().table("ejecuciones").select("metricas").eq("id", eid).execute().data)
+    m = (fila or {}).get("metricas") or {}
+    return {"pose": m.get("pose"), "marcas": m.get("marcas") or []}
+
+
 @app.route("/ejecucion/<int:eid>/borrar", methods=["POST"])
 @login_required
 def borrar_ejecucion(eid):

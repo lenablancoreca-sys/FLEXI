@@ -109,23 +109,32 @@
     <div class="m-insignia">{{ ico("foco") }}</div>
     <h2>Revisar mi técnica</h2><p class="t-nombre"></p>
     <p class="t-coloca"></p>
+    <div class="m-camsel t-camsel" role="radiogroup" aria-label="Qué cámara usar">
+      <button type="button" class="t-sel" role="radio" data-cam="user">{{ ico("camara") }}<b>Delantera</b><small>Ves la pantalla mientras te mueves</small></button>
+      <button type="button" class="t-sel" role="radio" data-cam="environment">{{ ico("camara") }}<b>Trasera</b><small>Más calidad. Apoya el móvil y sigue la voz</small></button>
+    </div>
+    <p class="m-camhint t-camhint"></p>
     <div class="t-opciones">
       <button type="button" class="t-opcion t-foto">{{ ico("camara") }} Foto <small>cuenta atrás de 10 s</small></button>
       <button type="button" class="t-opcion t-video">{{ ico("video") }} Vídeo <small>5 s + graba 8 s</small></button>
     </div>
     <p class="t-priv">La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.</p>
-    <div class="m-acciones"><button type="button" class="sec t-cam"></button><button type="button" class="sec t-fin">Ahora no</button></div></div>
+    <div class="m-acciones"><button type="button" class="sec t-fin">Ahora no</button></div></div>
   <div class="t-caja t-carga"><div class="m-aro"></div><p><b>Preparando el detector</b><small>La primera vez puede tardar un poco (descarga unos 30 MB).</small></p></div>
   <div class="t-caja t-cuenta">
     <div class="t-vwrap"><video playsinline muted autoplay></video><canvas class="t-live"></canvas>
       <i class="m-esq a"></i><i class="m-esq b"></i><i class="m-esq c"></i><i class="m-esq d"></i>
-      <div class="t-num"></div><div class="t-rec" hidden><i></i>Grabando · <b></b></div></div>
+      <div class="t-num"></div><div class="m-camact t-camact"></div><div class="t-rec" hidden><i></i>Grabando · <b></b></div></div>
     <p class="t-estado"></p>
     <button type="button" class="sec t-cam"></button></div>
   <div class="t-caja t-analiza"><div class="m-aro"></div><p>Analizando tu técnica…</p></div>
   <div class="t-caja t-res">
-    <canvas hidden></canvas>
-    <div class="t-cab"><div class="t-punt" style="--p:0"><b>0</b></div><p class="t-etq"></p></div>
+    <div class="t-media" role="button" tabindex="0" aria-label="Ampliar y ver con detalle"><canvas class="t-foto-c" hidden></canvas><video class="t-video-r" playsinline muted loop hidden></video><canvas class="t-sk" hidden></canvas></div>
+    <div class="t-cab"><div class="t-punt" style="--p:0"><b>0</b></div><div class="t-cab-txt"><p class="t-etq"></p><span class="t-fiab"></span></div></div>
+    <div class="t-tabs" role="tablist">
+      <button type="button" class="t-tab" role="tab" data-t="err">Errores</button>
+      <button type="button" class="t-tab" role="tab" data-t="datos">Datos</button>
+      <button type="button" class="t-tab" role="tab" data-t="cons">Consejos</button></div>
     <div class="t-fb"></div>
     <p class="t-guard"></p>
     <div class="t-bot"><button type="button" class="sec t-repetir">{{ ico("repetir") }} Repetir</button><button type="button" class="t-fin">Seguir con la sesión</button></div></div>
@@ -134,6 +143,7 @@
 </div>
 <div id="tec-aviso" class="t-aviso" hidden></div>
 <script src="{{ url_for('static', filename='medir.js') }}"></script>
+<script src="{{ url_for('static', filename='visor.js') }}"></script>
 <script src="{{ url_for('static', filename='tecnica.js') }}"></script>
 <script src="{{ url_for('static', filename='tecnica_ui.js') }}"></script>
 

@@ -223,27 +223,76 @@ window.FlexiTecnica = (function () {
     return mediana(vals);
   }
 
-  // marcos = [{lm}], w, h; opciones: {perfil, descripcion, tipo, ritmo (s/rep), duracion (s), modo}
+  /* ---------- suavizado sin retardo ----------
+     Una vez grabado el vídeo se pueden usar fotogramas de antes y de después: media ponderada (gaussiana en el tiempo,
+     más peso a los puntos que se ven bien). Así los puntos siguen el cuerpo sin temblar y sin ir por detrás. */
+  function suavizar(marcos, sigma) {
+    sigma = sigma || 0.07;
+    var n = marcos.length, hayT = marcos.some(function (m) { return m.t != null; });
+    var T = marcos.map(function (m, i) { return hayT ? (m.t == null ? 0 : m.t) : i * 0.066; });
+    return marcos.map(function (m, i) {
+      if (!m.lm) return m;
+      var lm = m.lm.map(function (p, k) {
+        var sx = 0, sy = 0, sw = 0, a = function (j) {
+          var q = marcos[j].lm && marcos[j].lm[k]; if (!q) return false;
+          var dt = T[i] - T[j]; if (Math.abs(dt) > 3 * sigma) return false;
+          var vis = q.visibility == null ? 1 : q.visibility; if (vis < 0.15) return true;
+          var w = Math.exp(-dt * dt / (2 * sigma * sigma)) * vis; sx += q.x * w; sy += q.y * w; sw += w; return true;
+        };
+        for (var j = i; j >= 0; j--) if (!a(j) && Math.abs(T[i] - T[j]) > 3 * sigma) break;
+        for (j = i + 1; j < n; j++) if (!a(j) && Math.abs(T[i] - T[j]) > 3 * sigma) break;
+        return sw > 0 ? { x: sx / sw, y: sy / sw, z: p.z, visibility: p.visibility } : p;
+      });
+      return Object.assign({}, m, { lm: lm });
+    });
+  }
+
+  var fmt = function (ch, v) { return ch.u === "°" ? F0(v) + "°" : ch.u === "%" ? F0(v) + " %" : (Math.round(v * 100) / 100) + ""; };
+  function idealTxt(ch) {
+    var a = ch.ideal[0], b = ch.ideal[1], u = ch.u === "°" ? "°" : ch.u === "%" ? " %" : "", r = function (x) { return ch.u ? F0(x) : Math.round(x * 100) / 100; };
+    if (a <= -90) return "hasta " + r(b) + u;
+    if ((ch.u === "°" && b >= 175) || (ch.u === "%" && b >= 150) || b >= 999) return "desde " + r(a) + u;
+    return r(a) + "–" + r(b) + u;
+  }
+  function momentoPeor(ch, vals) {            // índice del fotograma donde peor se ve el fallo
+    var bi = 0, bd = -1;
+    vals.forEach(function (x, i) {
+      var d = ch.modo === "max" ? x : ch.modo === "min" ? -x : (x < ch.ideal[0] ? ch.ideal[0] - x : (x > ch.ideal[1] ? x - ch.ideal[1] : 0));
+      if (d > bd) { bd = d; bi = i; }
+    });
+    return bi;
+  }
+
+  // marcos = [{lm, t?}], w, h; opciones: {perfil, descripcion, tipo, ritmo (s/rep), duracion (s), toma: {incl, luz}}
   function analizar(marcos, w, h, o) {
-    var fam = FAM[o.perfil] || FAM.general, validos = 0, porCk = {}, serie = [], cen = [], vis = [];
+    var fam = FAM[o.perfil] || FAM.general, validos = 0, porCk = {}, porT = {}, serie = [], cen = [], vis = [], giros = [];
     marcos.forEach(function (m) {
       if (!m.lm) return;
       var c = mk(m.lm, w, h), t = torsoLen(c), cuerpo = [11, 12, 23, 24].filter(function (i) { return c.P(i).v >= 0.3; }).length >= 2;
       if (!cuerpo) return;
       validos++; vis.push((Math.max(c.P(11).v, c.P(12).v) + Math.max(c.P(23).v, c.P(24).v)) / 2);   // basta con ver el lado cercano
-      fam.checks.forEach(function (ch) { var v = ch.fn(c); if (v != null && isFinite(v)) (porCk[ch.id] = porCk[ch.id] || []).push(v); });
+      if (t && ok(c.P(11), c.P(12))) giros.push(dist(c.P(11), c.P(12)) / t);
+      fam.checks.forEach(function (ch) { var v = ch.fn(c); if (v != null && isFinite(v)) { (porCk[ch.id] = porCk[ch.id] || []).push(v); (porT[ch.id] = porT[ch.id] || []).push(m.t == null ? null : m.t); } });
       if (fam.serie) { var s = fam.serie(c); if (s != null && isFinite(s)) serie.push(s); }
       var mh = mid(c.P(23), c.P(24)); if (ok(mh) && t) cen.push({ x: mh.x / t, y: mh.y / t });
     });
     if (!validos) return { ok: false, motivo: "No te he visto bien. Colócate en el encuadre, " + fam.vista + ", y que se vea el cuerpo entero." };
-    var bien = [], corregir = [], datos = [], suma = 0, pesos = 0;
+    var bien = [], corregir = [], datos = [], detalle = [], suma = 0, pesos = 0;
     fam.checks.forEach(function (ch) {
       var vals = porCk[ch.id]; if (!vals || vals.length < Math.max(1, Math.floor(validos / 3))) return;
       var v = valorCheck(ch, vals), s = puntuar(ch, v); suma += s; pesos++;
-      var txt = (ch.u === "°" ? F0(v) + "°" : ch.u === "%" ? F0(v) + " %" : (Math.round(v * 100) / 100) + "");
+      var txt = fmt(ch, v), est = s >= 0.85 ? "ok" : (s >= 0.5 ? "cerca" : "mal");
       datos.push([ch.n, txt]);
+      var det = { n: ch.n, v: txt, ideal: idealTxt(ch), est: est };
       if (s >= 0.85) bien.push(ch.bien);
-      else { var low = v < ch.ideal[0]; var como = low ? ch.bajo : ch.alto; if (como) corregir.push({ t: ch.n, v: txt, c: como }); else bien.push(ch.bien); }
+      else {
+        var low = v < ch.ideal[0], como = low ? ch.bajo : ch.alto;
+        if (como) {
+          var k = momentoPeor(ch, vals), tm = porT[ch.id][k];
+          det.tm = tm; corregir.push({ t: ch.n, v: txt, c: como, ideal: idealTxt(ch), est: est, s: s, tm: tm, sentido: low ? "bajo" : "alto" });
+        } else { bien.push(ch.bien); det.est = "ok"; }
+      }
+      detalle.push(det);
     });
     var extra = [];
     // Vídeo: estabilidad, repeticiones y ritmo
@@ -255,31 +304,54 @@ window.FlexiTecnica = (function () {
         sm.forEach(function (x) { if (!arriba && x > mn + 0.65 * rango) { arriba = true; reps++; } else if (arriba && x < mn + 0.35 * rango) arriba = false; });
         if (reps >= 1) {
           datos.push(["Repeticiones detectadas", String(reps)]);
+          detalle.push({ n: "Repeticiones detectadas", v: String(reps), ideal: "", est: "ok" });
           if (o.ritmo && o.duracion) {
-            var per = o.duracion / reps;
-            if (per < o.ritmo * 0.6) corregir.push({ t: "Ritmo", v: (Math.round(per * 10) / 10) + " s/rep", c: "Vas demasiado rápido: el ejercicio pide unos " + o.ritmo + " s por repetición. Baja y sube con control." });
-            else if (per > o.ritmo * 1.8) corregir.push({ t: "Ritmo", v: (Math.round(per * 10) / 10) + " s/rep", c: "Vas muy lento para el ritmo indicado (unos " + o.ritmo + " s por repetición). Intenta seguir los toques del cronómetro." });
-            else bien.push("Buen ritmo: vas acorde con el cronómetro.");
+            var per = o.duracion / reps, pt = (Math.round(per * 10) / 10) + " s/rep", it = "unos " + o.ritmo + " s/rep";
+            if (per < o.ritmo * 0.6) { corregir.push({ t: "Ritmo", v: pt, ideal: it, est: "mal", s: 0.4, tm: null, sentido: "alto", c: "Vas demasiado rápido: el ejercicio pide unos " + o.ritmo + " s por repetición. Baja y sube con control." }); detalle.push({ n: "Ritmo", v: pt, ideal: it, est: "mal" }); }
+            else if (per > o.ritmo * 1.8) { corregir.push({ t: "Ritmo", v: pt, ideal: it, est: "mal", s: 0.4, tm: null, sentido: "bajo", c: "Vas muy lento para el ritmo indicado (unos " + o.ritmo + " s por repetición). Intenta seguir los toques del cronómetro." }); detalle.push({ n: "Ritmo", v: pt, ideal: it, est: "mal" }); }
+            else { bien.push("Buen ritmo: vas acorde con el cronómetro."); detalle.push({ n: "Ritmo", v: pt, ideal: it, est: "ok" }); }
           }
         } else if (rango > 0) { extra.push("No he detectado repeticiones completas: haz el movimiento con más amplitud."); }
       } else if (!fam.din && cen.length > 6) {
-        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; })));
-        datos.push(["Movimiento durante la postura", (Math.round(mov * 100) / 100) + ""]);
-        if (mov > 0.08) corregir.push({ t: "Estabilidad", v: "se mueve", c: "Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento." });
-        else bien.push("Mantienes la postura estable, sin rebotes.");
+        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; }))), mt = (Math.round(mov * 100) / 100) + "";
+        datos.push(["Movimiento durante la postura", mt]);
+        if (mov > 0.08) { corregir.push({ t: "Estabilidad", v: "se mueve", ideal: "casi quieto", est: "mal", s: 0.4, tm: null, sentido: "alto", c: "Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento." }); detalle.push({ n: "Movimiento durante la postura", v: mt, ideal: "menos de 0,08", est: "mal" }); }
+        else { bien.push("Mantienes la postura estable, sin rebotes."); detalle.push({ n: "Movimiento durante la postura", v: mt, ideal: "menos de 0,08", est: "ok" }); }
       }
     }
+    corregir.sort(function (a, b) { return a.s - b.s; });             // lo más importante primero
     var punt = pesos ? Math.round(suma / pesos * 100) : null;      // sin reglas específicas no hay puntuación
     if (punt != null && o.tipo === "video" && corregir.some(function (x) { return x.t === "Estabilidad" || x.t === "Ritmo"; })) punt = Math.max(0, punt - 10);
-    var visMin = vis.length ? mediana(vis) : 0;
-    var aviso = [];
-    if (visMin < 0.5) aviso.push("Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero.");
+
+    /* fiabilidad de la toma: luz, visibilidad, inclinación del móvil y colocación respecto a la cámara */
+    var visMin = vis.length ? mediana(vis) : 0, pen = 0, aviso = [], toma = o.toma || {}, giro = giros.length ? mediana(giros) : null;
+    if (visMin < 0.5) { pen += 1; aviso.push("Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero."); }
+    if (toma.luz != null && toma.luz < 45) { pen += 1; aviso.push("Había poca luz: sitúate frente a una ventana o enciende una luz."); }
+    if (toma.incl != null) {
+      if (toma.incl > 15) { pen += 2; aviso.push("El móvil estaba muy inclinado (" + Math.round(toma.incl) + "°): apóyalo recto, a la altura de la cadera."); }
+      else if (toma.incl > 8) { pen += 1; aviso.push("El móvil estaba algo inclinado (" + Math.round(toma.incl) + "°): apóyalo más recto."); }
+    }
+    if (giro != null) {
+      if (/perfil/.test(fam.vista) && !/frente/.test(fam.vista)) {
+        if (giro > 0.65) { pen += 2; aviso.push("Estabas casi de frente a la cámara: este ejercicio se revisa de perfil."); }
+        else if (giro > 0.45) { pen += 1; aviso.push("Gírate un poco más de perfil para que las medidas sean más fiables."); }
+      } else if (/frente|espaldas/.test(fam.vista) && giro < 0.45) { pen += 1; aviso.push("Colócate más de frente a la cámara para medir bien este ejercicio."); }
+    }
+    if (marcos.length > 5 && validos / marcos.length < 0.6) { pen += 1; aviso.push("Solo me has salido bien en " + Math.round(validos / marcos.length * 100) + " % de la toma: que se te vea el cuerpo entero todo el rato."); }
+    var fiab = { nivel: pen === 0 ? "Alta" : (pen <= 2 ? "Media" : "Baja"), pen: pen, avisos: aviso.slice(), incl: toma.incl };
     if (!pesos) aviso.push("Para este ejercicio la app solo comprueba que se te vea y la estabilidad. Sigue las pistas del ejercicio y compara con el vídeo de ejemplo.");
+    if (fiab.nivel === "Baja" && punt != null) aviso.push("La toma es poco fiable: repítela antes de fiarte de la puntuación.");
+
+    /* consejos */
     var consejo = fam.consejo || (o.descripcion || "").split(/(?<=\.)\s/).slice(1, 3).join(" ");
+    var generales = ["Estira hasta notar tensión, nunca dolor: si algo pincha, afloja."];
+    if (o.tipo === "video" && fam.din) generales.push("Sigue el ritmo del cronómetro y respira con el movimiento: espira al ir más profundo.");
+    else generales.push("Mantén la posición quieta y respira lento; con cada espiración puedes ceder un poco más.");
+    generales.push("Corrige un punto cada vez y repite la revisión: así ves si mejora.");
     var etiqueta = punt == null ? "Revisión general" : punt >= 85 ? "¡Muy buena técnica!" : (punt >= 65 ? "Buena, con detalles que pulir" : (punt >= 40 ? "Mejorable: revisa los puntos" : "Revisa la postura con calma"));
-    return { ok: true, puntuacion: punt, etiqueta: etiqueta, bien: bien, corregir: corregir, consejo: consejo, datos: datos, avisos: aviso.concat(extra),
-             perfil: o.perfil, vista: fam.vista, fotogramas: validos + "/" + marcos.length };
+    return { ok: true, puntuacion: punt, etiqueta: etiqueta, bien: bien, corregir: corregir, consejo: consejo, datos: datos, detalle: detalle, avisos: aviso.concat(extra),
+             fiab: fiab, generales: generales, perfil: o.perfil, vista: fam.vista, fotogramas: validos + "/" + marcos.length };
   }
 
-  return { analizar: analizar, perfilDe: perfilDe, FAM: FAM, mk: mk, fotoVista: function (p) { return (FAM[p] || FAM.general).vista; } };
+  return { analizar: analizar, suavizar: suavizar, perfilDe: perfilDe, FAM: FAM, mk: mk, fotoVista: function (p) { return (FAM[p] || FAM.general).vista; } };
 })();

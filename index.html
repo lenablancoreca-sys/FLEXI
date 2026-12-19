@@ -700,6 +700,14 @@ def ejecuciones():
     return render_template(&quot;ejecuciones.html&quot;, filas=filas)
 
 
+@app.route(&quot;/ejecucion/&lt;int:eid&gt;/pose&quot;)
+@login_required
+def pose_ejecucion(eid):
+    fila = primero(db().table(&quot;ejecuciones&quot;).select(&quot;metricas&quot;).eq(&quot;id&quot;, eid).execute().data)
+    m = (fila or {}).get(&quot;metricas&quot;) or {}
+    return {&quot;pose&quot;: m.get(&quot;pose&quot;), &quot;marcas&quot;: m.get(&quot;marcas&quot;) or []}
+
+
 @app.route(&quot;/ejecucion/&lt;int:eid&gt;/borrar&quot;, methods=[&quot;POST&quot;])
 @login_required
 def borrar_ejecucion(eid):
@@ -1438,23 +1446,32 @@ httpx&gt;=0.27
     &lt;div class=&quot;m-insignia&quot;&gt;{{ ico(&quot;foco&quot;) }}&lt;/div&gt;
     &lt;h2&gt;Revisar mi técnica&lt;/h2&gt;&lt;p class=&quot;t-nombre&quot;&gt;&lt;/p&gt;
     &lt;p class=&quot;t-coloca&quot;&gt;&lt;/p&gt;
+    &lt;div class=&quot;m-camsel t-camsel&quot; role=&quot;radiogroup&quot; aria-label=&quot;Qué cámara usar&quot;&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-sel&quot; role=&quot;radio&quot; data-cam=&quot;user&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Delantera&lt;/b&gt;&lt;small&gt;Ves la pantalla mientras te mueves&lt;/small&gt;&lt;/button&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-sel&quot; role=&quot;radio&quot; data-cam=&quot;environment&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Trasera&lt;/b&gt;&lt;small&gt;Más calidad. Apoya el móvil y sigue la voz&lt;/small&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;p class=&quot;m-camhint t-camhint&quot;&gt;&lt;/p&gt;
     &lt;div class=&quot;t-opciones&quot;&gt;
       &lt;button type=&quot;button&quot; class=&quot;t-opcion t-foto&quot;&gt;{{ ico(&quot;camara&quot;) }} Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
       &lt;button type=&quot;button&quot; class=&quot;t-opcion t-video&quot;&gt;{{ ico(&quot;video&quot;) }} Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
     &lt;/div&gt;
     &lt;p class=&quot;t-priv&quot;&gt;La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.&lt;/p&gt;
-    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector&lt;/b&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-cuenta&quot;&gt;
     &lt;div class=&quot;t-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;t-live&quot;&gt;&lt;/canvas&gt;
       &lt;i class=&quot;m-esq a&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq b&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq c&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq d&quot;&gt;&lt;/i&gt;
-      &lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-camact t-camact&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;p class=&quot;t-estado&quot;&gt;&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-analiza&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
   &lt;div class=&quot;t-caja t-res&quot;&gt;
-    &lt;canvas hidden&gt;&lt;/canvas&gt;
-    &lt;div class=&quot;t-cab&quot;&gt;&lt;div class=&quot;t-punt&quot; style=&quot;--p:0&quot;&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;p class=&quot;t-etq&quot;&gt;&lt;/p&gt;&lt;/div&gt;
+    &lt;div class=&quot;t-media&quot; role=&quot;button&quot; tabindex=&quot;0&quot; aria-label=&quot;Ampliar y ver con detalle&quot;&gt;&lt;canvas class=&quot;t-foto-c&quot; hidden&gt;&lt;/canvas&gt;&lt;video class=&quot;t-video-r&quot; playsinline muted loop hidden&gt;&lt;/video&gt;&lt;canvas class=&quot;t-sk&quot; hidden&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;div class=&quot;t-cab&quot;&gt;&lt;div class=&quot;t-punt&quot; style=&quot;--p:0&quot;&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;t-cab-txt&quot;&gt;&lt;p class=&quot;t-etq&quot;&gt;&lt;/p&gt;&lt;span class=&quot;t-fiab&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;t-tabs&quot; role=&quot;tablist&quot;&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-tab&quot; role=&quot;tab&quot; data-t=&quot;err&quot;&gt;Errores&lt;/button&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-tab&quot; role=&quot;tab&quot; data-t=&quot;datos&quot;&gt;Datos&lt;/button&gt;
+      &lt;button type=&quot;button&quot; class=&quot;t-tab&quot; role=&quot;tab&quot; data-t=&quot;cons&quot;&gt;Consejos&lt;/button&gt;&lt;/div&gt;
     &lt;div class=&quot;t-fb&quot;&gt;&lt;/div&gt;
     &lt;p class=&quot;t-guard&quot;&gt;&lt;/p&gt;
     &lt;div class=&quot;t-bot&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;t-fin&quot;&gt;Seguir con la sesión&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
@@ -1463,6 +1480,7 @@ httpx&gt;=0.27
 &lt;/div&gt;
 &lt;div id=&quot;tec-aviso&quot; class=&quot;t-aviso&quot; hidden&gt;&lt;/div&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;visor.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica_ui.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 
@@ -3091,7 +3109,7 @@ window.FlexiMedir = (function () {
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
     precargar: function (tipo) { try { return cargar(!!TESTS[tipo].manos).catch(function () {}); } catch (e) {} },
-    util: { modeloBytes: modeloBytes, camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { activarInclinacion: activarInclinacion, inclinacionMovil: inclinacion_movil, modeloBytes: modeloBytes, camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
 </code></pre></section><section id="f_tec"><h2>static/tecnica.js</h2><pre><code>/* FLEXI · revisión de la técnica de cada ejercicio con la cámara (foto o vídeo).
    Usa MediaPipe Pose (a través de medir.js) en el propio móvil y reglas por tipo de ejercicio.
@@ -3318,27 +3336,76 @@ window.FlexiTecnica = (function () {
     return mediana(vals);
   }
 
-  // marcos = [{lm}], w, h; opciones: {perfil, descripcion, tipo, ritmo (s/rep), duracion (s), modo}
+  /* ---------- suavizado sin retardo ----------
+     Una vez grabado el vídeo se pueden usar fotogramas de antes y de después: media ponderada (gaussiana en el tiempo,
+     más peso a los puntos que se ven bien). Así los puntos siguen el cuerpo sin temblar y sin ir por detrás. */
+  function suavizar(marcos, sigma) {
+    sigma = sigma || 0.07;
+    var n = marcos.length, hayT = marcos.some(function (m) { return m.t != null; });
+    var T = marcos.map(function (m, i) { return hayT ? (m.t == null ? 0 : m.t) : i * 0.066; });
+    return marcos.map(function (m, i) {
+      if (!m.lm) return m;
+      var lm = m.lm.map(function (p, k) {
+        var sx = 0, sy = 0, sw = 0, a = function (j) {
+          var q = marcos[j].lm &amp;&amp; marcos[j].lm[k]; if (!q) return false;
+          var dt = T[i] - T[j]; if (Math.abs(dt) &gt; 3 * sigma) return false;
+          var vis = q.visibility == null ? 1 : q.visibility; if (vis &lt; 0.15) return true;
+          var w = Math.exp(-dt * dt / (2 * sigma * sigma)) * vis; sx += q.x * w; sy += q.y * w; sw += w; return true;
+        };
+        for (var j = i; j &gt;= 0; j--) if (!a(j) &amp;&amp; Math.abs(T[i] - T[j]) &gt; 3 * sigma) break;
+        for (j = i + 1; j &lt; n; j++) if (!a(j) &amp;&amp; Math.abs(T[i] - T[j]) &gt; 3 * sigma) break;
+        return sw &gt; 0 ? { x: sx / sw, y: sy / sw, z: p.z, visibility: p.visibility } : p;
+      });
+      return Object.assign({}, m, { lm: lm });
+    });
+  }
+
+  var fmt = function (ch, v) { return ch.u === &quot;°&quot; ? F0(v) + &quot;°&quot; : ch.u === &quot;%&quot; ? F0(v) + &quot; %&quot; : (Math.round(v * 100) / 100) + &quot;&quot;; };
+  function idealTxt(ch) {
+    var a = ch.ideal[0], b = ch.ideal[1], u = ch.u === &quot;°&quot; ? &quot;°&quot; : ch.u === &quot;%&quot; ? &quot; %&quot; : &quot;&quot;, r = function (x) { return ch.u ? F0(x) : Math.round(x * 100) / 100; };
+    if (a &lt;= -90) return &quot;hasta &quot; + r(b) + u;
+    if ((ch.u === &quot;°&quot; &amp;&amp; b &gt;= 175) || (ch.u === &quot;%&quot; &amp;&amp; b &gt;= 150) || b &gt;= 999) return &quot;desde &quot; + r(a) + u;
+    return r(a) + &quot;–&quot; + r(b) + u;
+  }
+  function momentoPeor(ch, vals) {            // índice del fotograma donde peor se ve el fallo
+    var bi = 0, bd = -1;
+    vals.forEach(function (x, i) {
+      var d = ch.modo === &quot;max&quot; ? x : ch.modo === &quot;min&quot; ? -x : (x &lt; ch.ideal[0] ? ch.ideal[0] - x : (x &gt; ch.ideal[1] ? x - ch.ideal[1] : 0));
+      if (d &gt; bd) { bd = d; bi = i; }
+    });
+    return bi;
+  }
+
+  // marcos = [{lm, t?}], w, h; opciones: {perfil, descripcion, tipo, ritmo (s/rep), duracion (s), toma: {incl, luz}}
   function analizar(marcos, w, h, o) {
-    var fam = FAM[o.perfil] || FAM.general, validos = 0, porCk = {}, serie = [], cen = [], vis = [];
+    var fam = FAM[o.perfil] || FAM.general, validos = 0, porCk = {}, porT = {}, serie = [], cen = [], vis = [], giros = [];
     marcos.forEach(function (m) {
       if (!m.lm) return;
       var c = mk(m.lm, w, h), t = torsoLen(c), cuerpo = [11, 12, 23, 24].filter(function (i) { return c.P(i).v &gt;= 0.3; }).length &gt;= 2;
       if (!cuerpo) return;
       validos++; vis.push((Math.max(c.P(11).v, c.P(12).v) + Math.max(c.P(23).v, c.P(24).v)) / 2);   // basta con ver el lado cercano
-      fam.checks.forEach(function (ch) { var v = ch.fn(c); if (v != null &amp;&amp; isFinite(v)) (porCk[ch.id] = porCk[ch.id] || []).push(v); });
+      if (t &amp;&amp; ok(c.P(11), c.P(12))) giros.push(dist(c.P(11), c.P(12)) / t);
+      fam.checks.forEach(function (ch) { var v = ch.fn(c); if (v != null &amp;&amp; isFinite(v)) { (porCk[ch.id] = porCk[ch.id] || []).push(v); (porT[ch.id] = porT[ch.id] || []).push(m.t == null ? null : m.t); } });
       if (fam.serie) { var s = fam.serie(c); if (s != null &amp;&amp; isFinite(s)) serie.push(s); }
       var mh = mid(c.P(23), c.P(24)); if (ok(mh) &amp;&amp; t) cen.push({ x: mh.x / t, y: mh.y / t });
     });
     if (!validos) return { ok: false, motivo: &quot;No te he visto bien. Colócate en el encuadre, &quot; + fam.vista + &quot;, y que se vea el cuerpo entero.&quot; };
-    var bien = [], corregir = [], datos = [], suma = 0, pesos = 0;
+    var bien = [], corregir = [], datos = [], detalle = [], suma = 0, pesos = 0;
     fam.checks.forEach(function (ch) {
       var vals = porCk[ch.id]; if (!vals || vals.length &lt; Math.max(1, Math.floor(validos / 3))) return;
       var v = valorCheck(ch, vals), s = puntuar(ch, v); suma += s; pesos++;
-      var txt = (ch.u === &quot;°&quot; ? F0(v) + &quot;°&quot; : ch.u === &quot;%&quot; ? F0(v) + &quot; %&quot; : (Math.round(v * 100) / 100) + &quot;&quot;);
+      var txt = fmt(ch, v), est = s &gt;= 0.85 ? &quot;ok&quot; : (s &gt;= 0.5 ? &quot;cerca&quot; : &quot;mal&quot;);
       datos.push([ch.n, txt]);
+      var det = { n: ch.n, v: txt, ideal: idealTxt(ch), est: est };
       if (s &gt;= 0.85) bien.push(ch.bien);
-      else { var low = v &lt; ch.ideal[0]; var como = low ? ch.bajo : ch.alto; if (como) corregir.push({ t: ch.n, v: txt, c: como }); else bien.push(ch.bien); }
+      else {
+        var low = v &lt; ch.ideal[0], como = low ? ch.bajo : ch.alto;
+        if (como) {
+          var k = momentoPeor(ch, vals), tm = porT[ch.id][k];
+          det.tm = tm; corregir.push({ t: ch.n, v: txt, c: como, ideal: idealTxt(ch), est: est, s: s, tm: tm, sentido: low ? &quot;bajo&quot; : &quot;alto&quot; });
+        } else { bien.push(ch.bien); det.est = &quot;ok&quot;; }
+      }
+      detalle.push(det);
     });
     var extra = [];
     // Vídeo: estabilidad, repeticiones y ritmo
@@ -3350,48 +3417,79 @@ window.FlexiTecnica = (function () {
         sm.forEach(function (x) { if (!arriba &amp;&amp; x &gt; mn + 0.65 * rango) { arriba = true; reps++; } else if (arriba &amp;&amp; x &lt; mn + 0.35 * rango) arriba = false; });
         if (reps &gt;= 1) {
           datos.push([&quot;Repeticiones detectadas&quot;, String(reps)]);
+          detalle.push({ n: &quot;Repeticiones detectadas&quot;, v: String(reps), ideal: &quot;&quot;, est: &quot;ok&quot; });
           if (o.ritmo &amp;&amp; o.duracion) {
-            var per = o.duracion / reps;
-            if (per &lt; o.ritmo * 0.6) corregir.push({ t: &quot;Ritmo&quot;, v: (Math.round(per * 10) / 10) + &quot; s/rep&quot;, c: &quot;Vas demasiado rápido: el ejercicio pide unos &quot; + o.ritmo + &quot; s por repetición. Baja y sube con control.&quot; });
-            else if (per &gt; o.ritmo * 1.8) corregir.push({ t: &quot;Ritmo&quot;, v: (Math.round(per * 10) / 10) + &quot; s/rep&quot;, c: &quot;Vas muy lento para el ritmo indicado (unos &quot; + o.ritmo + &quot; s por repetición). Intenta seguir los toques del cronómetro.&quot; });
-            else bien.push(&quot;Buen ritmo: vas acorde con el cronómetro.&quot;);
+            var per = o.duracion / reps, pt = (Math.round(per * 10) / 10) + &quot; s/rep&quot;, it = &quot;unos &quot; + o.ritmo + &quot; s/rep&quot;;
+            if (per &lt; o.ritmo * 0.6) { corregir.push({ t: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot;, s: 0.4, tm: null, sentido: &quot;alto&quot;, c: &quot;Vas demasiado rápido: el ejercicio pide unos &quot; + o.ritmo + &quot; s por repetición. Baja y sube con control.&quot; }); detalle.push({ n: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot; }); }
+            else if (per &gt; o.ritmo * 1.8) { corregir.push({ t: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot;, s: 0.4, tm: null, sentido: &quot;bajo&quot;, c: &quot;Vas muy lento para el ritmo indicado (unos &quot; + o.ritmo + &quot; s por repetición). Intenta seguir los toques del cronómetro.&quot; }); detalle.push({ n: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot; }); }
+            else { bien.push(&quot;Buen ritmo: vas acorde con el cronómetro.&quot;); detalle.push({ n: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;ok&quot; }); }
           }
         } else if (rango &gt; 0) { extra.push(&quot;No he detectado repeticiones completas: haz el movimiento con más amplitud.&quot;); }
       } else if (!fam.din &amp;&amp; cen.length &gt; 6) {
-        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; })));
-        datos.push([&quot;Movimiento durante la postura&quot;, (Math.round(mov * 100) / 100) + &quot;&quot;]);
-        if (mov &gt; 0.08) corregir.push({ t: &quot;Estabilidad&quot;, v: &quot;se mueve&quot;, c: &quot;Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento.&quot; });
-        else bien.push(&quot;Mantienes la postura estable, sin rebotes.&quot;);
+        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; }))), mt = (Math.round(mov * 100) / 100) + &quot;&quot;;
+        datos.push([&quot;Movimiento durante la postura&quot;, mt]);
+        if (mov &gt; 0.08) { corregir.push({ t: &quot;Estabilidad&quot;, v: &quot;se mueve&quot;, ideal: &quot;casi quieto&quot;, est: &quot;mal&quot;, s: 0.4, tm: null, sentido: &quot;alto&quot;, c: &quot;Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento.&quot; }); detalle.push({ n: &quot;Movimiento durante la postura&quot;, v: mt, ideal: &quot;menos de 0,08&quot;, est: &quot;mal&quot; }); }
+        else { bien.push(&quot;Mantienes la postura estable, sin rebotes.&quot;); detalle.push({ n: &quot;Movimiento durante la postura&quot;, v: mt, ideal: &quot;menos de 0,08&quot;, est: &quot;ok&quot; }); }
       }
     }
+    corregir.sort(function (a, b) { return a.s - b.s; });             // lo más importante primero
     var punt = pesos ? Math.round(suma / pesos * 100) : null;      // sin reglas específicas no hay puntuación
     if (punt != null &amp;&amp; o.tipo === &quot;video&quot; &amp;&amp; corregir.some(function (x) { return x.t === &quot;Estabilidad&quot; || x.t === &quot;Ritmo&quot;; })) punt = Math.max(0, punt - 10);
-    var visMin = vis.length ? mediana(vis) : 0;
-    var aviso = [];
-    if (visMin &lt; 0.5) aviso.push(&quot;Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero.&quot;);
+
+    /* fiabilidad de la toma: luz, visibilidad, inclinación del móvil y colocación respecto a la cámara */
+    var visMin = vis.length ? mediana(vis) : 0, pen = 0, aviso = [], toma = o.toma || {}, giro = giros.length ? mediana(giros) : null;
+    if (visMin &lt; 0.5) { pen += 1; aviso.push(&quot;Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero.&quot;); }
+    if (toma.luz != null &amp;&amp; toma.luz &lt; 45) { pen += 1; aviso.push(&quot;Había poca luz: sitúate frente a una ventana o enciende una luz.&quot;); }
+    if (toma.incl != null) {
+      if (toma.incl &gt; 15) { pen += 2; aviso.push(&quot;El móvil estaba muy inclinado (&quot; + Math.round(toma.incl) + &quot;°): apóyalo recto, a la altura de la cadera.&quot;); }
+      else if (toma.incl &gt; 8) { pen += 1; aviso.push(&quot;El móvil estaba algo inclinado (&quot; + Math.round(toma.incl) + &quot;°): apóyalo más recto.&quot;); }
+    }
+    if (giro != null) {
+      if (/perfil/.test(fam.vista) &amp;&amp; !/frente/.test(fam.vista)) {
+        if (giro &gt; 0.65) { pen += 2; aviso.push(&quot;Estabas casi de frente a la cámara: este ejercicio se revisa de perfil.&quot;); }
+        else if (giro &gt; 0.45) { pen += 1; aviso.push(&quot;Gírate un poco más de perfil para que las medidas sean más fiables.&quot;); }
+      } else if (/frente|espaldas/.test(fam.vista) &amp;&amp; giro &lt; 0.45) { pen += 1; aviso.push(&quot;Colócate más de frente a la cámara para medir bien este ejercicio.&quot;); }
+    }
+    if (marcos.length &gt; 5 &amp;&amp; validos / marcos.length &lt; 0.6) { pen += 1; aviso.push(&quot;Solo me has salido bien en &quot; + Math.round(validos / marcos.length * 100) + &quot; % de la toma: que se te vea el cuerpo entero todo el rato.&quot;); }
+    var fiab = { nivel: pen === 0 ? &quot;Alta&quot; : (pen &lt;= 2 ? &quot;Media&quot; : &quot;Baja&quot;), pen: pen, avisos: aviso.slice(), incl: toma.incl };
     if (!pesos) aviso.push(&quot;Para este ejercicio la app solo comprueba que se te vea y la estabilidad. Sigue las pistas del ejercicio y compara con el vídeo de ejemplo.&quot;);
+    if (fiab.nivel === &quot;Baja&quot; &amp;&amp; punt != null) aviso.push(&quot;La toma es poco fiable: repítela antes de fiarte de la puntuación.&quot;);
+
+    /* consejos */
     var consejo = fam.consejo || (o.descripcion || &quot;&quot;).split(/(?&lt;=\.)\s/).slice(1, 3).join(&quot; &quot;);
+    var generales = [&quot;Estira hasta notar tensión, nunca dolor: si algo pincha, afloja.&quot;];
+    if (o.tipo === &quot;video&quot; &amp;&amp; fam.din) generales.push(&quot;Sigue el ritmo del cronómetro y respira con el movimiento: espira al ir más profundo.&quot;);
+    else generales.push(&quot;Mantén la posición quieta y respira lento; con cada espiración puedes ceder un poco más.&quot;);
+    generales.push(&quot;Corrige un punto cada vez y repite la revisión: así ves si mejora.&quot;);
     var etiqueta = punt == null ? &quot;Revisión general&quot; : punt &gt;= 85 ? &quot;¡Muy buena técnica!&quot; : (punt &gt;= 65 ? &quot;Buena, con detalles que pulir&quot; : (punt &gt;= 40 ? &quot;Mejorable: revisa los puntos&quot; : &quot;Revisa la postura con calma&quot;));
-    return { ok: true, puntuacion: punt, etiqueta: etiqueta, bien: bien, corregir: corregir, consejo: consejo, datos: datos, avisos: aviso.concat(extra),
-             perfil: o.perfil, vista: fam.vista, fotogramas: validos + &quot;/&quot; + marcos.length };
+    return { ok: true, puntuacion: punt, etiqueta: etiqueta, bien: bien, corregir: corregir, consejo: consejo, datos: datos, detalle: detalle, avisos: aviso.concat(extra),
+             fiab: fiab, generales: generales, perfil: o.perfil, vista: fam.vista, fotogramas: validos + &quot;/&quot; + marcos.length };
   }
 
-  return { analizar: analizar, perfilDe: perfilDe, FAM: FAM, mk: mk, fotoVista: function (p) { return (FAM[p] || FAM.general).vista; } };
+  return { analizar: analizar, suavizar: suavizar, perfilDe: perfilDe, FAM: FAM, mk: mk, fotoVista: function (p) { return (FAM[p] || FAM.general).vista; } };
 })();
-</code></pre></section><section id="f_tecui"><h2>static/tecnica_ui.js</h2><pre><code>/* FLEXI · pantalla de «Revisar mi técnica» dentro de la sesión (foto o vídeo). */
+</code></pre></section><section id="f_tecui"><h2>static/tecnica_ui.js</h2><pre><code>/* FLEXI · pantalla de «Revisar mi técnica» dentro de la sesión (foto o vídeo).
+   Mismas mejoras que la medición del test: cámara elegible y cambiable en caliente, detector que carga sin bloquear la cámara,
+   puntos suavizados, control de inclinación y de luz (fiabilidad) y cuenta atrás hablada.
+   El vídeo se puede volver a ver en bucle con el esqueleto sincronizado y ampliarlo (FlexiVisor). */
 (function () {
   var ov = document.getElementById(&quot;tec&quot;), btn = document.getElementById(&quot;tecnica&quot;);
   if (!ov || !btn || !window.FlexiTecnica) return;
-  var T = window.FlexiTecnica, M = window.FlexiMedir.util, q = function (s) { return ov.querySelector(s); };
+  var T = window.FlexiTecnica, M = window.FlexiMedir.util, V = window.FlexiVisor, q = function (s) { return ov.querySelector(s); };
   var video = q(&quot;video&quot;), live = q(&quot;.t-live&quot;), stream = null, timer = null, bucle = false, ctx = null, modo = &quot;foto&quot;, estadoVivo = &quot;&quot;, ultima = 0;
+  var grab = null, cambiando = false, detListo = false, listoProm = null, sv = null, dim = { w: 640, h: 480 }, urlVideo = null, ultimoRes = null;
   var URL_GUARDAR = ov.dataset.guardar, URL_LISTA = ov.dataset.lista;
+  var esc = function (s) { return String(s).replace(/[&amp;&lt;&gt;&quot;]/g, function (c) { return { &quot;&amp;&quot;: &quot;&amp;amp;&quot;, &quot;&lt;&quot;: &quot;&amp;lt;&quot;, &quot;&gt;&quot;: &quot;&amp;gt;&quot;, &#x27;&quot;&#x27;: &quot;&amp;quot;&quot; }[c]; }); };
+  var hablar = M.hablar, pitar = M.pitar;
 
-  function ver(e) { ov.dataset.estado = e; }
-  function parar() { clearInterval(timer); bucle = false; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-  function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
+  function ver(e) { ov.dataset.estado = e; var z = document.querySelector(&quot;.vz&quot;); if (z &amp;&amp; e !== &quot;resultado&quot;) z.remove(); }
+  function cancelarGrab() { if (grab) { grab.cancel = true; grab.terminado = true; try { grab.rec.stop(); } catch (e) {} grab = null; } }
+  function parar() { clearInterval(timer); bucle = false; cancelarGrab(); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  function liberarVideo() { if (urlVideo) { try { URL.revokeObjectURL(urlVideo); } catch (e) {} urlVideo = null; } var v = q(&quot;.t-video-r&quot;); if (v) { try { v.pause(); } catch (e) {} v.removeAttribute(&quot;src&quot;); } if (ov._sinc) { ov._sinc.parar(); ov._sinc = null; } }
+  function cerrar() { parar(); liberarVideo(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} var z = document.querySelector(&quot;.vz&quot;); if (z) z.remove(); }
   function error(msg, det) { parar(); q(&quot;.t-msg&quot;).textContent = msg; q(&quot;.t-det&quot;).textContent = det ? &quot;Detalle técnico: &quot; + det : &quot;&quot;; ver(&quot;error&quot;); }
   function aviso(t) { var a = document.getElementById(&quot;tec-aviso&quot;); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
-  var hablar = M.hablar, pitar = M.pitar;
+  var mediana = function (a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; };
 
   btn.onclick = function () {
     var p = document.querySelector(&quot;#pasos .paso:not([hidden])&quot;);
@@ -3401,64 +3499,102 @@ window.FlexiTecnica = (function () {
     q(&quot;.t-nombre&quot;).textContent = ctx.nombre;
     q(&quot;.t-coloca&quot;).textContent = &quot;Apoya el móvil a unos 2 m, colócate &quot; + T.fotoVista(ctx.perfil) + &quot; y que se vea todo el cuerpo.&quot;;
     q(&quot;.t-video&quot;).disabled = typeof MediaRecorder === &quot;undefined&quot;; q(&quot;.t-video small&quot;).textContent = typeof MediaRecorder === &quot;undefined&quot; ? &quot;no disponible en este navegador&quot; : &quot;5 s + graba 8 s&quot;;
-    ver(&quot;intro&quot;); ov.hidden = false;
-    if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});
+    etiquetasCam(); ver(&quot;intro&quot;); ov.hidden = false;
+    if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});        // el detector empieza a descargarse ya
   };
-  function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) { b.innerHTML = M.camara.etiqueta(); }); }
+
+  /* ---------- cámara: selector, insignia y cambio en caliente ---------- */
+  function etiquetasCam() {
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) { b.innerHTML = M.camara.etiqueta(); });
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-sel&quot;), function (b) { b.setAttribute(&quot;aria-checked&quot;, b.dataset.cam === M.camara.get() ? &quot;true&quot; : &quot;false&quot;); });
+    q(&quot;.t-camhint&quot;).textContent = &quot;Se abrirá la cámara &quot; + M.camara.nombre() + &quot;. Podrás cambiarla en cualquier momento, incluso mientras grabas.&quot;;
+    q(&quot;.t-camact&quot;).innerHTML = ico(&quot;camara&quot;) + &quot; Cámara &quot; + M.camara.nombre();
+  }
+  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-sel&quot;), function (b) { b.onclick = function () { M.camara.set(b.dataset.cam); etiquetasCam(); }; });
   Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) {
-    b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot; &amp;&amp; q(&quot;.t-rec&quot;).hidden) empezar(modo); };
+    b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot;) cambiarCamara(); };
   });
-  etiquetasCam();
-  q(&quot;.t-cerrar&quot;).onclick = cerrar; q(&quot;.t-fin&quot;).onclick = cerrar;
+  q(&quot;.t-cerrar&quot;).onclick = cerrar; Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-fin&quot;), function (b) { b.onclick = cerrar; });
   q(&quot;.t-foto&quot;).onclick = function () { empezar(&quot;foto&quot;); };
   q(&quot;.t-video&quot;).onclick = function () { empezar(&quot;video&quot;); };
-  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-repetir&quot;), function (b) { b.onclick = function () { ver(&quot;intro&quot;); }; });
+  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-repetir&quot;), function (b) { b.onclick = function () { liberarVideo(); etiquetasCam(); ver(&quot;intro&quot;); }; });
 
   function esperarVideo() { return new Promise(function (ok) { if (video.videoWidth) return ok(); video.onloadedmetadata = function () { ok(); }; setTimeout(ok, 3000); }); }
+  function aplicarStream(s) {
+    stream = s; video.srcObject = s;
+    var frontal = M.camara.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
+    q(&quot;.t-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam();
+    return video.play().catch(function () {}).then(esperarVideo);
+  }
+  function ajustarVideo() {
+    var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(&quot;.t-vwrap&quot;), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
+    var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + &quot;px&quot;; caja.style.height = ancho * h / w + &quot;px&quot;;
+    live.width = w; live.height = h; dim = { w: w, h: h };
+  }
+  function cambiarCamara() {                // cuenta atrás o grabación en curso
+    if (cambiando) return; cambiando = true;
+    var grabando = !!grab; cancelarGrab(); bucle = false;
+    q(&quot;.t-rec&quot;).hidden = true; q(&quot;.t-estado&quot;).textContent = &quot;Cambiando de cámara…&quot;; q(&quot;.t-estado&quot;).dataset.e = &quot;&quot;;
+    if (stream) stream.getTracks().forEach(function (x) { x.stop(); }); stream = null;        // muchos móviles solo dejan una cámara abierta
+    M.camara.abrir(M.camara.get()).then(aplicarStream).catch(function () {
+      M.camara.alternar(); etiquetasCam();       // no se pudo: se vuelve a la cámara anterior
+      return M.camara.abrir(M.camara.get()).then(aplicarStream);
+    }).then(function () {
+      ajustarVideo(); cambiando = false; sv = new M.Suavizador();
+      if (grabando) { vivo(); hablar(&quot;Cámara &quot; + M.camara.nombre() + &quot;. Empiezo a grabar de nuevo.&quot;); grabar(); } else vivo();
+    }).catch(function (e) { cambiando = false; error(&quot;No he podido abrir la cámara.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
+  }
+
+  /* ---------- flujo: cámara → detector → cuenta atrás → foto o vídeo ---------- */
   function empezar(m) {
-    parar(); modo = m; ver(&quot;carga&quot;);
+    parar(); liberarVideo(); modo = m; ver(&quot;carga&quot;); sv = new M.Suavizador();
+    M.activarInclinacion();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí.&quot;);
-    var listo = window.FlexiMedir._detect ? Promise.resolve() : M.cargar(false);
-    listo.then(function () { return M.camara.abrir(M.camara.get()); })
-      .then(function (s) {
-        stream = s; video.srcObject = s;
-        var frontal = M.camara.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
-        q(&quot;.t-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam(); return video.play().catch(function () {}).then(esperarVideo); })
-      .then(function () {
-        var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(&quot;.t-vwrap&quot;), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
-        var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + &quot;px&quot;; caja.style.height = ancho * h / w + &quot;px&quot;;
-        live.width = w; live.height = h; ver(&quot;cuenta&quot;); q(&quot;.t-rec&quot;).hidden = true; vivo();
+    listoProm = window.FlexiMedir._listo || (window.FlexiMedir._detect ? Promise.resolve() : M.cargar(false));
+    var camara = M.camara.abrir(M.camara.get()); camara.catch(function () {});           // la cámara se abre mientras se carga el detector
+    listoProm.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
+    camara.then(aplicarStream).then(function () {
+      ajustarVideo(); ver(&quot;cuenta&quot;); q(&quot;.t-rec&quot;).hidden = true; q(&quot;.t-num&quot;).innerHTML = &quot;&quot;;
+      detListo = false; q(&quot;.t-estado&quot;).dataset.e = &quot;&quot;; q(&quot;.t-estado&quot;).textContent = &quot;Preparando el detector…&quot;;
+      return listoProm.then(function () {
+        detListo = true; vivo();
         var total = m === &quot;foto&quot; ? 10 : 5, n = total; q(&quot;.t-num&quot;).innerHTML = &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot;; hablar(&quot;Colócate. Empiezo a contar.&quot;);
         timer = setInterval(function () {
+          if (cambiando) return;
           n--; q(&quot;.t-num&quot;).innerHTML = n &gt; 0 ? &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot; : &quot;&quot;;
+          if (n === 4) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : &quot;No te veo entero, ajusta el móvil&quot;);
           if (n &gt; 0 &amp;&amp; n &lt;= 3) { hablar(String(n)); pitar(660); }
           if (n === 0) { clearInterval(timer); pitar(990); m === &quot;foto&quot; ? capturarFoto() : grabar(); }
         }, 1000);
-      }).catch(function (e) { error(&quot;No he podido abrir la cámara o cargar el detector. Revisa el permiso y la conexión.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
+      });
+    }).catch(function (e) { error(&quot;No he podido abrir la cámara o cargar el detector. Revisa el permiso y la conexión.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
   }
 
   function vivo() {                       // esqueleto en directo + estado de colocación
-    bucle = true;
+    if (bucle) return; bucle = true;
     (function paso() {
       if (!bucle) return;
-      var t = performance.now(); if (t - ultima &lt; 220) return requestAnimationFrame(paso); ultima = t;
+      var t = performance.now(); if (t - ultima &lt; 120) return requestAnimationFrame(paso); ultima = t;
       M.leer(video, false).then(function (d) {
-        var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d, live.width, live.height);
-        var vv = function (i) { return d.pose[i].visibility; }, ok = !!d.pose &amp;&amp; Math.max(vv(11), vv(12)) &gt;= 0.3 &amp;&amp; Math.max(vv(23), vv(24)) &gt;= 0.3;     // basta con el lado cercano
+        if (!bucle || grab) return;
+        var ds = d.pose ? sv.datos(d, t) : d, c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, ds, live.width, live.height);
+        var vv = function (i) { return d.pose[i].visibility; }, ok = !!d.pose &amp;&amp; Math.max(vv(11), vv(12)) &gt;= 0.3 &amp;&amp; Math.max(vv(23), vv(24)) &gt;= 0.3;     // basta con ver el lado cercano
         estadoVivo = ok ? &quot;ok&quot; : &quot;no&quot;; var e = q(&quot;.t-estado&quot;); e.dataset.e = estadoVivo;
-        e.innerHTML = ok ? ico(&quot;ok&quot;) + &quot; Te veo bien&quot; : ico(&quot;alerta&quot;) + &quot; No te veo entero: aléjate o ajusta el móvil&quot;;
+        var inc = M.inclinacionMovil();
+        e.innerHTML = !ok ? ico(&quot;alerta&quot;) + &quot; No te veo entero: aléjate o ajusta el móvil&quot; : (inc != null &amp;&amp; inc &gt; 8 ? ico(&quot;alerta&quot;) + &quot; Pon el móvil recto: está inclinado &quot; + Math.round(inc) + &quot;°&quot; : ico(&quot;ok&quot;) + &quot; Te veo bien&quot;);
+        if (ok &amp;&amp; inc != null &amp;&amp; inc &gt; 8) e.dataset.e = &quot;no&quot;;
       }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
     })();
   }
   function foto() { var c = document.createElement(&quot;canvas&quot;), w = video.videoWidth || 640, h = video.videoHeight || 480; c.width = w; c.height = h; c.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h); return c; }
 
   function capturarFoto() {
-    bucle = false; var marcos = [], fin = performance.now() + 1500, listo = false;
+    bucle = false; var marcos = [], fin = performance.now() + 1500, ini = performance.now(), listo = false, incl = [], luz = null;
     (function otra() {
-      var f = foto();
-      M.leer(video, false).then(function (d) { marcos.push({ lm: d.pose, f: f }); })
+      var f = foto(), t0 = (performance.now() - ini) / 1000, i = M.inclinacionMovil(); if (i != null) incl.push(i); if (luz == null) luz = M.brillo(f);
+      M.leer(video, false).then(function (d) { marcos.push({ lm: d.pose, f: f, t: t0 }); })
         .catch(function (e) { if (!listo &amp;&amp; !marcos.length) { listo = true; error(&quot;No se ha podido analizar la imagen.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); } })
-        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;foto&quot;, null, null); }, 40); });
+        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;foto&quot;, null, null, { incl: mediana(incl), luz: luz }); }, 40); });
     })();
   }
 
@@ -3466,78 +3602,136 @@ window.FlexiTecnica = (function () {
     var tipos = [&quot;video/webm;codecs=vp9&quot;, &quot;video/webm;codecs=vp8&quot;, &quot;video/webm&quot;, &quot;video/mp4&quot;], mime = tipos.filter(function (t) { return MediaRecorder.isTypeSupported &amp;&amp; MediaRecorder.isTypeSupported(t); })[0] || &quot;&quot;;
     var trozos = [], rec;
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : { videoBitsPerSecond: 1500000 }); } catch (e) { return error(&quot;Este navegador no puede grabar vídeo. Prueba con la foto.&quot;, e &amp;&amp; e.message); }
+    var G = grab = { rec: rec, cancel: false, terminado: false };
     rec.ondataavailable = function (e) { if (e.data &amp;&amp; e.data.size) trozos.push(e.data); };
-    var marcos = [], miniatura = null, ini = performance.now(), DUR = 8000, terminado = false;
-    q(&quot;.t-rec&quot;).hidden = false; q(&quot;.t-num&quot;).innerHTML = &quot;&quot;; hablar(&quot;Grabando&quot;); rec.start(500);
+    var marcos = [], miniatura = null, DUR = 8000, incl = [], luz = null, sg = new M.Suavizador();
+    q(&quot;.t-rec&quot;).hidden = false; q(&quot;.t-num&quot;).innerHTML = &quot;&quot;; hablar(&quot;Grabando&quot;); rec.start(250);
+    var ini = performance.now();
     var fin = function () {
-      if (terminado) return; terminado = true; bucle = false; q(&quot;.t-rec&quot;).hidden = true;
+      if (G.terminado) return; G.terminado = true; bucle = false; q(&quot;.t-rec&quot;).hidden = true;
       rec.onstop = function () {
+        if (G.cancel) return;
         var blob = new Blob(trozos, { type: (rec.mimeType || mime || &quot;video/webm&quot;).split(&quot;;&quot;)[0] });
-        parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;video&quot;, blob, miniatura); }, 40);
+        grab = null; parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;video&quot;, blob, miniatura, { incl: mediana(incl), luz: luz }); }, 40);
       };
       try { rec.stop(); } catch (e) { rec.onstop(); }
       pitar(990);
     };
     bucle = true;
     (function paso() {
-      if (!bucle || terminado) return;
+      if (!bucle || G.terminado) return;
       var t = performance.now() - ini; q(&quot;.t-rec b&quot;).textContent = Math.max(0, Math.ceil((DUR - t) / 1000)) + &quot; s&quot;;
       if (t &gt;= DUR) return fin();
-      var f = (!miniatura &amp;&amp; t &gt; DUR / 2) ? foto() : null; if (f) miniatura = f;
+      var f = (!miniatura &amp;&amp; t &gt; DUR / 2) ? foto() : null; if (f) { miniatura = f; luz = M.brillo(f); }
+      var i = M.inclinacionMovil(); if (i != null &amp;&amp; marcos.length % 6 === 0) incl.push(i);
       M.leer(video, false).then(function (d) {
-        marcos.push({ lm: d.pose, f: f });
-        var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d, live.width, live.height);
+        if (G.terminado) return;
+        marcos.push({ lm: d.pose, f: f, t: t / 1000 });                              // t = instante dentro del vídeo, para sincronizar los puntos
+        var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d.pose ? sg.datos(d, performance.now()) : d, live.width, live.height);
       }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
     })();
   }
 
-  var UN = null;
-  function pintar(c, lm, w, h) {          // esqueleto sobre la foto del resultado
-    UN = UN || M.UNIONES; var s = Math.max(3, w / 160), g = c.getContext(&quot;2d&quot;); if (!lm) return;
-    g.lineWidth = s; g.strokeStyle = &quot;rgba(14,124,134,.95)&quot;; g.fillStyle = &quot;#ffb627&quot;;
-    var okp = function (i) { return lm[i] &amp;&amp; (lm[i].visibility == null || lm[i].visibility &gt; 0.3); };
-    UN.forEach(function (a) { if (okp(a[0]) &amp;&amp; okp(a[1])) { g.beginPath(); g.moveTo(lm[a[0]].x * w, lm[a[0]].y * h); g.lineTo(lm[a[1]].x * w, lm[a[1]].y * h); g.stroke(); } });
-    [7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (okp(i)) { g.beginPath(); g.arc(lm[i].x * w, lm[i].y * h, s * 1.5, 0, 7); g.fill(); } });
-  }
-  var esc = function (s) { return String(s).replace(/[&amp;&lt;&gt;&quot;]/g, function (c) { return { &quot;&amp;&quot;: &quot;&amp;amp;&quot;, &quot;&lt;&quot;: &quot;&amp;lt;&quot;, &quot;&gt;&quot;: &quot;&amp;gt;&quot;, &#x27;&quot;&#x27;: &quot;&amp;quot;&quot; }[c]; }); };
+  /* ---------- resultado ---------- */
+  function pintarFoto(c, lm, w, h) { var g = c.getContext(&quot;2d&quot;); V.dibujar(g, lm, w, h); }
+  var ICO_EST = { ok: &quot;ok&quot;, cerca: &quot;alerta&quot;, mal: &quot;alerta&quot; };
 
-  function resultado(marcos, tipo, blob, mini) {
-    var w = (marcos.find(function (m) { return m.f; }) || { f: { width: 640 } }).f.width || 640, h = (marcos.find(function (m) { return m.f; }) || { f: { height: 480 } }).f.height || 480;
-    if (!marcos.some(function (m) { return m.f; })) { w = video.videoWidth || 640; h = video.videoHeight || 480; }
-    var r = T.analizar(marcos, w, h, { perfil: ctx.perfil, descripcion: ctx.desc, tipo: tipo, ritmo: ctx.ritmo, duracion: 8 });
+  function htmlErrores(r, hayVideo) {
+    var h = &quot;&quot;;
+    if (!r.corregir.length) h += &#x27;&lt;div class=&quot;t-card ok&quot;&gt;&lt;b&gt;&#x27; + ico(&quot;ok&quot;) + &quot; Sin errores importantes&lt;/b&gt;&lt;span&gt;No he detectado fallos de técnica en esta toma. &quot; + (r.fiab.nivel !== &quot;Alta&quot; ? &quot;Ten en cuenta que la fiabilidad de la toma es &quot; + r.fiab.nivel.toLowerCase() + &quot;.&quot; : &quot;¡Sigue así!&quot;) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
+    r.corregir.forEach(function (x, i) {
+      h += &#x27;&lt;div class=&quot;t-card mal&quot;&gt;&lt;b&gt;&#x27; + (i === 0 &amp;&amp; r.corregir.length &gt; 1 ? &#x27;&lt;em class=&quot;t-prio&quot;&gt;Lo más importante&lt;/em&gt;&#x27; : &quot;&quot;) + esc(x.t) + &quot;&lt;/b&gt;&quot; +
+        &#x27;&lt;div class=&quot;t-medido&quot;&gt;&lt;span&gt;Medido &lt;strong&gt;&#x27; + esc(x.v) + &quot;&lt;/strong&gt;&lt;/span&gt;&quot; + (x.ideal ? &quot;&lt;span&gt;Ideal &lt;strong&gt;&quot; + esc(x.ideal) + &quot;&lt;/strong&gt;&lt;/span&gt;&quot; : &quot;&quot;) + &quot;&lt;/div&gt;&quot; +
+        &#x27;&lt;span class=&quot;t-como&quot;&gt;&lt;i&gt;Cómo corregirlo&lt;/i&gt;&#x27; + esc(x.c) + &quot;&lt;/span&gt;&quot; +
+        (hayVideo &amp;&amp; x.tm != null ? &#x27;&lt;button type=&quot;button&quot; class=&quot;t-momento&quot; data-i=&quot;&#x27; + i + &#x27;&quot;&gt;&#x27; + ico(&quot;play&quot;, &quot;relleno&quot;) + &quot; Ver el momento&lt;/button&gt;&quot; : &quot;&quot;) + &quot;&lt;/div&gt;&quot;;
+    });
+    if (r.bien.length) { h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Lo haces bien&lt;/h3&gt;&lt;ul class=&quot;t-bien&quot;&gt;&#x27;; r.bien.forEach(function (x) { h += &quot;&lt;li&gt;&quot; + ico(&quot;ok&quot;) + &quot;&lt;span&gt;&quot; + esc(x) + &quot;&lt;/span&gt;&lt;/li&gt;&quot;; }); h += &quot;&lt;/ul&gt;&quot;; }
+    return h;
+  }
+  function htmlDatos(r) {
+    var h = &#x27;&lt;table class=&quot;t-tabla&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Medida&lt;/th&gt;&lt;th&gt;Tú&lt;/th&gt;&lt;th&gt;Ideal&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&#x27;;
+    r.detalle.forEach(function (d) { h += &#x27;&lt;tr class=&quot;&#x27; + d.est + &#x27;&quot;&gt;&lt;td&gt;&#x27; + esc(d.n) + &quot;&lt;/td&gt;&lt;td&gt;&lt;b&gt;&quot; + esc(d.v) + &quot;&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&quot; + esc(d.ideal || &quot;–&quot;) + &quot;&lt;/td&gt;&lt;td&gt;&quot; + ico(ICO_EST[d.est] || &quot;ok&quot;) + &quot;&lt;/td&gt;&lt;/tr&gt;&quot;; });
+    if (!r.detalle.length) h += &#x27;&lt;tr&gt;&lt;td colspan=&quot;4&quot;&gt;Para este ejercicio no hay medidas con valor ideal; solo se comprueba que se te vea.&lt;/td&gt;&lt;/tr&gt;&#x27;;
+    h += &quot;&lt;/tbody&gt;&lt;/table&gt;&quot;;
+    h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Calidad de la toma&lt;/h3&gt;&lt;dl class=&quot;t-datos&quot;&gt;&lt;div&gt;&lt;dt&gt;Fiabilidad&lt;/dt&gt;&lt;dd class=&quot;f-&#x27; + r.fiab.nivel + &#x27;&quot;&gt;&#x27; + r.fiab.nivel + &quot;&lt;/dd&gt;&lt;/div&gt;&quot; +
+      &quot;&lt;div&gt;&lt;dt&gt;Fotogramas válidos&lt;/dt&gt;&lt;dd&gt;&quot; + esc(r.fotogramas) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot; + (r.fiab.incl != null ? &quot;&lt;div&gt;&lt;dt&gt;Móvil&lt;/dt&gt;&lt;dd&gt;&quot; + (r.fiab.incl &lt;= 8 ? &quot;recto (&quot; + Math.round(r.fiab.incl) + &quot;°)&quot; : &quot;inclinado &quot; + Math.round(r.fiab.incl) + &quot;°&quot;) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot; : &quot;&quot;) +
+      &quot;&lt;div&gt;&lt;dt&gt;Vista&lt;/dt&gt;&lt;dd&gt;&quot; + esc(r.vista) + &quot;&lt;/dd&gt;&lt;/div&gt;&lt;/dl&gt;&quot;;
+    return h;
+  }
+  function htmlConsejos(r) {
+    var h = &quot;&quot;;
+    if (r.consejo) h += &#x27;&lt;div class=&quot;t-card cons&quot;&gt;&lt;b&gt;&#x27; + ico(&quot;idea&quot;) + &quot; Consejo clave&lt;/b&gt;&lt;span&gt;&quot; + esc(r.consejo) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
+    h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Cómo mejorar&lt;/h3&gt;&#x27;;
+    if (r.corregir.length) { h += &#x27;&lt;ol class=&quot;t-pasos&quot;&gt;&#x27;; r.corregir.forEach(function (x) { h += &quot;&lt;li&gt;&lt;b&gt;&quot; + esc(x.t) + &quot;.&lt;/b&gt; &quot; + esc(x.c) + &quot;&lt;/li&gt;&quot;; }); h += &quot;&lt;/ol&gt;&quot;; }
+    else h += &#x27;&lt;p class=&quot;t-av&quot;&gt;&#x27; + ico(&quot;ok&quot;) + &quot;&lt;span&gt;No hay nada que corregir ahora. Para progresar, mantén la técnica y aumenta la amplitud poco a poco.&lt;/span&gt;&lt;/p&gt;&quot;;
+    var tom = r.fiab.avisos.concat(r.avisos.filter(function (a) { return r.fiab.avisos.indexOf(a) &lt; 0; }));
+    if (tom.length) { h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Para la próxima toma&lt;/h3&gt;&#x27;; tom.forEach(function (a) { h += &#x27;&lt;p class=&quot;t-av&quot;&gt;&#x27; + ico(&quot;ojo&quot;) + &quot;&lt;span&gt;&quot; + esc(a) + &quot;&lt;/span&gt;&lt;/p&gt;&quot;; }); }
+    h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Siempre&lt;/h3&gt;&lt;ul class=&quot;t-bien&quot;&gt;&#x27;; r.generales.forEach(function (x) { h += &quot;&lt;li&gt;&quot; + ico(&quot;idea&quot;) + &quot;&lt;span&gt;&quot; + esc(x) + &quot;&lt;/span&gt;&lt;/li&gt;&quot;; }); h += &quot;&lt;/ul&gt;&quot;;
+    return h;
+  }
+
+  function resultado(marcos, tipo, blob, mini, toma) {
+    var sm = T.suavizar(marcos);                                       // puntos suavizados sin retardo (se usan para analizar, mostrar y guardar)
+    var w = dim.w || video.videoWidth || 640, h = dim.h || video.videoHeight || 480;
+    var r = T.analizar(sm, w, h, { perfil: ctx.perfil, descripcion: ctx.desc, tipo: tipo, ritmo: ctx.ritmo, duracion: 8, toma: toma });
     if (!r.ok) { hablar(&quot;No he podido analizar. Repite.&quot;); return error(r.motivo); }
-    // Imagen representativa: el fotograma central con cuerpo detectado
-    var con = marcos.filter(function (m) { return m.lm &amp;&amp; m.f; }), rep = con.length ? con[Math.floor((con.length - 1) / 2)] : { lm: (marcos.filter(function (m) { return m.lm; })[0] || {}).lm, f: mini };
-    var cv = q(&quot;.t-res canvas&quot;), fr = rep.f || mini; if (fr) { cv.width = fr.width; cv.height = fr.height; cv.getContext(&quot;2d&quot;).drawImage(fr, 0, 0); pintar(cv, rep.lm, fr.width, fr.height); cv.hidden = false; } else cv.hidden = true;
+    liberarVideo(); ultimoRes = { r: r, tipo: tipo, w: w, h: h, repLm: null };
+    var fotoC = q(&quot;.t-foto-c&quot;), vid = q(&quot;.t-video-r&quot;), sk = q(&quot;.t-sk&quot;), media = q(&quot;.t-media&quot;), frames = [], repLm = null, repF = null;
+    if (tipo === &quot;foto&quot;) {
+      var con = sm.filter(function (m) { return m.lm &amp;&amp; m.f; }), rep = con.length ? con[Math.floor((con.length - 1) / 2)] : { lm: (sm.filter(function (m) { return m.lm; })[0] || {}).lm, f: mini };
+      repF = rep.f || mini; repLm = rep.lm; ultimoRes.repLm = repLm;
+      if (repF) { fotoC.width = repF.width; fotoC.height = repF.height; fotoC.getContext(&quot;2d&quot;).drawImage(repF, 0, 0); pintarFoto(fotoC, repLm, repF.width, repF.height); fotoC.hidden = false; } else fotoC.hidden = true;
+      vid.hidden = true; sk.hidden = true;
+    } else {
+      frames = V.desdeMarcos(sm); urlVideo = URL.createObjectURL(blob);
+      fotoC.hidden = true; vid.hidden = false; sk.hidden = false; vid.src = urlVideo;
+      V.arreglarDuracion(vid).then(function () { ov._sinc = V.sincronizar(vid, sk, frames, {}); vid.play().catch(function () {}); });
+    }
     q(&quot;.t-punt&quot;).style.setProperty(&quot;--p&quot;, r.puntuacion == null ? 0 : r.puntuacion); q(&quot;.t-punt b&quot;).textContent = r.puntuacion == null ? &quot;–&quot; : r.puntuacion; q(&quot;.t-etq&quot;).textContent = r.etiqueta;
-    var html = &quot;&quot;;
-    r.avisos.forEach(function (a) { html += &#x27;&lt;p class=&quot;t-av&quot;&gt;&#x27; + ico(&quot;ojo&quot;) + &quot;&lt;span&gt;&quot; + esc(a) + &quot;&lt;/span&gt;&lt;/p&gt;&quot;; });
-    if (r.corregir.length) { html += &quot;&lt;h3&gt;A corregir&lt;/h3&gt;&quot;; r.corregir.forEach(function (x) { html += &#x27;&lt;div class=&quot;t-card mal&quot;&gt;&lt;b&gt;&#x27; + esc(x.t) + &quot; · &quot; + esc(x.v) + &quot;&lt;/b&gt;&lt;span&gt;&quot; + esc(x.c) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;; }); }
-    if (r.bien.length) { html += &quot;&lt;h3&gt;Lo haces bien&lt;/h3&gt;&lt;ul&gt;&quot;; r.bien.forEach(function (x) { html += &quot;&lt;li&gt;&quot; + ico(&quot;ok&quot;) + &quot;&lt;span&gt;&quot; + esc(x) + &quot;&lt;/span&gt;&lt;/li&gt;&quot;; }); html += &quot;&lt;/ul&gt;&quot;; }
-    if (r.consejo) html += &#x27;&lt;div class=&quot;t-card cons&quot;&gt;&lt;b&gt;&#x27; + ico(&quot;idea&quot;) + &#x27; Consejo clave&lt;/b&gt;&lt;span&gt;&#x27; + esc(r.consejo) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
-    if (r.datos.length) { html += &#x27;&lt;details&gt;&lt;summary&gt;Datos medidos&lt;/summary&gt;&lt;dl class=&quot;t-datos&quot;&gt;&#x27;; r.datos.forEach(function (d) { html += &quot;&lt;div&gt;&lt;dt&gt;&quot; + esc(d[0]) + &quot;&lt;/dt&gt;&lt;dd&gt;&quot; + esc(d[1]) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot;; }); html += &quot;&lt;/dl&gt;&lt;/details&gt;&quot;; }
-    q(&quot;.t-fb&quot;).innerHTML = html; ver(&quot;resultado&quot;); q(&quot;.t-res&quot;).scrollTop = 0;
-    hablar(r.etiqueta + &quot;. &quot; + (r.corregir[0] ? &quot;Lo principal: &quot; + r.corregir[0].c : &quot;Sigue así.&quot;));
-    guardar(r, tipo, blob, fr, mini, cv);
+    var fe = q(&quot;.t-fiab&quot;); fe.textContent = &quot;Fiabilidad de la toma: &quot; + r.fiab.nivel; fe.dataset.n = r.fiab.nivel;
+    var marcas = r.corregir.filter(function (x) { return x.tm != null; }).map(function (x) { return { t: x.tm, txt: x.t + &quot; · &quot; + x.v + &quot; (ideal &quot; + x.ideal + &quot;)&quot; }; });
+    var abrirVisor = function (inicio, txt) {
+      if (tipo === &quot;foto&quot;) { if (repF) V.abrir({ tipo: &quot;foto&quot;, src: repF.toDataURL(&quot;image/jpeg&quot;, 0.92), lm: repLm, titulo: ctx.nombre }); return; }
+      V.abrir({ tipo: &quot;video&quot;, src: urlVideo, frames: frames, marcas: marcas, titulo: ctx.nombre, inicio: inicio, inicioTxt: txt });
+    };
+    media.onclick = function () { abrirVisor(); }; media.onkeydown = function (e) { if (e.key === &quot;Enter&quot; || e.key === &quot; &quot;) { e.preventDefault(); abrirVisor(); } };
+    var panes = { err: htmlErrores(r, tipo === &quot;video&quot;), datos: htmlDatos(r), cons: htmlConsejos(r) }, fb = q(&quot;.t-fb&quot;);
+    function pestana(k) {
+      Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-tab&quot;), function (b) { b.setAttribute(&quot;aria-selected&quot;, b.dataset.t === k ? &quot;true&quot; : &quot;false&quot;); });
+      fb.innerHTML = panes[k]; fb.scrollTop = 0;
+      Array.prototype.forEach.call(fb.querySelectorAll(&quot;.t-momento&quot;), function (b) { b.onclick = function () { var x = r.corregir[+b.dataset.i]; abrirVisor(x.tm, x.t + &quot; · &quot; + x.v + &quot; (ideal &quot; + x.ideal + &quot;)&quot;); }; });
+    }
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-tab&quot;), function (b) {
+      b.onclick = function () { pestana(b.dataset.t); };
+      if (b.dataset.t === &quot;err&quot;) b.innerHTML = &quot;Errores&quot; + (r.corregir.length ? &#x27; &lt;span class=&quot;t-n&quot;&gt;&#x27; + r.corregir.length + &quot;&lt;/span&gt;&quot; : &quot;&quot;);
+    });
+    pestana(r.corregir.length ? &quot;err&quot; : &quot;cons&quot;);
+    ver(&quot;resultado&quot;);
+    hablar(r.etiqueta + &quot;. &quot; + (r.corregir[0] ? &quot;Lo principal: &quot; + r.corregir[0].c : &quot;Sigue así.&quot;) + (r.fiab.nivel === &quot;Baja&quot; ? &quot; La toma es poco fiable, repítela.&quot; : &quot;&quot;));
+    guardar(r, tipo, blob, repF, mini, sm, marcas, w, h);
   }
 
   function aJpeg(canvas) { return new Promise(function (ok) { canvas.toBlob(ok, &quot;image/jpeg&quot;, 0.85); }); }
-  function guardar(r, tipo, blob, fr, mini, cv) {
+  function guardar(r, tipo, blob, fr, mini, sm, marcas, w, h) {
     var est = q(&quot;.t-guard&quot;); est.innerHTML = ico(&quot;nube&quot;) + &quot; Guardando en tu cuenta (privado)…&quot;;
     var original = fr || mini, pasos = [];
     if (tipo === &quot;foto&quot;) pasos.push(original ? aJpeg(original) : Promise.resolve(null)); else pasos.push(Promise.resolve(blob), mini ? aJpeg(mini) : (original ? aJpeg(original) : Promise.resolve(null)));
+    // esqueleto por fotograma (≈ 20 por segundo como máximo) para poder volver a ver el vídeo con los puntos
+    var ult = -1, ligero = tipo === &quot;foto&quot; ? [{ t: 0, lm: ultimoRes &amp;&amp; ultimoRes.repLm }] :
+      sm.filter(function (m) { if (!m.lm || m.t == null || m.t - ult &lt; 0.05) return false; ult = m.t; return true; });
+    var pose = ligero[0] &amp;&amp; ligero[0].lm ? V.codificar(ligero, w, h) : null;
     Promise.all(pasos).then(function (b) {
       var f = new FormData();
       f.append(&quot;tarea_id&quot;, ctx.tarea || &quot;&quot;); f.append(&quot;ejercicio&quot;, ctx.nombre); f.append(&quot;tipo&quot;, tipo); f.append(&quot;puntuacion&quot;, r.puntuacion == null ? &quot;&quot; : r.puntuacion);
-      f.append(&quot;feedback&quot;, JSON.stringify({ etiqueta: r.etiqueta, bien: r.bien, corregir: r.corregir, consejo: r.consejo, avisos: r.avisos, vista: r.vista, perfil: r.perfil }));
-      f.append(&quot;metricas&quot;, JSON.stringify({ datos: r.datos, fotogramas: r.fotogramas }));
+      f.append(&quot;feedback&quot;, JSON.stringify({ etiqueta: r.etiqueta, bien: r.bien, corregir: r.corregir.map(function (x) { return { t: x.t, v: x.v, c: x.c, ideal: x.ideal, tm: x.tm }; }), consejo: r.consejo, avisos: r.avisos, vista: r.vista, perfil: r.perfil, fiab: r.fiab.nivel }));
+      f.append(&quot;metricas&quot;, JSON.stringify({ datos: r.datos, detalle: r.detalle, fotogramas: r.fotogramas, marcas: marcas, pose: pose }));
       if (b[0]) f.append(&quot;archivo&quot;, new File([b[0]], tipo === &quot;foto&quot; ? &quot;foto.jpg&quot; : &quot;video.&quot; + (/mp4/.test(b[0].type) ? &quot;mp4&quot; : &quot;webm&quot;), { type: b[0].type || (tipo === &quot;foto&quot; ? &quot;image/jpeg&quot; : &quot;video/webm&quot;) }));
       if (tipo === &quot;video&quot; &amp;&amp; b[1]) f.append(&quot;miniatura&quot;, new File([b[1]], &quot;mini.jpg&quot;, { type: &quot;image/jpeg&quot; }));
       return fetch(URL_GUARDAR, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }).then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); });
     }).then(function (x) {
-      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = ico(&#x27;ok&#x27;) + &#x27; Guardado en privado · &lt;a href=&quot;&#x27; + URL_LISTA + &#x27;&quot;&gt;Ver mis ejecuciones&lt;/a&gt;&#x27;;
+      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = ico(&quot;ok&quot;) + &#x27; Guardado en privado · &lt;a href=&quot;&#x27; + URL_LISTA + &#x27;&quot;&gt;Ver mis ejecuciones&lt;/a&gt;&#x27;;
       else throw new Error((x[1] &amp;&amp; x[1].error) || &quot;Error al guardar&quot;);
-    }).catch(function (e) { est.innerHTML = ico(&#x27;alerta&#x27;) + &#x27; No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, cv); }; });
+    }).catch(function (e) { est.innerHTML = ico(&quot;alerta&quot;) + &#x27; No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, sm, marcas, w, h); }; });
   }
 })();
 </code></pre></section><section id="f_ejec"><h2>templates/ejecuciones.html</h2><pre><code>{% extends &quot;base.html&quot; %}
@@ -3549,13 +3743,19 @@ window.FlexiTecnica = (function () {
   &lt;div&gt;&lt;h1&gt;Mis ejecuciones&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Fotos y vídeos de tu técnica, solo visibles para ti.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
 {% for f in filas %}
 &lt;article class=&quot;tarjeta ej&quot;&gt;
-  {% if f.tipo == &#x27;video&#x27; and f.url %}
-    &lt;video controls playsinline preload=&quot;metadata&quot; {% if f.url_mini %}poster=&quot;{{ f.url_mini }}&quot;{% endif %} src=&quot;{{ f.url }}&quot;&gt;&lt;/video&gt;
-  {% elif f.url_mini %}&lt;img src=&quot;{{ f.url_mini }}&quot; alt=&quot;Tu ejecución de {{ f.ejercicio }}&quot; loading=&quot;lazy&quot;&gt;{% endif %}
+  {% if f.url or f.url_mini %}
+  &lt;button type=&quot;button&quot; class=&quot;ej-media&quot; data-id=&quot;{{ f.id }}&quot; data-tipo=&quot;{{ f.tipo }}&quot; data-src=&quot;{{ f.url }}&quot; data-nombre=&quot;{{ f.ejercicio }}&quot; aria-label=&quot;Ver tu ejecución de {{ f.ejercicio }} en grande&quot;&gt;
+    {% if f.url_mini %}&lt;img src=&quot;{{ f.url_mini }}&quot; alt=&quot;&quot; loading=&quot;lazy&quot;&gt;{% endif %}
+    {% if f.tipo == &#x27;video&#x27; %}&lt;span class=&quot;ej-play&quot;&gt;{{ ico(&quot;play&quot;, &quot;relleno&quot;) }}&lt;/span&gt;{% endif %}
+  &lt;/button&gt;
+  {% endif %}
   &lt;div class=&quot;ej-fila&quot;&gt;&lt;b&gt;{{ f.ejercicio }}&lt;/b&gt;&lt;span class=&quot;ej-punt p{{ (f.puntuacion or 0) // 25 }}&quot;&gt;{{ f.puntuacion if f.puntuacion is not none else &quot;–&quot; }}&lt;/span&gt;&lt;/div&gt;
   &lt;p class=&quot;suave ej-meta&quot;&gt;{{ f.fecha_txt }} · {{ &#x27;Vídeo&#x27; if f.tipo == &#x27;video&#x27; else &#x27;Foto&#x27; }} · {{ f.feedback.get(&#x27;etiqueta&#x27;, &#x27;&#x27;) }}&lt;/p&gt;
   {% if f.feedback.get(&#x27;corregir&#x27;) %}
-  &lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.corregir %}&lt;li&gt;{{ ico(&quot;alerta&quot;) }} &lt;b&gt;{{ x.t }}:&lt;/b&gt; {{ x.c }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;
+  &lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.corregir %}&lt;li&gt;{{ ico(&quot;alerta&quot;) }} &lt;span&gt;&lt;b&gt;{{ x.t }}:&lt;/b&gt;{% if x.v %} {{ x.v }}{% if x.ideal %} (ideal {{ x.ideal }}){% endif %}.{% endif %} {{ x.c }}&lt;/span&gt;&lt;/li&gt;{% endfor %}&lt;/ul&gt;
+  {% endif %}
+  {% if f.metricas and f.metricas.get(&#x27;datos&#x27;) %}
+  &lt;details&gt;&lt;summary&gt;Datos medidos&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for d in f.metricas.datos %}&lt;li&gt;{{ d[0] }}: &lt;b&gt;{{ d[1] }}&lt;/b&gt;&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
   {% endif %}
   {% if f.feedback.get(&#x27;bien&#x27;) %}
   &lt;details&gt;&lt;summary&gt;Lo que hacías bien&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.bien %}&lt;li&gt;{{ ico(&quot;ok&quot;) }} {{ x }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
@@ -3566,7 +3766,23 @@ window.FlexiTecnica = (function () {
 {% else %}
 &lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no has guardado ninguna. En una sesión, pulsa «Técnica» durante un ejercicio.&lt;/p&gt;
 {% endfor %}
+&lt;link rel=&quot;stylesheet&quot; href=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;overlay.css&#x27;) }}&quot;&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;visor.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+document.addEventListener(&quot;click&quot;, function (e) {
+  var b = e.target.closest(&quot;.ej-media&quot;); if (!b) return;
+  var V = window.FlexiVisor, tipo = b.dataset.tipo, base = { tipo: tipo, src: b.dataset.src || (b.querySelector(&quot;img&quot;) || {}).src, titulo: b.dataset.nombre };
+  fetch(&quot;/ejecucion/&quot; + b.dataset.id + &quot;/pose&quot;, { credentials: &quot;same-origin&quot; }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
+    var fr = d.pose ? V.decodificar(d.pose) : [];
+    if (tipo === &quot;video&quot;) { base.frames = fr; base.marcas = d.marcas || []; } else { base.lm = fr.length ? fr[0].lm : null; }
+    V.abrir(base);
+  });
+});
+&lt;/script&gt;
 &lt;style&gt;
+  .ej-media { position:relative; display:block; width:100%; padding:0; border:0; background:#000; border-radius:12px; margin-bottom:6px; cursor:pointer; overflow:hidden; }
+  .ej-media img { margin:0; display:block; }
+  .ej-play { position:absolute; inset:0; display:grid; place-items:center; font-size:2.4rem; color:#fff; background:rgba(0,0,0,.18); pointer-events:none; }
   .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
   .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
   .ej video, .ej img { width:100%; max-height:42dvh; object-fit:contain; border-radius:12px; background:#000; margin-bottom:6px; }
@@ -3790,6 +4006,69 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 .t-bot { display:flex; gap:8px; position:sticky; bottom:0; padding:10px 0 2px; background:linear-gradient(180deg,transparent,#0d2f3b 30%); } .t-bot button { flex:1; padding:13px 8px; }
 .t-aviso { position:fixed; left:12px; right:12px; bottom:96px; z-index:90; background:var(--texto); color:var(--tarjeta); border-radius:14px; padding:10px 14px; text-align:center; font-size:.9rem; }
 @media (prefers-reduced-motion: reduce) { #med *, #tec * { animation:none !important; transition:none !important; } }
+
+/* ---------- visor de fotos y vídeos (FlexiVisor) ---------- */
+.vz { position:fixed; inset:0; z-index:300; background:#050f14; color:#fff; font-family:var(--cuerpo); --vz-ctrl:118px; }
+.vz.foto { --vz-ctrl:64px; }
+.vz-area { position:absolute; left:0; right:0; top:0; bottom:var(--vz-ctrl); overflow:hidden; touch-action:none; display:flex; align-items:center; justify-content:center; cursor:grab; }
+.vz-capa { position:relative; transform-origin:50% 50%; will-change:transform; flex:none; }
+.vz-capa video, .vz-capa img, .vz-capa canvas { position:absolute; inset:0; width:100%; height:100%; display:block; user-select:none; -webkit-user-drag:none; }
+.vz-capa canvas { pointer-events:none; }
+.vz-x { position:absolute; top:max(12px, env(safe-area-inset-top)); right:12px; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.18); color:#fff; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(6px); z-index:3; }
+.vz-tit { position:absolute; top:max(18px, env(safe-area-inset-top)); left:16px; right:72px; margin:0; font:700 1rem var(--cuerpo); text-shadow:0 1px 6px #000; z-index:2; pointer-events:none; }
+.vz-cap { position:absolute; left:12px; right:12px; bottom:calc(var(--vz-ctrl) + 10px); margin:0; background:rgba(138,58,47,.92); border-radius:12px; padding:8px 12px; text-align:center; font-size:.9rem; z-index:2; pointer-events:none; }
+.vz-cap[hidden] { display:none; }
+.vz-ctrl { position:absolute; left:0; right:0; bottom:0; height:var(--vz-ctrl); padding:10px 14px max(12px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; justify-content:center; background:linear-gradient(0deg,#050f14 70%,transparent); z-index:2; }
+.vz-barra { display:flex; align-items:center; gap:10px; }
+.vz button { font:600 .9rem var(--cuerpo); }
+.vz-play { width:44px; height:44px; flex:none; border:0; border-radius:50%; background:#ffb627; color:#2b1d00; display:flex; align-items:center; justify-content:center; padding:0; }
+.vz-linea { position:relative; flex:1; height:36px; display:flex; align-items:center; }
+.vz-linea input[type=range] { width:100%; margin:0; accent-color:#ffb627; height:36px; background:transparent; }
+.vz-marcas { position:absolute; left:8px; right:8px; top:0; bottom:0; pointer-events:none; }
+.vz-marca { position:absolute; top:2px; width:18px; height:18px; margin-left:-9px; border-radius:50%; border:2px solid #fff; background:#ff6b57; padding:0; pointer-events:auto; }
+.vz-t { font-size:.78rem; opacity:.8; min-width:68px; text-align:right; font-variant-numeric:tabular-nums; }
+.vz-fila { display:flex; gap:8px; justify-content:center; }
+.vz-fila button { border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.09); color:#fff; border-radius:14px; padding:9px 14px; display:flex; align-items:center; gap:6px; min-width:44px; justify-content:center; }
+.vz-fila .vz-esq[aria-pressed=true] { border-color:#ffb627; background:rgba(255,182,39,.16); } .vz-fila .vz-esq.apagado { opacity:.7; }
+.vz-fila .ico { width:18px; height:18px; }
+.vz-ayuda { position:absolute; left:0; right:0; top:62px; text-align:center; font-size:.76rem; color:rgba(255,255,255,.75); text-shadow:0 1px 4px #000; margin:0; pointer-events:none; transition:opacity .5s; z-index:2; }
+.vz-ayuda.oculta { opacity:0; }
+.vz-peq { cursor:zoom-in; }
+
+/* ---------- revisión de la técnica: inicio, cámara y resultado ---------- */
+#tec button.t-sel { flex-direction:column; gap:3px; padding:11px 8px; background:rgba(255,255,255,.07) !important; color:#fff !important; box-shadow:none !important; border:2px solid rgba(255,255,255,.14); text-align:center; font-weight:600; }
+#tec button.t-sel .ico { font-size:1.5rem; opacity:.85; } #tec button.t-sel b { font-size:.98rem; } #tec button.t-sel small { font-size:.7rem; font-weight:400; opacity:.75; line-height:1.25; }
+#tec button.t-sel[aria-checked=true] { border-color:#ffc23d; background:rgba(255,194,61,.16) !important; } #tec button.t-sel[aria-checked=true] .ico { opacity:1; }
+.t-res { overflow:hidden !important; height:100%; padding-top:46px !important; gap:8px !important; }
+.t-res &gt; * { flex:none; }
+.t-media { position:relative; height:27dvh; min-height:96px; border-radius:16px; overflow:hidden; background:#000; border:1px solid rgba(255,255,255,.15); cursor:zoom-in; }
+.t-media canvas, .t-media video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+.t-media canvas[hidden], .t-media video[hidden] { display:none; } .t-media .t-sk { pointer-events:none; }
+.t-cab { gap:12px !important; } .t-punt { width:56px !important; height:56px !important; } .t-punt::before { inset:6px !important; } .t-punt b { font-size:1.2rem !important; }
+.t-cab-txt { display:flex; flex-direction:column; gap:3px; min-width:0; } .t-etq { font-size:1.02rem !important; line-height:1.2 !important; }
+.t-fiab { font-size:.74rem; font-weight:600; border-radius:20px; padding:2px 9px; align-self:flex-start; background:rgba(255,255,255,.1); }
+.t-fiab[data-n=Alta] { background:rgba(60,207,145,.18); color:#7ee6b8; } .t-fiab[data-n=Media] { background:rgba(255,194,61,.18); color:#ffd36b; } .t-fiab[data-n=Baja] { background:rgba(255,107,87,.2); color:#ff9484; }
+.t-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; background:rgba(0,0,0,.25); border-radius:14px; padding:4px; }
+#tec button.t-tab { padding:8px 4px; font-size:.86rem; border-radius:11px; background:transparent !important; color:rgba(255,255,255,.7) !important; box-shadow:none !important; border:0; }
+#tec button.t-tab[aria-selected=true] { background:rgba(255,255,255,.16) !important; color:#fff !important; }
+.t-n { display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; border-radius:9px; background:#ff6b57; color:#fff; font-size:.7rem; margin-left:4px; padding:0 5px; }
+.t-res .t-fb { flex:1 1 0 !important; min-height:60px; overflow-y:auto; padding-right:2px; }
+.t-card.ok { background:rgba(60,207,145,.14); border-left:4px solid #3ccf91; }
+.t-card.mal { gap:6px; } .t-card.mal &gt; b { font-size:.95rem; flex-wrap:wrap; }
+.t-prio { font-style:normal; font-size:.66rem; font-weight:700; background:#ff6b57; color:#fff; border-radius:8px; padding:2px 7px; }
+.t-medido { display:flex; gap:14px; flex-wrap:wrap; font-size:.82rem; opacity:.95; } .t-medido strong { color:#ffd36b; }
+.t-como { display:block; font-size:.88rem; line-height:1.4; } .t-como i { display:block; font-style:normal; font-size:.7rem; font-weight:700; opacity:.7; margin-bottom:1px; }
+#tec button.t-momento { align-self:flex-start; padding:7px 12px; font-size:.82rem; border-radius:12px; background:rgba(255,255,255,.12) !important; color:#fff !important; box-shadow:none !important; border:1px solid rgba(255,255,255,.2); }
+#tec button.t-momento .ico { width:14px; height:14px; }
+.t-h { font-size:.9rem; margin:12px 0 5px; opacity:.9; } .t-bien { margin:0; padding:0; list-style:none; display:grid; gap:5px; font-size:.86rem; } .t-bien li { display:flex; gap:8px; align-items:flex-start; } .t-bien .ico { flex:none; margin-top:2px; }
+.t-pasos { margin:0; padding-left:20px; display:grid; gap:7px; font-size:.88rem; line-height:1.4; } .t-pasos b { color:#ffc23d; }
+.t-tabla { width:100%; border-collapse:collapse; font-size:.84rem; } .t-tabla th { text-align:left; font-size:.68rem; font-weight:600; opacity:.65; padding:2px 4px 6px; }
+.t-tabla td { padding:7px 4px; border-top:1px solid rgba(255,255,255,.1); vertical-align:middle; } .t-tabla td:nth-child(3) { opacity:.75; font-size:.78rem; } .t-tabla td:last-child { width:24px; text-align:right; }
+.t-tabla tr.ok td:nth-child(2) b { color:#7ee6b8; } .t-tabla tr.cerca td:nth-child(2) b { color:#ffd36b; } .t-tabla tr.mal td:nth-child(2) b { color:#ff9484; }
+.t-tabla tr.cerca .ico, .t-tabla tr.mal .ico { color:#ff9484; }
+.f-Alta { color:#7ee6b8; } .f-Media { color:#ffd36b; } .f-Baja { color:#ff9484; }
+.t-res .t-bot { position:static !important; padding:4px 0 0 !important; background:none !important; }
+@media (max-height:700px) { .t-media { height:22dvh; } .t-res { gap:6px !important; } }
 </code></pre></section><section id="f_spr"><h2>templates/_sprite.html</h2><pre><code>&lt;svg width=&quot;0&quot; height=&quot;0&quot; style=&quot;position:absolute&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;
 &lt;defs&gt;
 &lt;linearGradient id=&quot;gc1&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#5fe0a2&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#2fb87a&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc2&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#b6ea6a&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#7cc94a&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc3&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#ffe27a&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#ffbd2e&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc4&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#ffbe72&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#ff8d3f&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc5&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#ff9585&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#f2503c&quot;/&gt;&lt;/linearGradient&gt;
@@ -3835,5 +4114,213 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 &lt;symbol id=&quot;i-cara5&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;10&quot; fill=&quot;url(#gc5)&quot; stroke=&quot;none&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9.600&quot; fill=&quot;none&quot; stroke=&quot;rgba(58,36,16,.18)&quot; stroke-width=&quot;1&quot;/&gt;&lt;ellipse cx=&quot;8.500&quot; cy=&quot;6.200&quot; rx=&quot;3.600&quot; ry=&quot;1.800&quot; fill=&quot;#fff&quot; fill-opacity=&quot;.32&quot; stroke=&quot;none&quot; transform=&quot;rotate(-24 8.500 6.200)&quot;/&gt;&lt;path d=&quot;M7.400 9l3.200 1.600-3.200 1.600M16.600 9l-3.200 1.600 3.200 1.600&quot; fill=&quot;none&quot; stroke=&quot;#3a2410&quot; stroke-width=&quot;1.700&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;path d=&quot;M8 17.400c.7-2.700 7.300-2.700 8 0z&quot; fill=&quot;#3a2410&quot; stroke=&quot;none&quot;/&gt;&lt;path d=&quot;M19.700 4.600c1.100 1.500 1.700 2.400 1.700 3.200a1.700 1.700 0 0 1-3.400 0c0-.8.600-1.700 1.700-3.200zM4.300 5c1 1.400 1.600 2.200 1.600 3a1.600 1.600 0 0 1-3.200 0c0-.8.600-1.600 1.600-3z&quot; fill=&quot;#6ec6ff&quot; stroke=&quot;#2b8fd6&quot; stroke-width=&quot;.7&quot;/&gt;&lt;/symbol&gt;
 &lt;/defs&gt;
 &lt;/svg&gt;
+</code></pre></section>
+<section id="static-visor-js"><h2>static/visor.js</h2><pre><code>/* FLEXI · visor de fotos y vídeos de la técnica: esqueleto sincronizado con el vídeo, bucle, velocidad, zoom y momentos de error.
+   Se usa en el resultado de «Revisar mi técnica» y en «Mis ejecuciones». */
+window.FlexiVisor = (function () {
+  &quot;use strict&quot;;
+  // puntos que se guardan por fotograma (cara, brazos, tronco, piernas y pies) y uniones del esqueleto
+  var JOINTS = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+  var UNIONES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [27, 29], [28, 30]];
+  var PUNTOS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+
+  /* ---------- datos: formato compacto para guardar en la cuenta ---------- */
+  function codificar(marcos, w, h) {          // marcos: [{t (s), lm}] -&gt; {w,h,j,t:[ms],d:[x*1000,y*1000,v*100 ...]}
+    var t = [], d = [];
+    marcos.forEach(function (m) {
+      if (!m.lm || m.t == null) return;
+      t.push(Math.round(m.t * 1000));
+      JOINTS.forEach(function (k) {
+        var p = m.lm[k] || { x: 0, y: 0, visibility: 0 };
+        d.push(Math.round(p.x * 1000), Math.round(p.y * 1000), Math.round((p.visibility == null ? 1 : p.visibility) * 100));
+      });
+    });
+    return { w: w, h: h, j: JOINTS, t: t, d: d };
+  }
+  function decodificar(pose) {                // -&gt; [{t (s), lm:[33 puntos, dispersos]}]
+    if (!pose || !pose.t || !pose.d) return [];
+    var J = pose.j || JOINTS, n = J.length;
+    return pose.t.map(function (ms, i) {
+      var lm = new Array(33);
+      J.forEach(function (k, a) { var o = (i * n + a) * 3; lm[k] = { x: pose.d[o] / 1000, y: pose.d[o + 1] / 1000, visibility: pose.d[o + 2] / 100 }; });
+      return { t: ms / 1000, lm: lm };
+    });
+  }
+  function desdeMarcos(marcos) {              // marcos en vivo -&gt; frames del mismo formato
+    return marcos.filter(function (m) { return m.lm &amp;&amp; m.t != null; }).map(function (m) { return { t: m.t, lm: m.lm }; });
+  }
+  function muestrear(frames, t) {             // esqueleto en el instante t, interpolando entre los dos fotogramas más cercanos
+    var n = frames.length; if (!n) return null;
+    if (n === 1) return frames[0].lm;
+    var lo = 0, hi = n - 1;
+    while (hi - lo &gt; 1) { var mid = (lo + hi) &gt;&gt; 1; if (frames[mid].t &lt;= t) lo = mid; else hi = mid; }
+    var a = frames[lo], b = frames[hi];
+    if (t &lt;= a.t) return a.t - t &lt; 0.25 ? a.lm : null;
+    if (t &gt;= b.t) return t - b.t &lt; 0.25 ? b.lm : null;
+    if (b.t - a.t &gt; 0.5) return t - a.t &lt; b.t - t ? a.lm : b.lm;          // hueco largo: no se inventa
+    var f = (t - a.t) / (b.t - a.t), out = new Array(33);
+    for (var k = 0; k &lt; 33; k++) {
+      var p = a.lm[k], q = b.lm[k]; if (!p || !q) { out[k] = p || q; continue; }
+      out[k] = { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, visibility: Math.min(p.visibility == null ? 1 : p.visibility, q.visibility == null ? 1 : q.visibility) };
+    }
+    return out;
+  }
+  function dibujar(c, lm, w, h, o) {          // esqueleto sobre un canvas de w×h píxeles
+    c.clearRect(0, 0, w, h); if (!lm) return;
+    o = o || {}; var s = Math.max(3, Math.min(w, h) / 120);
+    var okp = function (i) { return lm[i] &amp;&amp; (lm[i].visibility == null || lm[i].visibility &gt; 0.3); };
+    c.lineCap = &quot;round&quot;; c.lineJoin = &quot;round&quot;;
+    [[s + 3, &quot;rgba(8,32,42,.55)&quot;], [s, &quot;rgba(80,220,230,.95)&quot;]].forEach(function (e) {      // contorno oscuro + trazo claro: se ve sobre cualquier fondo
+      c.lineWidth = e[0]; c.strokeStyle = e[1];
+      UNIONES.forEach(function (a) { if (okp(a[0]) &amp;&amp; okp(a[1])) { c.beginPath(); c.moveTo(lm[a[0]].x * w, lm[a[0]].y * h); c.lineTo(lm[a[1]].x * w, lm[a[1]].y * h); c.stroke(); } });
+    });
+    PUNTOS.forEach(function (i) {
+      if (!okp(i)) return; var malo = o.resaltar &amp;&amp; o.resaltar.indexOf(i) &gt;= 0;
+      c.beginPath(); c.arc(lm[i].x * w, lm[i].y * h, s * 1.7, 0, 7); c.fillStyle = &quot;rgba(8,32,42,.6)&quot;; c.fill();
+      c.beginPath(); c.arc(lm[i].x * w, lm[i].y * h, s * 1.25, 0, 7); c.fillStyle = malo ? &quot;#ff6b57&quot; : &quot;#ffb627&quot;; c.fill();
+    });
+  }
+
+  /* ---------- sincronización vídeo ↔ esqueleto ---------- */
+  // Dibuja en `canvas` el esqueleto del instante que muestra `video`, fotograma a fotograma. Devuelve {parar, redibujar}.
+  function sincronizar(video, canvas, frames, o) {
+    o = o || {}; var activo = true, visible = o.visible !== false, desfase = o.desfase == null ? 0 : o.desfase, id = 0;
+    function ajustar() { var w = video.videoWidth || 640, h = video.videoHeight || 480; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } return [w, h]; }
+    function pintar(t) { var wh = ajustar(); dibujar(canvas.getContext(&quot;2d&quot;), visible ? muestrear(frames, (t == null ? video.currentTime : t) + desfase) : null, wh[0], wh[1], o); }
+    function paso(now, meta) {
+      if (!activo) return;
+      pintar(meta &amp;&amp; meta.mediaTime != null ? meta.mediaTime : null);
+      if (video.requestVideoFrameCallback) id = video.requestVideoFrameCallback(paso); else id = requestAnimationFrame(function () { paso(); });
+    }
+    paso();
+    [&quot;seeked&quot;, &quot;timeupdate&quot;, &quot;loadeddata&quot;].forEach(function (e) { video.addEventListener(e, function () { pintar(); }); });
+    return { parar: function () { activo = false; try { video.cancelVideoFrameCallback &amp;&amp; video.cancelVideoFrameCallback(id); } catch (e) {} cancelAnimationFrame(id); },
+             redibujar: pintar, ver: function (v) { visible = v; pintar(); } };
+  }
+  // los vídeos grabados en el navegador (webm) no traen la duración: se fuerza a calcularla para poder usar la barra de tiempo
+  function arreglarDuracion(video) {
+    return new Promise(function (ok) {
+      var listo = function () { if (isFinite(video.duration)) return ok(video.duration); video.currentTime = 1e7; video.addEventListener(&quot;timeupdate&quot;, function f() { video.removeEventListener(&quot;timeupdate&quot;, f); video.currentTime = 0; ok(isFinite(video.duration) ? video.duration : 0); }); };
+      if (video.readyState &gt;= 1) listo(); else video.addEventListener(&quot;loadedmetadata&quot;, listo, { once: true });
+    });
+  }
+
+  /* ---------- visor a pantalla completa ---------- */
+  var ico = function (n) { return window.ico ? window.ico(n) : &quot;&quot;; };
+  var fmt = function (s) { s = Math.max(0, s || 0); return Math.floor(s / 60) + &quot;:&quot; + (&quot;0&quot; + Math.floor(s % 60)).slice(-2); };
+
+  // o: {tipo: &quot;video&quot;|&quot;foto&quot;, src (url o dataURL), frames:[...] (vídeo), lm (foto), marcas:[{t, txt}], titulo}
+  function abrir(o) {
+    var el = document.createElement(&quot;div&quot;); el.className = &quot;vz&quot; + (o.tipo === &quot;video&quot; ? &quot;&quot; : &quot; foto&quot;); el.setAttribute(&quot;role&quot;, &quot;dialog&quot;); el.setAttribute(&quot;aria-label&quot;, o.titulo || &quot;Visor&quot;);
+    var esVideo = o.tipo === &quot;video&quot;;
+    el.innerHTML = &#x27;&lt;div class=&quot;vz-area&quot;&gt;&lt;div class=&quot;vz-capa&quot;&gt;&#x27; + (esVideo ? &#x27;&lt;video playsinline muted loop&gt;&lt;/video&gt;&#x27; : &#x27;&lt;img alt=&quot;&quot; draggable=&quot;false&quot;&gt;&#x27;) +
+      &#x27;&lt;canvas class=&quot;vz-sk&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;/div&gt;&#x27; +
+      &#x27;&lt;button type=&quot;button&quot; class=&quot;vz-x&quot; aria-label=&quot;Cerrar&quot;&gt;&#x27; + ico(&quot;cerrar&quot;) + &#x27;&lt;/button&gt;&#x27; +
+      (o.titulo ? &#x27;&lt;p class=&quot;vz-tit&quot;&gt;&lt;/p&gt;&#x27; : &#x27;&#x27;) + &#x27;&lt;p class=&quot;vz-cap&quot; hidden&gt;&lt;/p&gt;&#x27; +
+      &#x27;&lt;div class=&quot;vz-ctrl&quot;&gt;&#x27; +
+        (esVideo ? &#x27;&lt;div class=&quot;vz-barra&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;vz-play&quot; aria-label=&quot;Pausar&quot;&gt;&#x27; + ico(&quot;pausa&quot;) + &#x27;&lt;/button&gt;&#x27; +
+          &#x27;&lt;div class=&quot;vz-linea&quot;&gt;&lt;input type=&quot;range&quot; min=&quot;0&quot; max=&quot;1000&quot; value=&quot;0&quot; aria-label=&quot;Posición del vídeo&quot;&gt;&lt;div class=&quot;vz-marcas&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;vz-t&quot;&gt;0:00&lt;/span&gt;&lt;/div&gt;&#x27; : &#x27;&#x27;) +
+        &#x27;&lt;div class=&quot;vz-fila&quot;&gt;&#x27; + (esVideo ? &#x27;&lt;button type=&quot;button&quot; class=&quot;vz-vel&quot;&gt;1×&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;vz-paso&quot; aria-label=&quot;Fotograma anterior&quot;&gt;‹&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;vz-paso vz-sig&quot; aria-label=&quot;Fotograma siguiente&quot;&gt;›&lt;/button&gt;&#x27; : &#x27;&#x27;) +
+        &#x27;&lt;button type=&quot;button&quot; class=&quot;vz-esq&quot; aria-pressed=&quot;true&quot;&gt;&#x27; + ico(&quot;cuerpo&quot;) + &#x27; Puntos&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;&#x27; +
+      &#x27;&lt;p class=&quot;vz-ayuda&quot;&gt;Pellizca o toca dos veces para ampliar · arrastra para moverte&lt;/p&gt;&#x27;;
+    document.body.appendChild(el);
+    var q = function (s) { return el.querySelector(s); };
+    if (o.titulo) q(&quot;.vz-tit&quot;).textContent = o.titulo;
+    var capa = q(&quot;.vz-capa&quot;), area = q(&quot;.vz-area&quot;), med = q(esVideo ? &quot;video&quot; : &quot;img&quot;), sk = q(&quot;.vz-sk&quot;), cap = q(&quot;.vz-cap&quot;);
+    var frames = esVideo ? (o.frames || []) : [{ t: 0, lm: o.lm }], verPuntos = true, sinc = null, S = { s: 1, x: 0, y: 0 }, W = 640, H = 480;
+    var previo = document.body.style.overflow; document.body.style.overflow = &quot;hidden&quot;;
+
+    function ajustarCapa() {                  // la capa ocupa el máximo posible respetando la proporción
+      var aw = area.clientWidth, ah = area.clientHeight - (esVideo ? 0 : 0), r = W / H, w = Math.min(aw, ah * r), h = w / r;
+      capa.style.width = w + &quot;px&quot;; capa.style.height = h + &quot;px&quot;; limitar();
+    }
+    function limitar() {
+      var aw = area.clientWidth, ah = area.clientHeight, cw = capa.clientWidth, ch = capa.clientHeight;
+      var mx = Math.max(0, (cw * S.s - aw) / 2), my = Math.max(0, (ch * S.s - ah) / 2);
+      S.x = Math.max(-mx, Math.min(mx, S.x)); S.y = Math.max(-my, Math.min(my, S.y));
+      if (S.s &lt;= 1.001) { S.s = 1; S.x = S.y = 0; }
+      capa.style.transform = &quot;translate(&quot; + S.x + &quot;px,&quot; + S.y + &quot;px) scale(&quot; + S.s + &quot;)&quot;;
+    }
+    function zoomEn(cx, cy, ns) { ns = Math.max(1, Math.min(6, ns)); S.x = cx - (cx - S.x) * (ns / S.s); S.y = cy - (cy - S.y) * (ns / S.s); S.s = ns; limitar(); }
+    function centro(e) { var r = area.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; }
+    function cerrar() {
+      if (sinc) sinc.parar(); if (esVideo) { try { med.pause(); } catch (e) {} med.removeAttribute(&quot;src&quot;); med.load(); }
+      document.removeEventListener(&quot;keydown&quot;, tecla); window.removeEventListener(&quot;resize&quot;, ajustarCapa); document.body.style.overflow = previo; el.remove();
+    }
+    function tecla(e) { if (e.key === &quot;Escape&quot;) cerrar(); }
+    document.addEventListener(&quot;keydown&quot;, tecla); window.addEventListener(&quot;resize&quot;, ajustarCapa);
+    q(&quot;.vz-x&quot;).onclick = cerrar;
+    q(&quot;.vz-esq&quot;).onclick = function () { verPuntos = !verPuntos; this.setAttribute(&quot;aria-pressed&quot;, verPuntos); this.classList.toggle(&quot;apagado&quot;, !verPuntos); if (sinc) sinc.ver(verPuntos); else pintarFoto(); };
+
+    // gestos: pellizco, doble toque, arrastre, rueda
+    var ptr = {}, d0 = 0, s0 = 1, ultTap = 0, movido = false;
+    area.addEventListener(&quot;pointerdown&quot;, function (e) {
+      area.setPointerCapture(e.pointerId); ptr[e.pointerId] = [e.clientX, e.clientY]; movido = false;
+      var ids = Object.keys(ptr);
+      if (ids.length === 2) { var a = ptr[ids[0]], b = ptr[ids[1]]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); s0 = S.s; }
+      else { var ahora = Date.now(); if (ahora - ultTap &lt; 300) { var c = centro(e); if (S.s &gt; 1.05) { S.s = 1; S.x = S.y = 0; limitar(); } else zoomEn(c[0], c[1], 2.5); ultTap = 0; } else ultTap = ahora; }
+    });
+    area.addEventListener(&quot;pointermove&quot;, function (e) {
+      if (!ptr[e.pointerId]) return; var ant = ptr[e.pointerId]; ptr[e.pointerId] = [e.clientX, e.clientY]; var ids = Object.keys(ptr);
+      if (ids.length === 2) {
+        var a = ptr[ids[0]], b = ptr[ids[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!d0) return;
+        var r = area.getBoundingClientRect(); zoomEn((a[0] + b[0]) / 2 - r.left - r.width / 2, (a[1] + b[1]) / 2 - r.top - r.height / 2, s0 * d / d0);
+      } else if (S.s &gt; 1) { S.x += e.clientX - ant[0]; S.y += e.clientY - ant[1]; limitar(); }
+    });
+    var soltar = function (e) { delete ptr[e.pointerId]; d0 = 0; };
+    area.addEventListener(&quot;pointerup&quot;, soltar); area.addEventListener(&quot;pointercancel&quot;, soltar);
+    area.addEventListener(&quot;wheel&quot;, function (e) { e.preventDefault(); var c = centro(e); zoomEn(c[0], c[1], S.s * (e.deltaY &lt; 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
+    setTimeout(function () { var a = q(&quot;.vz-ayuda&quot;); if (a) a.classList.add(&quot;oculta&quot;); }, 3500);
+
+    function pintarFoto() {
+      sk.width = W; sk.height = H; dibujar(sk.getContext(&quot;2d&quot;), verPuntos ? o.lm : null, W, H, o);
+    }
+
+    if (!esVideo) {
+      med.onload = function () { W = med.naturalWidth || 640; H = med.naturalHeight || 480; ajustarCapa(); pintarFoto(); };
+      med.src = o.src; if (med.complete &amp;&amp; med.naturalWidth) med.onload();
+      return { cerrar: cerrar };
+    }
+
+    /* ---- vídeo ---- */
+    var rango = q(&quot;.vz-linea input&quot;), play = q(&quot;.vz-play&quot;), tt = q(&quot;.vz-t&quot;), dur = 0, arrastrando = false, vel = 1, VELS = [1, 0.5, 0.25];
+    med.src = o.src;
+    arreglarDuracion(med).then(function (d) {
+      dur = d || (frames.length ? frames[frames.length - 1].t : 0);
+      W = med.videoWidth || 640; H = med.videoHeight || 480; ajustarCapa();
+      sinc = sincronizar(med, sk, frames, { desfase: o.desfase, resaltar: null }); sinc.ver(verPuntos);
+      marcas();
+      if (o.inicio != null) { med.pause(); med.currentTime = Math.max(0, o.inicio - 0.05); mostrarCap(o.inicioTxt); } else med.play().catch(function () {});
+    });
+    function marcas() {
+      var cont = q(&quot;.vz-marcas&quot;); cont.innerHTML = &quot;&quot;;
+      (o.marcas || []).forEach(function (m) {
+        if (m.t == null || !dur) return;
+        var b = document.createElement(&quot;button&quot;); b.type = &quot;button&quot;; b.className = &quot;vz-marca&quot;; b.style.left = Math.min(100, m.t / dur * 100) + &quot;%&quot;; b.setAttribute(&quot;aria-label&quot;, m.txt || &quot;Error&quot;);
+        b.onclick = function (e) { e.stopPropagation(); med.pause(); med.currentTime = Math.max(0, m.t - 0.05); mostrarCap(m.txt); };
+        cont.appendChild(b);
+      });
+    }
+    function mostrarCap(t) { if (t) { cap.textContent = t; cap.hidden = false; } else cap.hidden = true; }
+    med.addEventListener(&quot;timeupdate&quot;, function () {
+      if (!dur) return; var t = med.currentTime;
+      if (!arrastrando) rango.value = Math.round(t / dur * 1000); tt.textContent = fmt(t) + &quot; / &quot; + fmt(dur);
+      var cerca = (o.marcas || []).filter(function (m) { return m.t != null &amp;&amp; Math.abs(m.t - t) &lt; 0.45; })[0]; mostrarCap(cerca ? cerca.txt : &quot;&quot;);
+    });
+    med.addEventListener(&quot;ended&quot;, function () { med.currentTime = 0; med.play().catch(function () {}); });         // repetición continua
+    med.addEventListener(&quot;play&quot;, function () { play.innerHTML = ico(&quot;pausa&quot;); play.setAttribute(&quot;aria-label&quot;, &quot;Pausar&quot;); });
+    med.addEventListener(&quot;pause&quot;, function () { play.innerHTML = ico(&quot;play&quot;, &quot;relleno&quot;); play.setAttribute(&quot;aria-label&quot;, &quot;Reproducir&quot;); });
+    play.onclick = function () { if (med.paused) med.play().catch(function () {}); else med.pause(); };
+    rango.addEventListener(&quot;input&quot;, function () { arrastrando = true; med.pause(); med.currentTime = rango.value / 1000 * dur; });
+    rango.addEventListener(&quot;change&quot;, function () { arrastrando = false; });
+    q(&quot;.vz-vel&quot;).onclick = function () { vel = VELS[(VELS.indexOf(vel) + 1) % VELS.length]; med.playbackRate = vel; this.textContent = (vel === 1 ? &quot;1&quot; : vel === 0.5 ? &quot;0,5&quot; : &quot;0,25&quot;) + &quot;×&quot;; };
+    Array.prototype.forEach.call(el.querySelectorAll(&quot;.vz-paso&quot;), function (b) {
+      b.onclick = function () { med.pause(); med.currentTime = Math.max(0, Math.min(dur, med.currentTime + (b.classList.contains(&quot;vz-sig&quot;) ? 1 : -1) / 15)); };
+    });
+    return { cerrar: cerrar };
+  }
+
+  return { abrir: abrir, sincronizar: sincronizar, arreglarDuracion: arreglarDuracion, dibujar: dibujar, muestrear: muestrear, codificar: codificar, decodificar: decodificar, desdeMarcos: desdeMarcos };
+})();
 </code></pre></section></body>
 </html>

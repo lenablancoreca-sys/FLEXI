@@ -7,13 +7,19 @@
   <div><h1>Mis ejecuciones</h1><p class="suave">Fotos y vídeos de tu técnica, solo visibles para ti.</p></div></div>
 {% for f in filas %}
 <article class="tarjeta ej">
-  {% if f.tipo == 'video' and f.url %}
-    <video controls playsinline preload="metadata" {% if f.url_mini %}poster="{{ f.url_mini }}"{% endif %} src="{{ f.url }}"></video>
-  {% elif f.url_mini %}<img src="{{ f.url_mini }}" alt="Tu ejecución de {{ f.ejercicio }}" loading="lazy">{% endif %}
+  {% if f.url or f.url_mini %}
+  <button type="button" class="ej-media" data-id="{{ f.id }}" data-tipo="{{ f.tipo }}" data-src="{{ f.url }}" data-nombre="{{ f.ejercicio }}" aria-label="Ver tu ejecución de {{ f.ejercicio }} en grande">
+    {% if f.url_mini %}<img src="{{ f.url_mini }}" alt="" loading="lazy">{% endif %}
+    {% if f.tipo == 'video' %}<span class="ej-play">{{ ico("play", "relleno") }}</span>{% endif %}
+  </button>
+  {% endif %}
   <div class="ej-fila"><b>{{ f.ejercicio }}</b><span class="ej-punt p{{ (f.puntuacion or 0) // 25 }}">{{ f.puntuacion if f.puntuacion is not none else "–" }}</span></div>
   <p class="suave ej-meta">{{ f.fecha_txt }} · {{ 'Vídeo' if f.tipo == 'video' else 'Foto' }} · {{ f.feedback.get('etiqueta', '') }}</p>
   {% if f.feedback.get('corregir') %}
-  <ul class="ej-lista">{% for x in f.feedback.corregir %}<li>{{ ico("alerta") }} <b>{{ x.t }}:</b> {{ x.c }}</li>{% endfor %}</ul>
+  <ul class="ej-lista">{% for x in f.feedback.corregir %}<li>{{ ico("alerta") }} <span><b>{{ x.t }}:</b>{% if x.v %} {{ x.v }}{% if x.ideal %} (ideal {{ x.ideal }}){% endif %}.{% endif %} {{ x.c }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if f.metricas and f.metricas.get('datos') %}
+  <details><summary>Datos medidos</summary><ul class="ej-lista">{% for d in f.metricas.datos %}<li>{{ d[0] }}: <b>{{ d[1] }}</b></li>{% endfor %}</ul></details>
   {% endif %}
   {% if f.feedback.get('bien') %}
   <details><summary>Lo que hacías bien</summary><ul class="ej-lista">{% for x in f.feedback.bien %}<li>{{ ico("ok") }} {{ x }}</li>{% endfor %}</ul></details>
@@ -24,7 +30,23 @@
 {% else %}
 <p class="suave" style="text-align:center;margin-top:30px">Aún no has guardado ninguna. En una sesión, pulsa «Técnica» durante un ejercicio.</p>
 {% endfor %}
+<link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}">
+<script src="{{ url_for('static', filename='visor.js') }}"></script>
+<script>
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".ej-media"); if (!b) return;
+  var V = window.FlexiVisor, tipo = b.dataset.tipo, base = { tipo: tipo, src: b.dataset.src || (b.querySelector("img") || {}).src, titulo: b.dataset.nombre };
+  fetch("/ejecucion/" + b.dataset.id + "/pose", { credentials: "same-origin" }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
+    var fr = d.pose ? V.decodificar(d.pose) : [];
+    if (tipo === "video") { base.frames = fr; base.marcas = d.marcas || []; } else { base.lm = fr.length ? fr[0].lm : null; }
+    V.abrir(base);
+  });
+});
+</script>
 <style>
+  .ej-media { position:relative; display:block; width:100%; padding:0; border:0; background:#000; border-radius:12px; margin-bottom:6px; cursor:pointer; overflow:hidden; }
+  .ej-media img { margin:0; display:block; }
+  .ej-play { position:absolute; inset:0; display:grid; place-items:center; font-size:2.4rem; color:#fff; background:rgba(0,0,0,.18); pointer-events:none; }
   .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
   .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
   .ej video, .ej img { width:100%; max-height:42dvh; object-fit:contain; border-radius:12px; background:#000; margin-bottom:6px; }
