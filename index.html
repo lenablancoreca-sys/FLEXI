@@ -1826,16 +1826,22 @@ httpx&gt;=0.27
             vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
   }
   if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+  var gen = 0;           // al callar o cancelar, se descartan las frases que estaban a punto de decirse
   function di(texto, urgente, rapido) {
     if (!voz || !TTS) return;
     try {
-      if (urgente !== false) speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, &quot;, &quot;));
-      u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
-      speechSynthesis.speak(u);
+      var mia = gen, decir = function () {
+        if (mia !== gen) return;
+        var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, &quot;, &quot;));
+        u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
+        speechSynthesis.speak(u);
+      };
+      // hablar justo después de cancelar hace que algunos móviles se traguen la frase: se deja un respiro
+      if (urgente !== false &amp;&amp; (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); setTimeout(decir, 60); }
+      else decir();
     } catch (e) {}
   }
-  function callar() { if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
+  function callar() { gen++; if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
   var btnVoz = document.getElementById(&quot;voz&quot;);
   function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? &quot;volumen&quot; : &quot;mudo&quot;) + &quot; Voz&quot;; btnVoz.setAttribute(&quot;aria-pressed&quot;, voz); } }
   if (btnVoz) {
@@ -1863,7 +1869,7 @@ httpx&gt;=0.27
     var unidades = [];
     for (var s = 1; s &lt;= series; s++) for (var l = 0; l &lt; (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: modo === &quot;reps&quot; ? 6 : 4, sub: modo === &quot;reps&quot; ? series + &quot; series de &quot; + valor + &quot; repeticiones&quot; + (lado ? &quot; por lado&quot; : &quot;&quot;) : &quot;Colócate en la postura&quot; });
+    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: 8, sub: modo === &quot;reps&quot; ? series + &quot; series de &quot; + valor + &quot; repeticiones&quot; + (lado ? &quot; por lado&quot; : &quot;&quot;) : &quot;Colócate en la postura&quot; });
     unidades.forEach(function (u, k) {
       var et = &quot;Serie &quot; + u.serie + &quot; de &quot; + series + (u.lado ? &quot; · &quot; + u.lado : &quot;&quot;);
       if (modo === &quot;tiempo&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;¡Mantén!&quot;, dur: valor, sub: et });
@@ -1872,10 +1878,10 @@ httpx&gt;=0.27
         f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Estira&quot;, dur: 10, sub: et });
         f.push({ tipo: &quot;contraccion&quot;, nombre: &quot;Contrae suave&quot;, dur: 5, sub: et });
         f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Profundiza&quot;, dur: prof, sub: et });
-      } else if (modo === &quot;reps&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Sigue el ritmo&quot;, dur: valor * ritmo, reps: valor, ritmo: ritmo, sub: et });
+      } else if (modo === &quot;reps&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Sigue el ritmo&quot;, dur: 4 + valor * ritmo, pre: 4, reps: valor, ritmo: ritmo, sub: et });
       if (k &lt; unidades.length - 1) {
         var cambia = u.serie === unidades[k + 1].serie;
-        f.push({ tipo: &quot;descanso&quot;, nombre: cambia ? &quot;Cambia de lado&quot; : &quot;Descansa&quot;, dur: cambia ? 5 : 8, sub: &quot;Siguiente: &quot; + (function () { var q = unidades[k + 1]; return &quot;serie &quot; + q.serie + (q.lado ? &quot; · &quot; + q.lado : &quot;&quot;); })() });
+        f.push({ tipo: &quot;descanso&quot;, nombre: cambia ? &quot;Cambia de lado&quot; : &quot;Descansa&quot;, dur: cambia ? 6 : 9, sub: &quot;Siguiente: &quot; + (function () { var q = unidades[k + 1]; return &quot;serie &quot; + q.serie + (q.lado ? &quot; · &quot; + q.lado : &quot;&quot;); })() });
       }
     });
     return f;
@@ -1913,10 +1919,11 @@ httpx&gt;=0.27
     this.p.classList.add(f.tipo);
     this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
     var dice = f.nombre;
-    if (f.tipo === &quot;trabajo&quot; &amp;&amp; !f.reps &amp;&amp; this.p.dataset.modo === &quot;tiempo&quot;) dice += &quot;. &quot; + f.dur + &quot; segundos&quot;;
+    if (f.tipo === &quot;trabajo&quot; || f.tipo === &quot;contraccion&quot;) { if (!f.reps) dice += &quot;. &quot; + f.dur + &quot; segundos&quot;; }
     if (f.reps) dice += &quot;. &quot; + f.reps + &quot; repeticiones&quot;;
     if (f.tipo !== &quot;contraccion&quot; &amp;&amp; f.sub) dice += &quot;. &quot; + f.sub;
-    if (!f.reps) di(dice);
+    if (f.tipo === &quot;prep&quot; &amp;&amp; this.p.dataset.nombre) dice = this.p.dataset.nombre + &quot;. &quot; + dice;
+    di(dice);
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -1931,12 +1938,14 @@ httpx&gt;=0.27
     var restante = Math.ceil(f.dur - t);
     if (f.reps) {
       /* El pulso se adelanta LEAD s: la voz tarda en arrancar y el clic se programa en el reloj de audio */
-      var LEAD = 0.18, hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1),
-          proximo = Math.floor((t + LEAD) / f.ritmo);
+      var LEAD = 0.18, tr = t - (f.pre || 0);          // tr: tiempo desde que empieza el conteo (tras el aviso hablado)
+      if (tr &lt; 0) { this.num.textContent = &quot;0/&quot; + f.reps; this.aro.style.strokeDashoffset = &quot;276.5&quot;; return; }
+      var hechas = Math.min(f.reps, Math.floor(tr / f.ritmo) + 1),
+          proximo = Math.floor((tr + LEAD) / f.ritmo);
       this.num.textContent = hechas + &quot;/&quot; + f.reps;
       if (proximo !== this.ult &amp;&amp; proximo &lt; f.reps) {
         this.ult = proximo;
-        var espera = Math.max(0, proximo * f.ritmo - t);
+        var espera = Math.max(0, proximo * f.ritmo - tr);
         var num = proximo + 1;
         if (voz &amp;&amp; TTS) di(num === f.reps &amp;&amp; f.reps &gt; 1 ? num + &quot;, última&quot; : num, true, f.ritmo &lt;= 3);
         pitido(proximo === 0 ? 880 : 700, 0.07, voz &amp;&amp; TTS ? 0.12 : 0.4, espera);
@@ -1951,7 +1960,7 @@ httpx&gt;=0.27
         else if (restante === 20 &amp;&amp; f.dur &gt;= 40 &amp;&amp; f.tipo === &quot;trabajo&quot;) di(&quot;Veinte segundos&quot;);
       }
     }
-    var fr = f.reps ? (t % f.ritmo) / f.ritmo : t / f.dur;
+    var fr = f.reps ? (Math.max(0, t - (f.pre || 0)) % f.ritmo) / f.ritmo : t / f.dur;
     this.aro.style.strokeDashoffset = (276.5 * (f.reps ? 1 - fr : fr)).toFixed(1);
   };
   Crono.prototype.terminar = function () {
@@ -2744,7 +2753,18 @@ window.FlexiMedir = (function () {
   }
 
   /* ---------- voz y sonido ---------- */
-  function hablar(t) { try { var u = new SpeechSynthesisUtterance(t); u.lang = &quot;es-ES&quot;; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+  var vozGen = 0, vozEs = null;
+  function elegirVoz() { try { var vs = speechSynthesis.getVoices() || []; vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] || vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null; } catch (e) {} }
+  try { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; } catch (e) {}
+  function hablar(t) {
+    try {
+      var mia = ++vozGen, decir = function () {
+        if (mia !== vozGen) return;                      // ya hay una frase más nueva
+        var u = new SpeechSynthesisUtterance(t); u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = 1.05; speechSynthesis.speak(u);
+      };
+      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(decir, 60); } else decir();   // un respiro tras cancelar evita que el móvil se trague la frase
+    } catch (e) {}
+  }
   function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
 
@@ -2903,8 +2923,8 @@ window.FlexiMedir = (function () {
           var n = 5; numero(n); hablar(&quot;Colócate. Empiezo a contar.&quot;);
           timer = setInterval(function () {
             n--; numero(n &gt; 0 ? n : &quot;&quot;);
-            if (n === 3) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;Te veo, pero no distingo las manos&quot; : &quot;No te veo bien, ajusta el móvil&quot;));
-            if (n &gt; 0 &amp;&amp; n &lt;= 3) pitar(660);
+            if (n === 4) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;Te veo, pero no distingo las manos&quot; : &quot;No te veo bien, ajusta el móvil&quot;));
+            if (n &gt; 0 &amp;&amp; n &lt;= 3) { hablar(String(n)); pitar(660); }       // se cuentan en voz alta los tres últimos segundos
             if (n === 0) { clearInterval(timer); arrancar(); }
           }, 1000);
         });

@@ -351,7 +351,18 @@ window.FlexiMedir = (function () {
   }
 
   /* ---------- voz y sonido ---------- */
-  function hablar(t) { try { var u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+  var vozGen = 0, vozEs = null;
+  function elegirVoz() { try { var vs = speechSynthesis.getVoices() || []; vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] || vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null; } catch (e) {} }
+  try { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; } catch (e) {}
+  function hablar(t) {
+    try {
+      var mia = ++vozGen, decir = function () {
+        if (mia !== vozGen) return;                      // ya hay una frase más nueva
+        var u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = 1.05; speechSynthesis.speak(u);
+      };
+      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(decir, 60); } else decir();   // un respiro tras cancelar evita que el móvil se trague la frase
+    } catch (e) {}
+  }
   function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
 
@@ -510,8 +521,8 @@ window.FlexiMedir = (function () {
           var n = 5; numero(n); hablar("Colócate. Empiezo a contar.");
           timer = setInterval(function () {
             n--; numero(n > 0 ? n : "");
-            if (n === 3) hablar(estadoVivo === "ok" ? "Te veo bien" : (estadoVivo === "manos" ? "Te veo, pero no distingo las manos" : "No te veo bien, ajusta el móvil"));
-            if (n > 0 && n <= 3) pitar(660);
+            if (n === 4) hablar(estadoVivo === "ok" ? "Te veo bien" : (estadoVivo === "manos" ? "Te veo, pero no distingo las manos" : "No te veo bien, ajusta el móvil"));
+            if (n > 0 && n <= 3) { hablar(String(n)); pitar(660); }       // se cuentan en voz alta los tres últimos segundos
             if (n === 0) { clearInterval(timer); arrancar(); }
           }, 1000);
         });

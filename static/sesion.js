@@ -41,16 +41,22 @@
             vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
   }
   if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+  var gen = 0;           // al callar o cancelar, se descartan las frases que estaban a punto de decirse
   function di(texto, urgente, rapido) {
     if (!voz || !TTS) return;
     try {
-      if (urgente !== false) speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, ", "));
-      u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
-      speechSynthesis.speak(u);
+      var mia = gen, decir = function () {
+        if (mia !== gen) return;
+        var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, ", "));
+        u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
+        speechSynthesis.speak(u);
+      };
+      // hablar justo después de cancelar hace que algunos móviles se traguen la frase: se deja un respiro
+      if (urgente !== false && (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); setTimeout(decir, 60); }
+      else decir();
     } catch (e) {}
   }
-  function callar() { if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
+  function callar() { gen++; if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
   var btnVoz = document.getElementById("voz");
   function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? "volumen" : "mudo") + " Voz"; btnVoz.setAttribute("aria-pressed", voz); } }
   if (btnVoz) {
@@ -78,7 +84,7 @@
     var unidades = [];
     for (var s = 1; s <= series; s++) for (var l = 0; l < (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: "prep", nombre: "Prepárate", dur: modo === "reps" ? 6 : 4, sub: modo === "reps" ? series + " series de " + valor + " repeticiones" + (lado ? " por lado" : "") : "Colócate en la postura" });
+    f.push({ tipo: "prep", nombre: "Prepárate", dur: 8, sub: modo === "reps" ? series + " series de " + valor + " repeticiones" + (lado ? " por lado" : "") : "Colócate en la postura" });
     unidades.forEach(function (u, k) {
       var et = "Serie " + u.serie + " de " + series + (u.lado ? " · " + u.lado : "");
       if (modo === "tiempo") f.push({ tipo: "trabajo", nombre: "¡Mantén!", dur: valor, sub: et });
@@ -87,10 +93,10 @@
         f.push({ tipo: "trabajo", nombre: "Estira", dur: 10, sub: et });
         f.push({ tipo: "contraccion", nombre: "Contrae suave", dur: 5, sub: et });
         f.push({ tipo: "trabajo", nombre: "Profundiza", dur: prof, sub: et });
-      } else if (modo === "reps") f.push({ tipo: "trabajo", nombre: "Sigue el ritmo", dur: valor * ritmo, reps: valor, ritmo: ritmo, sub: et });
+      } else if (modo === "reps") f.push({ tipo: "trabajo", nombre: "Sigue el ritmo", dur: 4 + valor * ritmo, pre: 4, reps: valor, ritmo: ritmo, sub: et });
       if (k < unidades.length - 1) {
         var cambia = u.serie === unidades[k + 1].serie;
-        f.push({ tipo: "descanso", nombre: cambia ? "Cambia de lado" : "Descansa", dur: cambia ? 5 : 8, sub: "Siguiente: " + (function () { var q = unidades[k + 1]; return "serie " + q.serie + (q.lado ? " · " + q.lado : ""); })() });
+        f.push({ tipo: "descanso", nombre: cambia ? "Cambia de lado" : "Descansa", dur: cambia ? 6 : 9, sub: "Siguiente: " + (function () { var q = unidades[k + 1]; return "serie " + q.serie + (q.lado ? " · " + q.lado : ""); })() });
       }
     });
     return f;
@@ -128,10 +134,11 @@
     this.p.classList.add(f.tipo);
     this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
     var dice = f.nombre;
-    if (f.tipo === "trabajo" && !f.reps && this.p.dataset.modo === "tiempo") dice += ". " + f.dur + " segundos";
+    if (f.tipo === "trabajo" || f.tipo === "contraccion") { if (!f.reps) dice += ". " + f.dur + " segundos"; }
     if (f.reps) dice += ". " + f.reps + " repeticiones";
     if (f.tipo !== "contraccion" && f.sub) dice += ". " + f.sub;
-    if (!f.reps) di(dice);
+    if (f.tipo === "prep" && this.p.dataset.nombre) dice = this.p.dataset.nombre + ". " + dice;
+    di(dice);
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -146,12 +153,14 @@
     var restante = Math.ceil(f.dur - t);
     if (f.reps) {
       /* El pulso se adelanta LEAD s: la voz tarda en arrancar y el clic se programa en el reloj de audio */
-      var LEAD = 0.18, hechas = Math.min(f.reps, Math.floor(t / f.ritmo) + 1),
-          proximo = Math.floor((t + LEAD) / f.ritmo);
+      var LEAD = 0.18, tr = t - (f.pre || 0);          // tr: tiempo desde que empieza el conteo (tras el aviso hablado)
+      if (tr < 0) { this.num.textContent = "0/" + f.reps; this.aro.style.strokeDashoffset = "276.5"; return; }
+      var hechas = Math.min(f.reps, Math.floor(tr / f.ritmo) + 1),
+          proximo = Math.floor((tr + LEAD) / f.ritmo);
       this.num.textContent = hechas + "/" + f.reps;
       if (proximo !== this.ult && proximo < f.reps) {
         this.ult = proximo;
-        var espera = Math.max(0, proximo * f.ritmo - t);
+        var espera = Math.max(0, proximo * f.ritmo - tr);
         var num = proximo + 1;
         if (voz && TTS) di(num === f.reps && f.reps > 1 ? num + ", última" : num, true, f.ritmo <= 3);
         pitido(proximo === 0 ? 880 : 700, 0.07, voz && TTS ? 0.12 : 0.4, espera);
@@ -166,7 +175,7 @@
         else if (restante === 20 && f.dur >= 40 && f.tipo === "trabajo") di("Veinte segundos");
       }
     }
-    var fr = f.reps ? (t % f.ritmo) / f.ritmo : t / f.dur;
+    var fr = f.reps ? (Math.max(0, t - (f.pre || 0)) % f.ritmo) / f.ritmo : t / f.dur;
     this.aro.style.strokeDashoffset = (276.5 * (f.reps ? 1 - fr : fr)).toFixed(1);
   };
   Crono.prototype.terminar = function () {
