@@ -11,19 +11,33 @@
 <details class="recom" id="recom">
   <summary>{{ ico("idea") }}<b>Cómo repartir tus sesiones</b></summary>
   <div class="rec-cuerpo">
+    <div class="rec-claves">
+      <div><b>2–3</b><small>días por semana como mínimo</small></div>
+      <div><b>10–30 s</b><small>por postura mantenida</small></div>
+      <div><b>2–4</b><small>repeticiones por estiramiento</small></div>
+    </div>
+    <p class="rec-fuente">Pautas del American College of Sports Medicine (ACSM) para adultos sanos.</p>
+
+    <h3>Cómo repartir la semana</h3>
+    <ul class="rec-lista">
+      <li>{{ ico("ok") }}<span><b>Alterna sesión y descanso.</b> Lunes, miércoles y viernes (o martes, jueves y sábado) cumplen el mínimo semanal con un día libre entre sesiones.</span></li>
+      <li>{{ ico("reloj") }}<span><b>Regularidad antes que volumen.</b> Es preferible practicar poco y a menudo que mucho de vez en cuando.</span></li>
+      <li>{{ ico("calendario") }}<span><b>Si falla un día, muévela.</b> Cámbiala a otro día de la misma semana, respetando el descanso, en vez de saltártela.</span></li>
+      <li>{{ ico("reloj") }}<span><b>Misma franja horaria.</b> Fijar la hora facilita convertirlo en un hábito.</span></li>
+    </ul>
+
+    <h3>Para que cada sesión rinda</h3>
+    <ul class="rec-lista">
+      <li>{{ ico("idea") }}<span><b>Con el cuerpo templado.</b> Haz 5 minutos de movimiento suave antes, o estira después de un paseo o una ducha caliente.</span></li>
+      <li>{{ ico("ok") }}<span><b>Hasta notar tensión, no dolor.</b> La intensidad adecuada es una molestia ligera; si duele, afloja.</span></li>
+      <li>{{ ico("reloj") }}<span><b>Mantén y respira.</b> Sin rebotes: sostén cada postura el tiempo indicado en la sesión.</span></li>
+    </ul>
+
     <h3>Reglas del calendario</h3>
     <ul class="rec-lista">
-      <li>{{ ico("calendario") }}<span>Cada sesión se queda dentro de su semana (de lunes a domingo) y en orden.</span></li>
-      <li>{{ ico("reloj") }}<span>Siempre un día de descanso como mínimo entre dos sesiones: no se pueden poner en días seguidos, tampoco del domingo al lunes siguiente.</span></li>
-      <li>{{ ico("candado") }}<span>No se puede colocar una sesión en un día que ya pasó ni mover una ya hecha.</span></li>
-    </ul>
-    <h3>Recomendaciones</h3>
-    <ul class="rec-lista">
-      <li>{{ ico("ok") }}<span>El reparto ideal es lunes, miércoles y viernes (o martes, jueves y sábado).</span></li>
-      <li>{{ ico("reloj") }}<span>Mejor a la misma hora: así es más fácil crear el hábito.</span></li>
-      <li>{{ ico("idea") }}<span>Estira con el cuerpo templado: después de un paseo corto, una ducha caliente o 5 minutos de calentamiento.</span></li>
-      <li>{{ ico("repetir") }}<span>Si un día no puedes, muévela a otro día de la misma semana en vez de saltártela.</span></li>
-      <li>{{ ico("calendario") }}<span>No dejes todas las sesiones para el final de la semana: reparte con calma.</span></li>
+      <li>{{ ico("calendario") }}<span>Cada sesión se queda dentro de su semana (lunes a domingo) y en orden.</span></li>
+      <li>{{ ico("candado") }}<span>Siempre hay al menos un día de descanso entre sesiones, también del domingo al lunes siguiente.</span></li>
+      <li>{{ ico("candado") }}<span>No se puede mover una sesión ya hecha ni colocarla en un día pasado.</span></li>
     </ul>
     <form method="post" action="{{ url_for('calendario_reorganizar') }}"><button type="submit" class="sec">{{ ico("repetir") }} Reorganizar con descanso</button></form>
   </div>
@@ -100,6 +114,11 @@
   .rec-estado { font-size:.72rem; font-weight:700; border-radius:20px; padding:3px 9px; background:#c9f0dc; color:#15613c; white-space:nowrap; } .rec-estado.mal { background:#ffe3cf; color:#9a4a12; }
   .rec-cuerpo { padding:0 14px 14px; } .rec-cuerpo h3 { font-size:.9rem; margin:8px 0 6px; }
   .rec-lista { list-style:none; margin:0; padding:0; display:grid; gap:7px; } .rec-lista li { display:flex; gap:9px; align-items:flex-start; font-size:.86rem; line-height:1.35; } .rec-lista .ico { margin-top:2px; font-size:1.05rem; }
+  .rec-claves { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:2px 0 6px; }
+  .rec-claves div { background:var(--acento-claro); border-radius:14px; padding:10px 6px; text-align:center; }
+  .rec-claves b { display:block; font:800 1.25rem/1.1 var(--tit); color:var(--acento-osc); } .rec-claves small { display:block; font-size:.72rem; line-height:1.25; color:var(--suave); margin-top:3px; }
+  .rec-fuente { font-size:.74rem; color:var(--suave); margin:0 0 4px; text-align:center; }
+  .rec-lista li b { font-weight:700; }
   .rec-aviso { background:#ffe3cf; color:#7a3a0c; border-radius:12px; padding:9px 12px; font-size:.85rem; margin:10px 0 8px; }
   .rec-cuerpo form button { width:100%; margin-top:6px; }
   .chip.junta { box-shadow:0 0 0 2px #e0783a; }

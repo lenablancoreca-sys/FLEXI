@@ -2114,19 +2114,33 @@ httpx&gt;=0.27
 &lt;details class=&quot;recom&quot; id=&quot;recom&quot;&gt;
   &lt;summary&gt;{{ ico(&quot;idea&quot;) }}&lt;b&gt;Cómo repartir tus sesiones&lt;/b&gt;&lt;/summary&gt;
   &lt;div class=&quot;rec-cuerpo&quot;&gt;
+    &lt;div class=&quot;rec-claves&quot;&gt;
+      &lt;div&gt;&lt;b&gt;2–3&lt;/b&gt;&lt;small&gt;días por semana como mínimo&lt;/small&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;b&gt;10–30 s&lt;/b&gt;&lt;small&gt;por postura mantenida&lt;/small&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;b&gt;2–4&lt;/b&gt;&lt;small&gt;repeticiones por estiramiento&lt;/small&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;p class=&quot;rec-fuente&quot;&gt;Pautas del American College of Sports Medicine (ACSM) para adultos sanos.&lt;/p&gt;
+
+    &lt;h3&gt;Cómo repartir la semana&lt;/h3&gt;
+    &lt;ul class=&quot;rec-lista&quot;&gt;
+      &lt;li&gt;{{ ico(&quot;ok&quot;) }}&lt;span&gt;&lt;b&gt;Alterna sesión y descanso.&lt;/b&gt; Lunes, miércoles y viernes (o martes, jueves y sábado) cumplen el mínimo semanal con un día libre entre sesiones.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;&lt;b&gt;Regularidad antes que volumen.&lt;/b&gt; Es preferible practicar poco y a menudo que mucho de vez en cuando.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;&lt;b&gt;Si falla un día, muévela.&lt;/b&gt; Cámbiala a otro día de la misma semana, respetando el descanso, en vez de saltártela.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;&lt;b&gt;Misma franja horaria.&lt;/b&gt; Fijar la hora facilita convertirlo en un hábito.&lt;/span&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+
+    &lt;h3&gt;Para que cada sesión rinda&lt;/h3&gt;
+    &lt;ul class=&quot;rec-lista&quot;&gt;
+      &lt;li&gt;{{ ico(&quot;idea&quot;) }}&lt;span&gt;&lt;b&gt;Con el cuerpo templado.&lt;/b&gt; Haz 5 minutos de movimiento suave antes, o estira después de un paseo o una ducha caliente.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;ok&quot;) }}&lt;span&gt;&lt;b&gt;Hasta notar tensión, no dolor.&lt;/b&gt; La intensidad adecuada es una molestia ligera; si duele, afloja.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;&lt;b&gt;Mantén y respira.&lt;/b&gt; Sin rebotes: sostén cada postura el tiempo indicado en la sesión.&lt;/span&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+
     &lt;h3&gt;Reglas del calendario&lt;/h3&gt;
     &lt;ul class=&quot;rec-lista&quot;&gt;
-      &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;Cada sesión se queda dentro de su semana (de lunes a domingo) y en orden.&lt;/span&gt;&lt;/li&gt;
-      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;Siempre un día de descanso como mínimo entre dos sesiones: no se pueden poner en días seguidos, tampoco del domingo al lunes siguiente.&lt;/span&gt;&lt;/li&gt;
-      &lt;li&gt;{{ ico(&quot;candado&quot;) }}&lt;span&gt;No se puede colocar una sesión en un día que ya pasó ni mover una ya hecha.&lt;/span&gt;&lt;/li&gt;
-    &lt;/ul&gt;
-    &lt;h3&gt;Recomendaciones&lt;/h3&gt;
-    &lt;ul class=&quot;rec-lista&quot;&gt;
-      &lt;li&gt;{{ ico(&quot;ok&quot;) }}&lt;span&gt;El reparto ideal es lunes, miércoles y viernes (o martes, jueves y sábado).&lt;/span&gt;&lt;/li&gt;
-      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;Mejor a la misma hora: así es más fácil crear el hábito.&lt;/span&gt;&lt;/li&gt;
-      &lt;li&gt;{{ ico(&quot;idea&quot;) }}&lt;span&gt;Estira con el cuerpo templado: después de un paseo corto, una ducha caliente o 5 minutos de calentamiento.&lt;/span&gt;&lt;/li&gt;
-      &lt;li&gt;{{ ico(&quot;repetir&quot;) }}&lt;span&gt;Si un día no puedes, muévela a otro día de la misma semana en vez de saltártela.&lt;/span&gt;&lt;/li&gt;
-      &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;No dejes todas las sesiones para el final de la semana: reparte con calma.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;Cada sesión se queda dentro de su semana (lunes a domingo) y en orden.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;candado&quot;) }}&lt;span&gt;Siempre hay al menos un día de descanso entre sesiones, también del domingo al lunes siguiente.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;candado&quot;) }}&lt;span&gt;No se puede mover una sesión ya hecha ni colocarla en un día pasado.&lt;/span&gt;&lt;/li&gt;
     &lt;/ul&gt;
     &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;calendario_reorganizar&#x27;) }}&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec&quot;&gt;{{ ico(&quot;repetir&quot;) }} Reorganizar con descanso&lt;/button&gt;&lt;/form&gt;
   &lt;/div&gt;
@@ -2203,6 +2217,11 @@ httpx&gt;=0.27
   .rec-estado { font-size:.72rem; font-weight:700; border-radius:20px; padding:3px 9px; background:#c9f0dc; color:#15613c; white-space:nowrap; } .rec-estado.mal { background:#ffe3cf; color:#9a4a12; }
   .rec-cuerpo { padding:0 14px 14px; } .rec-cuerpo h3 { font-size:.9rem; margin:8px 0 6px; }
   .rec-lista { list-style:none; margin:0; padding:0; display:grid; gap:7px; } .rec-lista li { display:flex; gap:9px; align-items:flex-start; font-size:.86rem; line-height:1.35; } .rec-lista .ico { margin-top:2px; font-size:1.05rem; }
+  .rec-claves { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:2px 0 6px; }
+  .rec-claves div { background:var(--acento-claro); border-radius:14px; padding:10px 6px; text-align:center; }
+  .rec-claves b { display:block; font:800 1.25rem/1.1 var(--tit); color:var(--acento-osc); } .rec-claves small { display:block; font-size:.72rem; line-height:1.25; color:var(--suave); margin-top:3px; }
+  .rec-fuente { font-size:.74rem; color:var(--suave); margin:0 0 4px; text-align:center; }
+  .rec-lista li b { font-weight:700; }
   .rec-aviso { background:#ffe3cf; color:#7a3a0c; border-radius:12px; padding:9px 12px; font-size:.85rem; margin:10px 0 8px; }
   .rec-cuerpo form button { width:100%; margin-top:6px; }
   .chip.junta { box-shadow:0 0 0 2px #e0783a; }
