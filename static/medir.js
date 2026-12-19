@@ -290,6 +290,7 @@ window.FlexiMedir = (function () {
     var h = 0, tt = 0; for (var k in PROG) { h += PROG[k][0]; tt += PROG[k][1]; }
     var pc = Math.min(99, Math.round(100 * h / tt));
     var el = document.querySelector("#med .m-pc"); if (el) el.textContent = pc + " %";
+    var v = document.querySelector("#med[data-estado=cuenta] .m-ahora:disabled"); if (v) document.querySelector("#med .m-viva").textContent = "Preparando el detector… " + pc + " %";
   }
   // Los modelos pesan unos 30 MB: se descargan una vez y quedan guardados en el móvil (Cache Storage).
   function modeloBytes(url) {
@@ -407,13 +408,11 @@ window.FlexiMedir = (function () {
       recordar();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error("Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.");
       ver("carga");
-      var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
+      var listo = FlexiMedir._listo || (FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos));
       var camara = CAM.abrir(CAM.get());                 // la cámara se abre mientras se cargan los modelos
       camara.catch(function () {});
       listo.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
-      Promise.all([listo, camara]).then(function (r) {
-        return r[1];
-      }).then(function (s) {
+      camara.then(function (s) {                          // la cámara se ve en cuanto abre; el detector puede seguir cargando
         stream = s; video.srcObject = s;
         var frontal = CAM.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
         q(".m-vwrap").classList.toggle("trasera", !frontal); etiquetasCam();
@@ -422,14 +421,19 @@ window.FlexiMedir = (function () {
         var w = video.videoWidth || 640, hh = video.videoHeight || 480;
         var caja_ = q(".m-vwrap"), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
         var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + "px"; caja_.style.height = ancho * hh / w + "px";
-        live.width = w; live.height = hh; ver("cuenta"); vivo();
-        var n = 5; numero(n); q(".m-rec").hidden = true; q(".m-viva").textContent = ""; q(".m-prog i").style.width = "0"; q(".m-ahora").innerHTML = ico("play", "relleno") + " Empezar ya"; hablar("Colócate. Empiezo a contar.");
-        timer = setInterval(function () {
-          n--; numero(n > 0 ? n : "");
-          if (n === 3) hablar(estadoVivo === "ok" ? "Te veo bien" : (estadoVivo === "manos" ? "Te veo, pero no distingo las manos" : "No te veo bien, ajusta el móvil"));
-          if (n > 0 && n <= 3) pitar(660);
-          if (n === 0) { clearInterval(timer); arrancar(); }
-        }, 1000);
+        live.width = w; live.height = hh; ver("cuenta");
+        numero(""); q(".m-rec").hidden = true; q(".m-prog i").style.width = "0"; q(".m-ahora").innerHTML = ico("play", "relleno") + " Empezar ya";
+        var pend = true; q(".m-ahora").disabled = true; q(".m-viva").textContent = "Preparando el detector…";
+        return listo.then(function () {                    // cuando el detector está listo empieza la cuenta atrás
+          pend = false; q(".m-ahora").disabled = false; q(".m-viva").textContent = ""; vivo();
+          var n = 5; numero(n); hablar("Colócate. Empiezo a contar.");
+          timer = setInterval(function () {
+            n--; numero(n > 0 ? n : "");
+            if (n === 3) hablar(estadoVivo === "ok" ? "Te veo bien" : (estadoVivo === "manos" ? "Te veo, pero no distingo las manos" : "No te veo bien, ajusta el móvil"));
+            if (n > 0 && n <= 3) pitar(660);
+            if (n === 0) { clearInterval(timer); arrancar(); }
+          }, 1000);
+        });
       }).catch(function (e) { error("No he podido preparar la cámara o el detector. Revisa el permiso y la conexión, o elige la respuesta a mano.", e && (e.name + ": " + e.message)); });
     }
     function numero(n) { var e = q(".m-num"); e.innerHTML = n === "" ? "" : "<span>" + n + "</span>"; }

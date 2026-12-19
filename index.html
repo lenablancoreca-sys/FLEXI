@@ -2672,6 +2672,7 @@ window.FlexiMedir = (function () {
     var h = 0, tt = 0; for (var k in PROG) { h += PROG[k][0]; tt += PROG[k][1]; }
     var pc = Math.min(99, Math.round(100 * h / tt));
     var el = document.querySelector(&quot;#med .m-pc&quot;); if (el) el.textContent = pc + &quot; %&quot;;
+    var v = document.querySelector(&quot;#med[data-estado=cuenta] .m-ahora:disabled&quot;); if (v) document.querySelector(&quot;#med .m-viva&quot;).textContent = &quot;Preparando el detector… &quot; + pc + &quot; %&quot;;
   }
   // Los modelos pesan unos 30 MB: se descargan una vez y quedan guardados en el móvil (Cache Storage).
   function modeloBytes(url) {
@@ -2789,13 +2790,11 @@ window.FlexiMedir = (function () {
       recordar();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.&quot;);
       ver(&quot;carga&quot;);
-      var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
+      var listo = FlexiMedir._listo || (FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos));
       var camara = CAM.abrir(CAM.get());                 // la cámara se abre mientras se cargan los modelos
       camara.catch(function () {});
       listo.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
-      Promise.all([listo, camara]).then(function (r) {
-        return r[1];
-      }).then(function (s) {
+      camara.then(function (s) {                          // la cámara se ve en cuanto abre; el detector puede seguir cargando
         stream = s; video.srcObject = s;
         var frontal = CAM.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
         q(&quot;.m-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam();
@@ -2804,14 +2803,19 @@ window.FlexiMedir = (function () {
         var w = video.videoWidth || 640, hh = video.videoHeight || 480;
         var caja_ = q(&quot;.m-vwrap&quot;), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
         var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + &quot;px&quot;; caja_.style.height = ancho * hh / w + &quot;px&quot;;
-        live.width = w; live.height = hh; ver(&quot;cuenta&quot;); vivo();
-        var n = 5; numero(n); q(&quot;.m-rec&quot;).hidden = true; q(&quot;.m-viva&quot;).textContent = &quot;&quot;; q(&quot;.m-prog i&quot;).style.width = &quot;0&quot;; q(&quot;.m-ahora&quot;).innerHTML = ico(&quot;play&quot;, &quot;relleno&quot;) + &quot; Empezar ya&quot;; hablar(&quot;Colócate. Empiezo a contar.&quot;);
-        timer = setInterval(function () {
-          n--; numero(n &gt; 0 ? n : &quot;&quot;);
-          if (n === 3) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;Te veo, pero no distingo las manos&quot; : &quot;No te veo bien, ajusta el móvil&quot;));
-          if (n &gt; 0 &amp;&amp; n &lt;= 3) pitar(660);
-          if (n === 0) { clearInterval(timer); arrancar(); }
-        }, 1000);
+        live.width = w; live.height = hh; ver(&quot;cuenta&quot;);
+        numero(&quot;&quot;); q(&quot;.m-rec&quot;).hidden = true; q(&quot;.m-prog i&quot;).style.width = &quot;0&quot;; q(&quot;.m-ahora&quot;).innerHTML = ico(&quot;play&quot;, &quot;relleno&quot;) + &quot; Empezar ya&quot;;
+        var pend = true; q(&quot;.m-ahora&quot;).disabled = true; q(&quot;.m-viva&quot;).textContent = &quot;Preparando el detector…&quot;;
+        return listo.then(function () {                    // cuando el detector está listo empieza la cuenta atrás
+          pend = false; q(&quot;.m-ahora&quot;).disabled = false; q(&quot;.m-viva&quot;).textContent = &quot;&quot;; vivo();
+          var n = 5; numero(n); hablar(&quot;Colócate. Empiezo a contar.&quot;);
+          timer = setInterval(function () {
+            n--; numero(n &gt; 0 ? n : &quot;&quot;);
+            if (n === 3) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : (estadoVivo === &quot;manos&quot; ? &quot;Te veo, pero no distingo las manos&quot; : &quot;No te veo bien, ajusta el móvil&quot;));
+            if (n &gt; 0 &amp;&amp; n &lt;= 3) pitar(660);
+            if (n === 0) { clearInterval(timer); arrancar(); }
+          }, 1000);
+        });
       }).catch(function (e) { error(&quot;No he podido preparar la cámara o el detector. Revisa el permiso y la conexión, o elige la respuesta a mano.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
     }
     function numero(n) { var e = q(&quot;.m-num&quot;); e.innerHTML = n === &quot;&quot; ? &quot;&quot; : &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot;; }
