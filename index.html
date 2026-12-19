@@ -1621,6 +1621,11 @@ httpx&gt;=0.27
   .intro-boton { width:100%; padding:16px; font-size:1.15rem; background:var(--mango); color:#3b2a1c; font-weight:800; }
   .intro-salir { text-align:center; color:var(--suave); }
 &lt;/style&gt;
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+  // los modelos de visión se descargan ya (solo la primera vez), mientras lees esta pantalla y respondes
+  setTimeout(function () { if (window.FlexiMedir) FlexiMedir.precargar(&quot;manos_espalda&quot;); }, 300);
+&lt;/script&gt;
 {% endblock %}
 </code></pre></section>
 <section id="f9"><h2>templates/test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
@@ -1669,7 +1674,7 @@ httpx&gt;=0.27
     &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
   &lt;/div&gt;
 
-  &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector&lt;/b&gt;&lt;small&gt;La primera vez descarga unos 40 MB y puede tardar un poco.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+  &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector &lt;span class=&quot;m-pc&quot;&gt;&lt;/span&gt;&lt;/b&gt;&lt;small&gt;Solo la primera vez: descarga unos 40 MB y queda guardado en tu móvil.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
 
   &lt;div class=&quot;m-caja m-cuenta&quot;&gt;
     &lt;div class=&quot;m-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;m-live&quot;&gt;&lt;/canvas&gt;
@@ -2654,7 +2659,13 @@ window.FlexiMedir = (function () {
     return { pen: pen, avisos: avisos, filas: filas };
   }
 
-  var detectores = {};
+  var detectores = {}, PROG = {};
+  function progreso(url, hecho, total) {
+    PROG[url] = [hecho, total || hecho * 1.0001];
+    var h = 0, tt = 0; for (var k in PROG) { h += PROG[k][0]; tt += PROG[k][1]; }
+    var pc = Math.min(99, Math.round(100 * h / tt));
+    var el = document.querySelector(&quot;#med .m-pc&quot;); if (el) el.textContent = pc + &quot; %&quot;;
+  }
   // Los modelos pesan unos 30 MB: se descargan una vez y quedan guardados en el móvil (Cache Storage).
   function modeloBytes(url) {
     if (!window.caches) return Promise.resolve(null);
@@ -2663,13 +2674,26 @@ window.FlexiMedir = (function () {
         if (r) return r.arrayBuffer();
         return fetch(url).then(function (res) {
           if (!res.ok) throw new Error(&quot;modelo &quot; + res.status);
-          return c.put(url, res.clone()).catch(function () {}).then(function () { return res.arrayBuffer(); });
+          var total = +res.headers.get(&quot;content-length&quot;) || 0, hecho = 0, partes = [];
+          if (!res.body || !res.body.getReader) return res.arrayBuffer();
+          var rd = res.body.getReader();
+          var leer1 = function () {
+            return rd.read().then(function (x) {
+              if (x.done) return;
+              partes.push(x.value); hecho += x.value.length; progreso(url, hecho, total); return leer1();
+            });
+          };
+          return leer1().then(function () {
+            var blob = new Blob(partes);
+            return c.put(url, new Response(blob)).catch(function () {}).then(function () { return blob.arrayBuffer(); });
+          });
         });
       });
     }).then(function (b) { return b ? new Uint8Array(b) : null; }).catch(function () { return null; });
   }
   function cargar(conManos) {
     var clave = conManos ? &quot;pm&quot; : &quot;p&quot;;
+    if (!conManos &amp;&amp; detectores.pm) clave = &quot;pm&quot;;      // si ya están cargados pose y manos, sirve para todo
     if (!detectores[clave]) {
       detectores[clave] = import(CDN + &quot;/vision_bundle.mjs&quot;).then(function (m) {
         return m.FilesetResolver.forVisionTasks(CDN + &quot;/wasm&quot;).then(function (fs) {
@@ -2944,7 +2968,7 @@ window.FlexiMedir = (function () {
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
     precargar: function (tipo) { try { return cargar(!!TESTS[tipo].manos).catch(function () {}); } catch (e) {} },
-    util: { camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { modeloBytes: modeloBytes, camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
 </code></pre></section><section id="f_tec"><h2>static/tecnica.js</h2><pre><code>/* FLEXI · revisión de la técnica de cada ejercicio con la cámara (foto o vídeo).
    Usa MediaPipe Pose (a través de medir.js) en el propio móvil y reglas por tipo de ejercicio.

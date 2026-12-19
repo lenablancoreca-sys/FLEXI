@@ -31,4 +31,9 @@
   .intro-boton { width:100%; padding:16px; font-size:1.15rem; background:var(--mango); color:#3b2a1c; font-weight:800; }
   .intro-salir { text-align:center; color:var(--suave); }
 </style>
+<script src="{{ url_for('static', filename='medir.js') }}"></script>
+<script>
+  // los modelos de visión se descargan ya (solo la primera vez), mientras lees esta pantalla y respondes
+  setTimeout(function () { if (window.FlexiMedir) FlexiMedir.precargar("manos_espalda"); }, 300);
+</script>
 {% endblock %}

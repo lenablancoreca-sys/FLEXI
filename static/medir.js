@@ -284,7 +284,13 @@ window.FlexiMedir = (function () {
     return { pen: pen, avisos: avisos, filas: filas };
   }
 
-  var detectores = {};
+  var detectores = {}, PROG = {};
+  function progreso(url, hecho, total) {
+    PROG[url] = [hecho, total || hecho * 1.0001];
+    var h = 0, tt = 0; for (var k in PROG) { h += PROG[k][0]; tt += PROG[k][1]; }
+    var pc = Math.min(99, Math.round(100 * h / tt));
+    var el = document.querySelector("#med .m-pc"); if (el) el.textContent = pc + " %";
+  }
   // Los modelos pesan unos 30 MB: se descargan una vez y quedan guardados en el móvil (Cache Storage).
   function modeloBytes(url) {
     if (!window.caches) return Promise.resolve(null);
@@ -293,13 +299,26 @@ window.FlexiMedir = (function () {
         if (r) return r.arrayBuffer();
         return fetch(url).then(function (res) {
           if (!res.ok) throw new Error("modelo " + res.status);
-          return c.put(url, res.clone()).catch(function () {}).then(function () { return res.arrayBuffer(); });
+          var total = +res.headers.get("content-length") || 0, hecho = 0, partes = [];
+          if (!res.body || !res.body.getReader) return res.arrayBuffer();
+          var rd = res.body.getReader();
+          var leer1 = function () {
+            return rd.read().then(function (x) {
+              if (x.done) return;
+              partes.push(x.value); hecho += x.value.length; progreso(url, hecho, total); return leer1();
+            });
+          };
+          return leer1().then(function () {
+            var blob = new Blob(partes);
+            return c.put(url, new Response(blob)).catch(function () {}).then(function () { return blob.arrayBuffer(); });
+          });
         });
       });
     }).then(function (b) { return b ? new Uint8Array(b) : null; }).catch(function () { return null; });
   }
   function cargar(conManos) {
     var clave = conManos ? "pm" : "p";
+    if (!conManos && detectores.pm) clave = "pm";      // si ya están cargados pose y manos, sirve para todo
     if (!detectores[clave]) {
       detectores[clave] = import(CDN + "/vision_bundle.mjs").then(function (m) {
         return m.FilesetResolver.forVisionTasks(CDN + "/wasm").then(function (fs) {
@@ -574,5 +593,5 @@ window.FlexiMedir = (function () {
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
     precargar: function (tipo) { try { return cargar(!!TESTS[tipo].manos).catch(function () {}); } catch (e) {} },
-    util: { camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { modeloBytes: modeloBytes, camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
