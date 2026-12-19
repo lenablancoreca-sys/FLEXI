@@ -1,0 +1,70 @@
+video_id,ejercicios,corte_actual_ini,corte_actual_fin,estado,corte_recomendado_ini,corte_recomendado_fin,confianza
+6YB0pv3iv0g,Respiración diafragmática,2,9,Corte actual casi bien,3,13,alta
+YTYQo4WvJHA,Gemelo en pared,36,38,Corte actual demasiado corto,34,42,alta
+MvkFUkOjTQ8,Sóleo con rodilla flexionada,78,81,Corte actual bien,72,82,alta
+Y1IZXkdPPdw,Rodilla a la pared (movilidad de tobillo),72,78,Corte actual MAL,44,52,media
+KiTGo4L4Bgg,Flexor de cadera en zancada baja,9,13,"Corte actual correcto, mejorable",1,19,alta
+8rGskUXQZU0,Isquiotibiales tumbado con banda,11,13,"Corte actual correcto, mejorable",7,17,alta
+wY8Gd58AHl0,Figura 4 tumbada (glúteo),70,76,Corte actual dudoso,56,64,media
+NLVKUf8_Ftg,Sentado sobre los talones con cojín,246,247,"Corte actual de 1 s, muy corto",244,250,media
+QRmjqjGlIGI,Círculos articulares de hombro (CARs),33,41,Corte actual correcto,34,48,alta
+XMRuiUbMr7c,Gato-vaca,1,9,Corte actual correcto,0,14,alta
+rD2tcd0JBtA,Postura de la rana,101,103,Corte actual correcto,96,112,media
+0U_Gi19HiGo,Marcha elevando rodillas,0,5,"Corte actual correcto, mejorable",0,10,alta
+0XvKtEZ4i38,Balanceo de pierna adelante-atrás,11,14,"Corte actual correcto, mejorable",5,20,alta
+zQ6AkpvdLtw,Balanceo lateral de pierna,0,4,Corte actual correcto,0,5,media
+v_9dS-l3GWU,Puente de glúteo con pausa,85,88,"Corte actual correcto, mejorable",83,98,alta
+GkOvo99QzKg,Deslizamientos de brazos en la pared,7,13,"Corte actual correcto, mejorable",0,13,alta
+zsMOFhuuzz8,PNF de gemelo en pared,37,41,NO se corresponde con el ejercicio,28,46,media
+9cV_RBJVfgA,Círculos lentos de cuello (CARs),6,24,Corte actual correcto,6,24,alta
+UYBoHMbJsmE,PNF de pectoral en el marco,12,14,Corte actual dudoso,12,28,media
+YUYpP9VQiyE,Isométrico de isquiotibiales en rango final,172,174,Corte actual correcto pero se ve pequeño,165,190,media
+0xxhbCQyJF8,PNF de cuádriceps boca abajo,22,24,"Corte actual correcto, mejorable",8,30,alta
+NPsmtXG9v30,PNF en apertura de piernas (straddle),30,32,NO se corresponde con el ejercicio,14,38,media
+MNQCm2Hbrgw,TEST P1 seiza,303,306,TEST P1 · Corte actual a medias,305,312,alta
+FIzXoyKJNkM,TEST P5 Thomas,14,16,TEST P5 · Corte actual MAL,24,34,alta
+-zVPL8WPdaE,Círculos articulares de cadera en cuadrupedia (CARs),,,Sin corte · sirve un tramo,45,65,media
+1qlN5EXFUNo,Cuádriceps de pie con apoyo,,,Sin corte · sirve un tramo,3,11,media
+aOFdI2oTTxU,Rotación torácica en cuadrupedia,,,Sin corte · sirve un tramo,81,96,alta
+1Nmazl2nGe8,Extensión de columna en esfinge,,,Sin corte · sirve un tramo,20,50,media
+b28CkrCUUj8,Postura del niño con brazos extendidos,,,Sin corte · sirve un tramo,8,28,alta
+VK75m-l3RSY,Rotación lumbar tumbado,,,Sin corte · imagen poco clara,20,34,baja
+YAtrTy1C2Fs,Pectoral en marco de puerta,,,Sin corte · sirve casi todo,8,35,media
+6D7IfxOms1Y,Mano a mano por la espalda con toalla,,,Sin corte · sirve casi todo,2,17,alta
+g4uyCjwPJDw,Tríceps y dorsal con brazo elevado,,,Sin corte · sirve un tramo,2,12,alta
+CW3HLrEyyfs,Inclinación lateral de cuello,,,Sin corte · sirve un tramo,86,100,alta
+gRx1og2NowI,Sentadilla profunda asistida,,,Sin corte · vídeo de 4 s,0,4,media
+L6eke9am_MA,Flexión adelante de pie,,,Sin corte · sirve un tramo,42,60,media
+DqkNkG72H_k,Mariposa (aductores),,,Sin corte · sirve casi todo,3,15,alta
+6xjGh5BW-s4,Isquiotibiales sentado con una pierna,,,Sin corte · imagen oscura,1,10,baja
+NhgNGmyWy14,Rotación torácica sentado,,,Sin corte · sirve todo,1,12,alta
+BhqrrSRg1Uc,Hombro posterior con brazo cruzado,,,Sin corte · sirve un tramo,18,32,alta
+lPnKWn4wdWo,Cuádriceps boca abajo con toalla,,,Sin corte · sirve un tramo,40,70,media
+cPEYfk4TjQg,Flexión adelante sentado (sit-and-reach),,,TEST/ejercicio sit-and-reach · sin corte,130,160,alta
+r3XswaCIHaU,Sentado sobre los talones (seiza),,,Sin corte · sirve un tramo,8,24,alta
+917w2gqZwZQ,Libro abierto en decúbito lateral,,,Sin corte · sirve todo,1,12,alta
+59egCUQuNk8,Agarre de manos por la espalda,,,Sin corte · sirve un tramo,70,100,media
+N3AY7Un-YIc,Estiramiento sleeper (rotación interna de hombro),,,Sin corte · sirve un tramo,30,55,alta
+jmkHd1orkBw,Gusano (inchworm),,,Sin corte · sirve todo,1,17,alta
+ss4R2g4mFVU,Sentadilla profunda mantenida (malasana),,,Sin corte · sirve un tramo,53,70,alta
+W9d98XmJJ1Y,Isquiotibiales con pie elevado,,,Sin corte · sirve un tramo,3,25,alta
+Mwkh9MWbF04,Zancada con rotación de tronco,,,Sin corte · sirve un tramo,3,14,alta
+46phRH_09yM,Paloma (rotadores externos),,,Sin corte · sirve un tramo,96,112,media
+FCbkw3M9LrI,Flexión lateral de tronco de pie,,,Sin corte · sirve todo,1,9,alta
+wD_1Xv2xVEE,Cuádriceps y flexor de cadera en pared (couch),,,Sin corte · con subtítulos en pantalla,14,45,media
+Enz7jtRq_ik,Mantenimiento activo de pierna elevada,,,Sin corte · sirve un tramo,24,48,alta
+D6SYqIvabmI,Seiza con inclinación atrás,,,VÍDEO NO DISPONIBLE,,,alta
+HUZimFZJZWU,Transiciones 90/90 de cadera,,,Sin corte · sirve un tramo,25,50,media
+mDWiZ5QwSC0,Apertura de piernas sentado (straddle),,,Sin corte · sirve un tramo,100,130,media
+KS12J3buLTw,Sentadilla lateral (cossack),,,Sin corte · sirve casi todo,1,15,alta
+b3Mvlmk4UaA,Elevación activa de pierna recta,,,Sin corte · con cartel encima,7,28,media
+oklRXivCkwQ,Bisagra de cadera con palo,,,Sin corte · sirve un tramo,75,100,media
+8jeMsehQJK0,Sentadilla profunda con pausa,,,Sin corte · no es exactamente el ejercicio,0,13,media
+VBLWcb7ate8,PNF de isquiotibiales (contracción-relajación),,,Sin corte · sirve un tramo,40,65,media
+uxlnUCsbgio,PNF de flexor de cadera en zancada,,,Sin corte · sirve casi todo,1,17,media
+tqtSZziE4-M,PNF de aductores en mariposa,,,Sin corte · sirve un tramo,125,160,media
+wdsxep1BeMY,TEST P2 lunge,,,TEST P2 · VÍDEO NO SIRVE,,,alta
+Wk276EoK_VQ,TEST P3 sit&reach,,,TEST P3 · VÍDEO NO SIRVE,,,alta
+5y4Yd7KtcQI,TEST P4 Ely,,,TEST P4 · sirve un tramo,43,55,alta
+mrZE_3636sI,TEST P6 flexión de pie,,,TEST P6 · NO se corresponde,,,alta
+e7-naRZoC-Y,TEST P7 back scratch,,,TEST P7 · sirve un tramo,38,50,alta
