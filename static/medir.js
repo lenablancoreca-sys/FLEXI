@@ -373,7 +373,7 @@ window.FlexiMedir = (function () {
     var T = TESTS[cfg.tipo], ov = document.getElementById("med"), q = function (s) { return ov.querySelector(s); };
     var video = q("video"), live = q(".m-live"), cv = q(".m-res canvas"), stream = null, original = null, timer = null, bucle = false, ultimaLectura = 0, estadoVivo = "", fase = "", REC = null;
     var alturaIn = q(".m-altura");
-    function ver(estado) { ov.dataset.estado = estado; }
+    function ver(estado) { ov.dataset.estado = estado; var z = q(".m-zoom"); if (z) z.hidden = true; }
     function parar() { clearInterval(timer); bucle = false; fase = ""; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
     function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
@@ -389,6 +389,52 @@ window.FlexiMedir = (function () {
     etiquetasCam();
     q(".m-ahora").onclick = function () { clearInterval(timer); if (fase === "graba") terminar("manual"); else { arrancar(); } };
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
+
+
+    // Visor de la foto: pellizco / rueda para ampliar, doble toque, arrastre para moverse
+    (function () {
+      var zv = q(".m-zoom"), area = q(".m-zoom-area"), img = q(".m-zoom img"), ayuda = q(".m-zoom-ayuda"), foto = q(".m-foto");
+      var S = { s: 1, x: 0, y: 0 }, ptr = {}, ult = 0, d0 = 0, s0 = 1, mid0 = null, ultTap = 0;
+      function limitar() {
+        var W = area.clientWidth, H = area.clientHeight, iw = img.clientWidth, ih = img.clientHeight;
+        var mx = Math.max(0, (iw * S.s - W) / 2), my = Math.max(0, (ih * S.s - H) / 2);
+        S.x = Math.max(-mx, Math.min(mx, S.x)); S.y = Math.max(-my, Math.min(my, S.y));
+        if (S.s <= 1.001) { S.s = 1; S.x = S.y = 0; }
+        img.style.transform = "translate(" + S.x + "px," + S.y + "px) scale(" + S.s + ")";
+      }
+      function zoomEn(cx, cy, ns) {            // cx, cy: punto respecto al centro del área
+        ns = Math.max(1, Math.min(6, ns));
+        S.x = cx - (cx - S.x) * (ns / S.s); S.y = cy - (cy - S.y) * (ns / S.s); S.s = ns; limitar();
+      }
+      function centro(e) { var r = area.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; }
+      function abrirVisor() { if (!img.src) return; S = { s: 1, x: 0, y: 0 }; ptr = {}; limitar(); zv.hidden = false; ayuda.classList.remove("oculta"); setTimeout(function () { ayuda.classList.add("oculta"); }, 3500); }
+      function cerrarVisor() { zv.hidden = true; }
+      foto.onclick = abrirVisor; foto.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirVisor(); } };
+      q(".m-zoom-x").onclick = cerrarVisor;
+      area.addEventListener("pointerdown", function (e) {
+        area.setPointerCapture(e.pointerId); ptr[e.pointerId] = [e.clientX, e.clientY];
+        var ids = Object.keys(ptr);
+        if (ids.length === 2) { var a = ptr[ids[0]], b = ptr[ids[1]]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); s0 = S.s; }
+        else if (ids.length === 1) {
+          var ahora = Date.now(); if (ahora - ultTap < 300) { var c = centro(e); if (S.s > 1.05) { S.s = 1; S.x = S.y = 0; limitar(); } else zoomEn(c[0], c[1], 2.5); ultTap = 0; } else ultTap = ahora;
+        }
+      });
+      area.addEventListener("pointermove", function (e) {
+        if (!ptr[e.pointerId]) return;
+        var ant = ptr[e.pointerId]; ptr[e.pointerId] = [e.clientX, e.clientY];
+        var ids = Object.keys(ptr);
+        if (ids.length === 2) {
+          var a = ptr[ids[0]], b = ptr[ids[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!d0) return;
+          var r = area.getBoundingClientRect(), cx = (a[0] + b[0]) / 2 - r.left - r.width / 2, cy = (a[1] + b[1]) / 2 - r.top - r.height / 2;
+          zoomEn(cx, cy, s0 * d / d0);
+        } else if (S.s > 1) { S.x += e.clientX - ant[0]; S.y += e.clientY - ant[1]; limitar(); }
+      });
+      function soltar(e) { delete ptr[e.pointerId]; d0 = 0; }
+      area.addEventListener("pointerup", soltar); area.addEventListener("pointercancel", soltar);
+      area.addEventListener("wheel", function (e) { e.preventDefault(); var c = centro(e); zoomEn(c[0], c[1], S.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
+      window.addEventListener("resize", limitar);
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !zv.hidden) cerrarVisor(); });
+    })();
 
     function altura() { var a = parseInt(alturaIn.value, 10); return a >= 100 && a <= 230 ? a : null; }
     function recordar() {          // guarda la altura en cuanto es válida: en la cuenta y en este móvil
@@ -545,15 +591,15 @@ window.FlexiMedir = (function () {
       original = mejor.f;
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
-      var ex = [["Mejor momento", info.mejor ? "a los " + info.seg.toFixed(1) + " s" : "últimos fotogramas"], ["Fotogramas", (info.validos || buenos.length) + " medidos" + (info.movimiento ? " · con movimiento" : "")]];
-      mejor.r.extras = mejor.r.extras.concat(ex, tom.filas);
+      q(".m-zoom img").src = cv.toDataURL("image/jpeg", 0.92);      // para el visor a pantalla completa
       mostrar(mejor.r, buenos.length, res.length, luz, cal, tom.avisos);
     }
     function mostrar(r, validos, total, luz, cal, avisos) {
       var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], g = r.gauge;
       q(".m-resultado").textContent = op ? op.texto : "";
       q(".m-medida").textContent = r.texto;
-      var filas = r.extras.concat([["Calidad", cal + " · " + validos + "/" + total + " fotogramas" + (luz < 45 ? " · poca luz" : "")]]);
+      // solo lo esencial: las dos medidas principales y la fiabilidad (los detalles técnicos ya no se muestran)
+      var filas = r.extras.slice(0, 2).concat([["Fiabilidad", cal + (luz < 45 ? " · poca luz" : "")]]);
       q(".m-datos").innerHTML = filas.map(function (f, i) { return '<div' + (i === filas.length - 1 ? ' class="m-cal-fila" data-cal="' + cal + '"' : "") + "><dt>" + f[0] + "</dt><dd>" + f[1] + "</dd></div>"; }).join("");
       var span = g.max - g.min, pc = function (v) { return Math.max(0, Math.min(100, (v - g.min) / span * 100)); };
       var col = g.mejorAlto ? ["#ff6b57", "#ffb627", "#3ccf91"] : ["#3ccf91", "#ffb627", "#ff6b57"];

@@ -59,13 +59,19 @@
 
   <div class="m-caja m-analiza"><div class="m-escaneo"><img class="m-foto-prev" alt="Mejor momento"></div><p>{{ ico("ok") }} Listo. Calculando el resultado…</p></div>
 
-  <div class="m-caja m-res"><canvas></canvas><p class="m-resultado"></p><p class="m-medida"></p>
+  <div class="m-caja m-res"><div class="m-foto" role="button" tabindex="0" aria-label="Ampliar la foto"><canvas></canvas><span class="m-lupa">{{ ico("lupa") }} Toca para ampliar</span></div><p class="m-resultado"></p><p class="m-medida"></p>
     <div class="m-gauge"><div class="m-g1"></div><div class="m-g2"></div><div class="m-g3"></div><div class="m-g-marca"></div></div>
     <div class="m-g-leyenda"><span class="m-l1"></span><span class="m-l2"></span><span class="m-l3"></span></div>
     <dl class="m-datos"></dl>
     <p class="m-aviso-cal" hidden>{{ ico("alerta") }}<span></span></p>
     <button type="button" class="m-usar">{{ ico("check") }} Usar este resultado</button>
     <div class="m-res-botones"><button type="button" class="sec m-repetir">{{ ico("repetir") }} Repetir</button><button type="button" class="sec m-cam"></button></div></div>
+
+  <div class="m-zoom" hidden>
+    <div class="m-zoom-area"><img alt="Foto del mejor momento" draggable="false"></div>
+    <button type="button" class="m-zoom-x" aria-label="Cerrar">{{ ico("cerrar") }}</button>
+    <p class="m-zoom-ayuda">Pellizca o toca dos veces para ampliar · arrastra para moverte</p>
+  </div>
 
   <div class="m-caja m-err"><div class="m-aviso-ico">{{ ico("alerta") }}</div><p class="m-msg"></p><p class="m-det"></p>
     <button type="button" class="m-repetir">{{ ico("repetir") }} Intentarlo otra vez</button>
