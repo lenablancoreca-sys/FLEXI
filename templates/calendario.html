@@ -58,7 +58,7 @@
 <div class="aviso-mover" id="aviso" hidden>
   <span id="aviso-txt"></span><button type="button" class="sec" id="cancelar">Cancelar</button>
 </div>
-<div class="toast" id="toast" role="status" hidden></div>
+<div class="toast" id="toast" role="alert" hidden><button type="button" class="toast-x" id="toast-x" aria-label="Cerrar aviso">{{ ico('cerrar') }}</button><span id="toast-txt"></span></div>
 
 <style>
   .cal-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; }
@@ -105,6 +105,9 @@
   .rec-cuerpo form button { width:100%; margin-top:6px; }
   .chip.junta { box-shadow:0 0 0 2px #e0783a; }
   .aviso-mover .sec { padding:6px 12px; }
+  .toast-x { position:absolute; top:6px; right:6px; width:28px; height:28px; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.18); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .toast-x svg, .toast-x img { width:16px; height:16px; }
+  #toast-txt { display:block; padding:0 22px; }
   .toast { position:fixed; left:12px; right:12px; bottom:150px; z-index:21; background:#8a3a2f; color:#fff; border-radius:12px; padding:10px 14px; text-align:center; }
 </style>
 <script>
@@ -113,7 +116,8 @@
   var cal = document.getElementById("cal"), aviso = document.getElementById("aviso"),
       atxt = document.getElementById("aviso-txt"), toast = document.getElementById("toast");
   var sel = null;
-  function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
+  function msg(t) { document.getElementById("toast-txt").textContent = t; toast.hidden = false; }
+  document.getElementById("toast-x").addEventListener("click", function () { toast.hidden = true; });
   function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
   function sumar(f, n) { var d = new Date(f + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   var DESC = 2;                                   // días mínimos entre dos sesiones: un día de descanso en medio
@@ -166,7 +170,7 @@
   function elegir(chip) {
     var s = porId(+chip.dataset.sesion);
     if (!s || s.estado === "hecha") { msg("Las sesiones hechas no se pueden mover."); return; }
-    limpiar(); sel = s; chip.classList.add("sel"); cal.classList.add("modo");
+    limpiar(); toast.hidden = true; sel = s; chip.classList.add("sel"); cal.classList.add("modo");
     Array.prototype.forEach.call(cal.querySelectorAll(".cel"), function (c) {
       if (c.dataset.fecha === s.fecha) c.classList.add("origen");
       else if (valido(s, c.dataset.fecha)) c.classList.add("valido");

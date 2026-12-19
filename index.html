@@ -2154,7 +2154,7 @@ httpx&gt;=0.27
 &lt;div class=&quot;aviso-mover&quot; id=&quot;aviso&quot; hidden&gt;
   &lt;span id=&quot;aviso-txt&quot;&gt;&lt;/span&gt;&lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;cancelar&quot;&gt;Cancelar&lt;/button&gt;
 &lt;/div&gt;
-&lt;div class=&quot;toast&quot; id=&quot;toast&quot; role=&quot;status&quot; hidden&gt;&lt;/div&gt;
+&lt;div class=&quot;toast&quot; id=&quot;toast&quot; role=&quot;alert&quot; hidden&gt;&lt;button type=&quot;button&quot; class=&quot;toast-x&quot; id=&quot;toast-x&quot; aria-label=&quot;Cerrar aviso&quot;&gt;{{ ico(&#x27;cerrar&#x27;) }}&lt;/button&gt;&lt;span id=&quot;toast-txt&quot;&gt;&lt;/span&gt;&lt;/div&gt;
 
 &lt;style&gt;
   .cal-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; }
@@ -2201,6 +2201,9 @@ httpx&gt;=0.27
   .rec-cuerpo form button { width:100%; margin-top:6px; }
   .chip.junta { box-shadow:0 0 0 2px #e0783a; }
   .aviso-mover .sec { padding:6px 12px; }
+  .toast-x { position:absolute; top:6px; right:6px; width:28px; height:28px; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.18); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .toast-x svg, .toast-x img { width:16px; height:16px; }
+  #toast-txt { display:block; padding:0 22px; }
   .toast { position:fixed; left:12px; right:12px; bottom:150px; z-index:21; background:#8a3a2f; color:#fff; border-radius:12px; padding:10px 14px; text-align:center; }
 &lt;/style&gt;
 &lt;script&gt;
@@ -2209,7 +2212,8 @@ httpx&gt;=0.27
   var cal = document.getElementById(&quot;cal&quot;), aviso = document.getElementById(&quot;aviso&quot;),
       atxt = document.getElementById(&quot;aviso-txt&quot;), toast = document.getElementById(&quot;toast&quot;);
   var sel = null;
-  function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
+  function msg(t) { document.getElementById(&quot;toast-txt&quot;).textContent = t; toast.hidden = false; }
+  document.getElementById(&quot;toast-x&quot;).addEventListener(&quot;click&quot;, function () { toast.hidden = true; });
   function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
   function sumar(f, n) { var d = new Date(f + &quot;T12:00:00&quot;); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   var DESC = 2;                                   // días mínimos entre dos sesiones: un día de descanso en medio
@@ -2262,7 +2266,7 @@ httpx&gt;=0.27
   function elegir(chip) {
     var s = porId(+chip.dataset.sesion);
     if (!s || s.estado === &quot;hecha&quot;) { msg(&quot;Las sesiones hechas no se pueden mover.&quot;); return; }
-    limpiar(); sel = s; chip.classList.add(&quot;sel&quot;); cal.classList.add(&quot;modo&quot;);
+    limpiar(); toast.hidden = true; sel = s; chip.classList.add(&quot;sel&quot;); cal.classList.add(&quot;modo&quot;);
     Array.prototype.forEach.call(cal.querySelectorAll(&quot;.cel&quot;), function (c) {
       if (c.dataset.fecha === s.fecha) c.classList.add(&quot;origen&quot;);
       else if (valido(s, c.dataset.fecha)) c.classList.add(&quot;valido&quot;);
