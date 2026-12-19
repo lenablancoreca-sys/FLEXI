@@ -84,7 +84,7 @@
   <script>
     window.EMO = {{ emoji_mapa()|tojson }};
     window.ico = function (n, c) {
-      if (EMO.mapa[n]) return '<img class="ico emo ' + (c || '') + '" src="' + EMO.url + EMO.mapa[n] + '.svg" alt="" aria-hidden="true">';
+      if (EMO.mapa[n]) return '<img class="ico emo ' + (c || '') + '" src="' + EMO.pre + EMO.mapa[n] + EMO.suf + '" alt="" aria-hidden="true">';
       return '<svg class="ico ' + (c || '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>';
     };
   </script>

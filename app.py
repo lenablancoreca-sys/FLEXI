@@ -1,6 +1,8 @@
+import gzip
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from functools import wraps
 
@@ -12,6 +14,46 @@ from supabase import create_client
 load_dotenv()
 
 app = Flask(__name__)
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000          # estáticos en caché un año (la URL lleva versión, ver abajo)
+VERSION = (os.environ.get("RENDER_GIT_COMMIT") or str(int(time.time())))[:10]
+
+
+@app.url_defaults
+def _version_estaticos(endpoint, values):
+    """Añade ?v=<versión> a los archivos estáticos: se guardan en el móvil y solo se descargan de nuevo al desplegar."""
+    if endpoint == "static":
+        values.setdefault("v", VERSION)
+
+
+_TIPOS_COMPRIMIBLES = ("text/html", "text/css", "text/javascript", "application/javascript", "application/json", "image/svg+xml")
+
+
+@app.after_request
+def _comprimir(resp):
+    """Comprime con gzip las respuestas de texto: las páginas y los scripts pesan 3-5 veces menos."""
+    try:
+        if (resp.status_code != 200 or "gzip" not in request.headers.get("Accept-Encoding", "")
+                or "Content-Encoding" in resp.headers or (resp.mimetype or "") not in _TIPOS_COMPRIMIBLES):
+            return resp
+        resp.direct_passthrough = False
+        datos = resp.get_data()
+        if len(datos) < 600:
+            return resp
+        resp.set_data(gzip.compress(datos, 5))
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers.add("Vary", "Accept-Encoding")
+    except Exception:
+        pass
+    return resp
+
+
+_POOL = ThreadPoolExecutor(max_workers=8)
+
+
+def en_paralelo(*funciones):
+    """Lanza varias consultas independientes a la vez y devuelve sus resultados en orden."""
+    futuros = [_POOL.submit(f) for f in funciones]
+    return [f.result() for f in futuros]
 
 
 @app.template_filter("yt_embed")
@@ -61,13 +103,22 @@ def guardar_sesion(auth_session, user):
     session["nombre"] = (user.user_metadata or {}).get("nombre_usuario", user.email)
 
 
+_CLIENTES = {}
+
+
 def db():
     """Cliente de Supabase que actúa como el usuario conectado (así se aplica RLS)."""
     if time.time() > (session.get("expires_at") or 0) - 60:
         nueva = anon_client().auth.refresh_session(session["refresh_token"])
         guardar_sesion(nueva.session, nueva.user)
-    client = create_client(SUPABASE_URL, SUPABASE_KEY)
-    client.postgrest.auth(session["access_token"])
+    token = session["access_token"]
+    client = _CLIENTES.get(token)
+    if client is None:                      # crear el cliente cuesta; se reutiliza mientras el token sea el mismo
+        if len(_CLIENTES) > 64:
+            _CLIENTES.clear()
+        client = create_client(SUPABASE_URL, SUPABASE_KEY)
+        client.postgrest.auth(token)
+        _CLIENTES[token] = client
     return client
 
 
@@ -114,7 +165,8 @@ EMOJI_ICONOS = {
 
 @app.template_global()
 def emoji_mapa():
-    return {"mapa": EMOJI_ICONOS, "url": url_for("static", filename="emoji/x.svg").replace("x.svg", "")}
+    pre, suf = url_for("static", filename="emoji/XX_ID_XX.svg").split("XX_ID_XX")
+    return {"mapa": EMOJI_ICONOS, "pre": pre, "suf": suf}
 
 
 @app.template_global()
@@ -222,11 +274,14 @@ def estado_plan(c):
     if not ev or not ev.get("plan_id"):
         return res
     plan = primero(ev["planes"])
-    sesiones = (c.table("sesiones").select("*").eq("plan_id", ev["plan_id"]).order("id").execute().data)
+    uid = session["user_id"]
+    sesiones, regs, planif = en_paralelo(
+        lambda: c.table("sesiones").select("*").eq("plan_id", ev["plan_id"]).order("id").execute().data,
+        lambda: (c.table("registros_sesion").select("sesion_id, dificultad_percibida, fecha_sesion")
+                 .eq("usuario_id", uid).gte("fecha_sesion", ev["fecha_evaluacion"])
+                 .order("fecha_sesion").execute().data),
+        lambda: c.table("planificacion").select("sesion_id, fecha").eq("evaluacion_id", ev["id"]).execute().data)
     f_eval = parse_fecha(ev["fecha_evaluacion"]) or res["hoy"]
-    regs = (c.table("registros_sesion").select("sesion_id, dificultad_percibida, fecha_sesion")
-            .eq("usuario_id", session["user_id"]).gte("fecha_sesion", ev["fecha_evaluacion"])
-            .order("fecha_sesion").execute().data)
     por_sesion = {}
     for r in regs:
         por_sesion[r["sesion_id"]] = r  # el último registro manda
@@ -238,8 +293,7 @@ def estado_plan(c):
         k = cursor.get(m[0], 0)
         cursor[m[0]] = k + 1
         defecto.append(por_semana[m[0]][0][k])
-    elegidas = {x["sesion_id"]: date.fromisoformat(str(x["fecha"])[:10])
-                for x in c.table("planificacion").select("sesion_id, fecha").eq("evaluacion_id", ev["id"]).execute().data}
+    elegidas = {x["sesion_id"]: date.fromisoformat(str(x["fecha"])[:10]) for x in planif}
     hoy_ = res["hoy"]
     lista = []
     for s, f0 in zip(sesiones, defecto):

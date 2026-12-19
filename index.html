@@ -19,9 +19,11 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <p>Aplicación web de sesiones de flexibilidad (Flask + Supabase + Render). Esta página reúne el código completo de la app, archivo por archivo.</p>
 <p><a class="btn" href="https://flexi-jbyr.onrender.com">Abrir la aplicación</a></p>
 <nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a><a href="#f_fotos">templates/fotos_test.html</a><a href="#f_css">static/overlay.css</a><a href="#f_spr">templates/_sprite.html</a><a href="#f_mig">009_mediciones_test.sql</a></nav>
-<section id="f0"><h2>app.py</h2><pre><code>import os
+<section id="f0"><h2>app.py</h2><pre><code>import gzip
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from functools import wraps
 
@@ -33,6 +35,46 @@ from supabase import create_client
 load_dotenv()
 
 app = Flask(__name__)
+app.config[&quot;SEND_FILE_MAX_AGE_DEFAULT&quot;] = 31536000          # estáticos en caché un año (la URL lleva versión, ver abajo)
+VERSION = (os.environ.get(&quot;RENDER_GIT_COMMIT&quot;) or str(int(time.time())))[:10]
+
+
+@app.url_defaults
+def _version_estaticos(endpoint, values):
+    &quot;&quot;&quot;Añade ?v=&lt;versión&gt; a los archivos estáticos: se guardan en el móvil y solo se descargan de nuevo al desplegar.&quot;&quot;&quot;
+    if endpoint == &quot;static&quot;:
+        values.setdefault(&quot;v&quot;, VERSION)
+
+
+_TIPOS_COMPRIMIBLES = (&quot;text/html&quot;, &quot;text/css&quot;, &quot;text/javascript&quot;, &quot;application/javascript&quot;, &quot;application/json&quot;, &quot;image/svg+xml&quot;)
+
+
+@app.after_request
+def _comprimir(resp):
+    &quot;&quot;&quot;Comprime con gzip las respuestas de texto: las páginas y los scripts pesan 3-5 veces menos.&quot;&quot;&quot;
+    try:
+        if (resp.status_code != 200 or &quot;gzip&quot; not in request.headers.get(&quot;Accept-Encoding&quot;, &quot;&quot;)
+                or &quot;Content-Encoding&quot; in resp.headers or (resp.mimetype or &quot;&quot;) not in _TIPOS_COMPRIMIBLES):
+            return resp
+        resp.direct_passthrough = False
+        datos = resp.get_data()
+        if len(datos) &lt; 600:
+            return resp
+        resp.set_data(gzip.compress(datos, 5))
+        resp.headers[&quot;Content-Encoding&quot;] = &quot;gzip&quot;
+        resp.headers.add(&quot;Vary&quot;, &quot;Accept-Encoding&quot;)
+    except Exception:
+        pass
+    return resp
+
+
+_POOL = ThreadPoolExecutor(max_workers=8)
+
+
+def en_paralelo(*funciones):
+    &quot;&quot;&quot;Lanza varias consultas independientes a la vez y devuelve sus resultados en orden.&quot;&quot;&quot;
+    futuros = [_POOL.submit(f) for f in funciones]
+    return [f.result() for f in futuros]
 
 
 @app.template_filter(&quot;yt_embed&quot;)
@@ -82,13 +124,22 @@ def guardar_sesion(auth_session, user):
     session[&quot;nombre&quot;] = (user.user_metadata or {}).get(&quot;nombre_usuario&quot;, user.email)
 
 
+_CLIENTES = {}
+
+
 def db():
     &quot;&quot;&quot;Cliente de Supabase que actúa como el usuario conectado (así se aplica RLS).&quot;&quot;&quot;
     if time.time() &gt; (session.get(&quot;expires_at&quot;) or 0) - 60:
         nueva = anon_client().auth.refresh_session(session[&quot;refresh_token&quot;])
         guardar_sesion(nueva.session, nueva.user)
-    client = create_client(SUPABASE_URL, SUPABASE_KEY)
-    client.postgrest.auth(session[&quot;access_token&quot;])
+    token = session[&quot;access_token&quot;]
+    client = _CLIENTES.get(token)
+    if client is None:                      # crear el cliente cuesta; se reutiliza mientras el token sea el mismo
+        if len(_CLIENTES) &gt; 64:
+            _CLIENTES.clear()
+        client = create_client(SUPABASE_URL, SUPABASE_KEY)
+        client.postgrest.auth(token)
+        _CLIENTES[token] = client
     return client
 
 
@@ -135,7 +186,8 @@ EMOJI_ICONOS = {
 
 @app.template_global()
 def emoji_mapa():
-    return {&quot;mapa&quot;: EMOJI_ICONOS, &quot;url&quot;: url_for(&quot;static&quot;, filename=&quot;emoji/x.svg&quot;).replace(&quot;x.svg&quot;, &quot;&quot;)}
+    pre, suf = url_for(&quot;static&quot;, filename=&quot;emoji/XX_ID_XX.svg&quot;).split(&quot;XX_ID_XX&quot;)
+    return {&quot;mapa&quot;: EMOJI_ICONOS, &quot;pre&quot;: pre, &quot;suf&quot;: suf}
 
 
 @app.template_global()
@@ -243,11 +295,14 @@ def estado_plan(c):
     if not ev or not ev.get(&quot;plan_id&quot;):
         return res
     plan = primero(ev[&quot;planes&quot;])
-    sesiones = (c.table(&quot;sesiones&quot;).select(&quot;*&quot;).eq(&quot;plan_id&quot;, ev[&quot;plan_id&quot;]).order(&quot;id&quot;).execute().data)
+    uid = session[&quot;user_id&quot;]
+    sesiones, regs, planif = en_paralelo(
+        lambda: c.table(&quot;sesiones&quot;).select(&quot;*&quot;).eq(&quot;plan_id&quot;, ev[&quot;plan_id&quot;]).order(&quot;id&quot;).execute().data,
+        lambda: (c.table(&quot;registros_sesion&quot;).select(&quot;sesion_id, dificultad_percibida, fecha_sesion&quot;)
+                 .eq(&quot;usuario_id&quot;, uid).gte(&quot;fecha_sesion&quot;, ev[&quot;fecha_evaluacion&quot;])
+                 .order(&quot;fecha_sesion&quot;).execute().data),
+        lambda: c.table(&quot;planificacion&quot;).select(&quot;sesion_id, fecha&quot;).eq(&quot;evaluacion_id&quot;, ev[&quot;id&quot;]).execute().data)
     f_eval = parse_fecha(ev[&quot;fecha_evaluacion&quot;]) or res[&quot;hoy&quot;]
-    regs = (c.table(&quot;registros_sesion&quot;).select(&quot;sesion_id, dificultad_percibida, fecha_sesion&quot;)
-            .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;]).gte(&quot;fecha_sesion&quot;, ev[&quot;fecha_evaluacion&quot;])
-            .order(&quot;fecha_sesion&quot;).execute().data)
     por_sesion = {}
     for r in regs:
         por_sesion[r[&quot;sesion_id&quot;]] = r  # el último registro manda
@@ -259,8 +314,7 @@ def estado_plan(c):
         k = cursor.get(m[0], 0)
         cursor[m[0]] = k + 1
         defecto.append(por_semana[m[0]][0][k])
-    elegidas = {x[&quot;sesion_id&quot;]: date.fromisoformat(str(x[&quot;fecha&quot;])[:10])
-                for x in c.table(&quot;planificacion&quot;).select(&quot;sesion_id, fecha&quot;).eq(&quot;evaluacion_id&quot;, ev[&quot;id&quot;]).execute().data}
+    elegidas = {x[&quot;sesion_id&quot;]: date.fromisoformat(str(x[&quot;fecha&quot;])[:10]) for x in planif}
     hoy_ = res[&quot;hoy&quot;]
     lista = []
     for s, f0 in zip(sesiones, defecto):
@@ -1018,7 +1072,7 @@ httpx&gt;=0.27
   &lt;script&gt;
     window.EMO = {{ emoji_mapa()|tojson }};
     window.ico = function (n, c) {
-      if (EMO.mapa[n]) return &#x27;&lt;img class=&quot;ico emo &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; src=&quot;&#x27; + EMO.url + EMO.mapa[n] + &#x27;.svg&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot;&gt;&#x27;;
+      if (EMO.mapa[n]) return &#x27;&lt;img class=&quot;ico emo &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; src=&quot;&#x27; + EMO.pre + EMO.mapa[n] + EMO.suf + &#x27;&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot;&gt;&#x27;;
       return &#x27;&lt;svg class=&quot;ico &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-&#x27; + n + &#x27;&quot;/&gt;&lt;/svg&gt;&#x27;;
     };
   &lt;/script&gt;
@@ -2089,12 +2143,12 @@ httpx&gt;=0.27
     var s = sel, chip = cal.querySelector(&#x27;.chip[data-sesion=&quot;&#x27; + s.id + &#x27;&quot;]&#x27;), cel = cal.querySelector(&#x27;.cel[data-fecha=&quot;&#x27; + fecha + &#x27;&quot;]&#x27;);
     var antes = s.fecha, padre = chip &amp;&amp; chip.parentNode;
     if (chip &amp;&amp; cel) { (cel.querySelector(&quot;.chips&quot;) || cel).appendChild(chip); s.fecha = fecha; }   // se ve al instante
-    limpiar(); msg(&quot;Guardando…&quot;);
+    limpiar();
     var fd = new FormData(); fd.append(&quot;sesion_id&quot;, s.id); fd.append(&quot;fecha&quot;, fecha);
     fetch(&quot;{{ url_for(&#x27;calendario_mover&#x27;) }}&quot;, { method: &quot;POST&quot;, body: fd, credentials: &quot;same-origin&quot; })
       .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
       .then(function (x) {
-        if (x[0] &amp;&amp; x[1].ok) { if (x[1].cambios &amp;&amp; colocar(x[1].cambios)) { msg(&quot;Guardado&quot;); } else location.reload(); }
+        if (x[0] &amp;&amp; x[1].ok) { if (!(x[1].cambios &amp;&amp; colocar(x[1].cambios))) location.reload(); }
         else { msg(x[1].error || &quot;No se pudo mover.&quot;); if (chip &amp;&amp; padre) { padre.appendChild(chip); s.fecha = antes; } }
       })
       .catch(function () { msg(&quot;No se pudo guardar. Revisa tu conexión.&quot;); if (chip &amp;&amp; padre) { padre.appendChild(chip); s.fecha = antes; } });

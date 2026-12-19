@@ -123,12 +123,12 @@
     var s = sel, chip = cal.querySelector('.chip[data-sesion="' + s.id + '"]'), cel = cal.querySelector('.cel[data-fecha="' + fecha + '"]');
     var antes = s.fecha, padre = chip && chip.parentNode;
     if (chip && cel) { (cel.querySelector(".chips") || cel).appendChild(chip); s.fecha = fecha; }   // se ve al instante
-    limpiar(); msg("Guardando…");
+    limpiar();
     var fd = new FormData(); fd.append("sesion_id", s.id); fd.append("fecha", fecha);
     fetch("{{ url_for('calendario_mover') }}", { method: "POST", body: fd, credentials: "same-origin" })
       .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
       .then(function (x) {
-        if (x[0] && x[1].ok) { if (x[1].cambios && colocar(x[1].cambios)) { msg("Guardado"); } else location.reload(); }
+        if (x[0] && x[1].ok) { if (!(x[1].cambios && colocar(x[1].cambios))) location.reload(); }
         else { msg(x[1].error || "No se pudo mover."); if (chip && padre) { padre.appendChild(chip); s.fecha = antes; } }
       })
       .catch(function () { msg("No se pudo guardar. Revisa tu conexión."); if (chip && padre) { padre.appendChild(chip); s.fecha = antes; } });
