@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e7c86">
   <title>{% block titulo %}FLEXI{% endblock %}</title>
+  <link rel="preconnect" href="https://www.youtube-nocookie.com">
+  <link rel="preconnect" href="https://www.youtube.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
@@ -63,8 +65,12 @@
     .mediabox.solo { grid-template-rows:minmax(0,1fr); }
     .celda { container-type:size; min-height:0; display:flex; align-items:center; justify-content:center; }
     .video { position:relative; aspect-ratio:16/9; width:min(100cqw, 100cqh * 1.7778); border-radius:10px; overflow:hidden; background:#000; }
-    /* El reproductor se amplía y se recorta para ocultar el título de YouTube y la barra roja inferior; el toque no llega al reproductor. */
-    .video iframe { position:absolute; left:-15%; top:-15%; width:130%; height:130%; border:0; pointer-events:none; }
+    /* El iframe es el doble de alto que el recuadro: el vídeo queda centrado (con bandas negras dentro del iframe) y el título y la barra roja de YouTube, que van en los bordes del iframe, quedan fuera del recuadro. */
+    .video iframe { position:absolute; left:0; top:-50%; width:100%; height:200%; border:0; pointer-events:none; }
+    .video .yt-vel { position:absolute; inset:0; z-index:2; background:#000; display:grid; place-items:center; transition:opacity .25s; }
+    .video .yt-vel::after { content:""; width:26px; height:26px; border-radius:50%; border:3px solid rgba(255,255,255,.25); border-top-color:#fff; animation:ytg .8s linear infinite; }
+    .video.listo .yt-vel { opacity:0; pointer-events:none; }
+    @keyframes ytg { to { transform:rotate(360deg); } }
     img.media { max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
 
     /* ---- barra inferior ---- */

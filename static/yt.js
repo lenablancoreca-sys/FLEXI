@@ -1,5 +1,7 @@
 /* FLEXI · repite en bucle solo el tramo indicado de cada vídeo de YouTube (inicio/fin en segundos). */
 (function () {
+  // Si la API tarda, se destapa el vídeo igualmente pasados unos segundos.
+  setTimeout(function () { [].forEach.call(document.querySelectorAll(".video"), function (c) { c.classList.add("listo"); }); }, 6000);
   var marcos = [].slice.call(document.querySelectorAll("iframe.yt"));
   if (!marcos.length) return;
   var players = [];
@@ -9,6 +11,7 @@
       if (isNaN(ini)) ini = 0;
       var P = new YT.Player(f, { events: { onReady: function (e) { e.target.mute(); e.target.playVideo(); },
         onStateChange: function (e) {
+          if (e.data === YT.PlayerState.PLAYING) { var c = f.parentNode; setTimeout(function () { c.classList.add("listo"); }, 250); }
           if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ini, true); e.target.playVideo(); }
           if (e.data === YT.PlayerState.PAUSED && !document.hidden) e.target.playVideo();   // sin barra ni botón de pausa
         } } });
