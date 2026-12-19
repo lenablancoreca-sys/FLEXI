@@ -78,7 +78,7 @@
       return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector("span").textContent };
     });
     FlexiMedir.iniciar({ tipo: "{{ medir }}", opciones: ops, altura: {{ altura or 'null' }},
-      guardarAltura: function (cm) { var f = new FormData(); f.append("altura", cm); fetch("{{ url_for('guardar_altura') }}", { method: "POST", body: f, credentials: "same-origin" }); },
+      guardarAltura: function (cm) { var f = new FormData(); f.append("altura", cm); fetch("{{ url_for('guardar_altura') }}", { method: "POST", body: f, credentials: "same-origin", keepalive: true }); },
       guardar: function (blob, m) {
         if (!blob) return Promise.resolve();
         var f = new FormData(); f.append("pregunta_id", "{{ pregunta_id }}"); f.append("archivo", blob, "test.jpg");

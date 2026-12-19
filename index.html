@@ -1703,7 +1703,7 @@ httpx&gt;=0.27
       return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector(&quot;span&quot;).textContent };
     });
     FlexiMedir.iniciar({ tipo: &quot;{{ medir }}&quot;, opciones: ops, altura: {{ altura or &#x27;null&#x27; }},
-      guardarAltura: function (cm) { var f = new FormData(); f.append(&quot;altura&quot;, cm); fetch(&quot;{{ url_for(&#x27;guardar_altura&#x27;) }}&quot;, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }); },
+      guardarAltura: function (cm) { var f = new FormData(); f.append(&quot;altura&quot;, cm); fetch(&quot;{{ url_for(&#x27;guardar_altura&#x27;) }}&quot;, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot;, keepalive: true }); },
       guardar: function (blob, m) {
         if (!blob) return Promise.resolve();
         var f = new FormData(); f.append(&quot;pregunta_id&quot;, &quot;{{ pregunta_id }}&quot;); f.append(&quot;archivo&quot;, blob, &quot;test.jpg&quot;);
@@ -2652,6 +2652,7 @@ window.FlexiMedir = (function () {
     return { pen: pen, avisos: avisos, filas: filas };
   }
 
+  var detectores = {};
   function cargar(conManos) {
     var clave = conManos ? &quot;pm&quot; : &quot;p&quot;;
     if (!detectores[clave]) {
@@ -2708,7 +2709,7 @@ window.FlexiMedir = (function () {
     function parar() { clearInterval(timer); bucle = false; fase = &quot;&quot;; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
     function error(msg, det) { parar(); q(&quot;.m-msg&quot;).textContent = msg; q(&quot;.m-det&quot;).textContent = det ? &quot;Detalle técnico: &quot; + det : &quot;&quot;; ver(&quot;error&quot;); }
-    q(&quot;.m-pasos&quot;).innerHTML = T.pasos.split(/(?&lt;=\.)\s+/).filter(Boolean).map(function (s) { return &quot;&lt;li&gt;&quot; + esc(s) + &quot;&lt;/li&gt;&quot;; }).join(&quot;&quot;); if (cfg.altura) alturaIn.value = cfg.altura; ver(&quot;intro&quot;); ov.hidden = false;
+    q(&quot;.m-pasos&quot;).innerHTML = T.pasos.split(/(?&lt;=\.)\s+/).filter(Boolean).map(function (s) { return &quot;&lt;li&gt;&quot; + esc(s) + &quot;&lt;/li&gt;&quot;; }).join(&quot;&quot;); var LS = &quot;flexi_altura&quot;, gu = null; cfg._ok = !!cfg.altura; try { gu = parseInt(localStorage.getItem(LS), 10); } catch (e) {} if (!cfg.altura &amp;&amp; gu &gt;= 100 &amp;&amp; gu &lt;= 230) cfg.altura = gu; if (cfg.altura) alturaIn.value = cfg.altura; ver(&quot;intro&quot;); ov.hidden = false;
     q(&quot;.m-cerrar&quot;).onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-mano&quot;), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-repetir&quot;), function (b) { b.onclick = empezar; });
@@ -2722,6 +2723,13 @@ window.FlexiMedir = (function () {
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
 
     function altura() { var a = parseInt(alturaIn.value, 10); return a &gt;= 100 &amp;&amp; a &lt;= 230 ? a : null; }
+    function recordar() {          // guarda la altura en cuanto es válida: en la cuenta y en este móvil
+      var h = altura(); if (!h || h === cfg.altura &amp;&amp; cfg._ok) return;
+      cfg.altura = h; cfg._ok = true;
+      try { localStorage.setItem(LS, h); } catch (e) {}
+      try { cfg.guardarAltura(h); } catch (e) {}
+    }
+    alturaIn.addEventListener(&quot;change&quot;, recordar); alturaIn.addEventListener(&quot;blur&quot;, recordar);
 
     function empezar() {
       activarInclinacion();
@@ -2729,7 +2737,7 @@ window.FlexiMedir = (function () {
       var h = altura();
       if (!h) { ver(&quot;intro&quot;); alturaIn.focus(); q(&quot;.m-alt-aviso&quot;).hidden = false; return; }
       q(&quot;.m-alt-aviso&quot;).hidden = true;
-      if (h !== cfg.altura) { cfg.altura = h; try { cfg.guardarAltura(h); } catch (e) {} }
+      recordar();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.&quot;);
       ver(&quot;carga&quot;);
       var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);

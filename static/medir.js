@@ -284,6 +284,7 @@ window.FlexiMedir = (function () {
     return { pen: pen, avisos: avisos, filas: filas };
   }
 
+  var detectores = {};
   function cargar(conManos) {
     var clave = conManos ? "pm" : "p";
     if (!detectores[clave]) {
@@ -340,7 +341,7 @@ window.FlexiMedir = (function () {
     function parar() { clearInterval(timer); bucle = false; fase = ""; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
     function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
-    q(".m-pasos").innerHTML = T.pasos.split(/(?<=\.)\s+/).filter(Boolean).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join(""); if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
+    q(".m-pasos").innerHTML = T.pasos.split(/(?<=\.)\s+/).filter(Boolean).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join(""); var LS = "flexi_altura", gu = null; cfg._ok = !!cfg.altura; try { gu = parseInt(localStorage.getItem(LS), 10); } catch (e) {} if (!cfg.altura && gu >= 100 && gu <= 230) cfg.altura = gu; if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
     q(".m-cerrar").onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(".m-mano"), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(".m-repetir"), function (b) { b.onclick = empezar; });
@@ -354,6 +355,13 @@ window.FlexiMedir = (function () {
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
 
     function altura() { var a = parseInt(alturaIn.value, 10); return a >= 100 && a <= 230 ? a : null; }
+    function recordar() {          // guarda la altura en cuanto es válida: en la cuenta y en este móvil
+      var h = altura(); if (!h || h === cfg.altura && cfg._ok) return;
+      cfg.altura = h; cfg._ok = true;
+      try { localStorage.setItem(LS, h); } catch (e) {}
+      try { cfg.guardarAltura(h); } catch (e) {}
+    }
+    alturaIn.addEventListener("change", recordar); alturaIn.addEventListener("blur", recordar);
 
     function empezar() {
       activarInclinacion();
@@ -361,7 +369,7 @@ window.FlexiMedir = (function () {
       var h = altura();
       if (!h) { ver("intro"); alturaIn.focus(); q(".m-alt-aviso").hidden = false; return; }
       q(".m-alt-aviso").hidden = true;
-      if (h !== cfg.altura) { cfg.altura = h; try { cfg.guardarAltura(h); } catch (e) {} }
+      recordar();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error("Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.");
       ver("carga");
       var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
