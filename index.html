@@ -87,7 +87,7 @@ def yt_embed(url, inicio=None, fin=None):
         return None
     # Reproducción automática (sin sonido, así lo permiten los navegadores) y en bucle del tramo.
     q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;, &quot;autoplay=1&quot;, &quot;mute=1&quot;, &quot;loop=1&quot;, &quot;playsinline=1&quot;,
-         &quot;controls=0&quot;, &quot;disablekb=1&quot;, &quot;iv_load_policy=3&quot;, &quot;playlist=%s&quot; % m.group(1)]
+         &quot;controls=0&quot;, &quot;disablekb=1&quot;, &quot;iv_load_policy=3&quot;, &quot;fs=0&quot;, &quot;enablejsapi=1&quot;, &quot;playlist=%s&quot; % m.group(1)]
     if inicio is not None:
         q.append(&quot;start=%d&quot; % int(inicio))
     if fin is not None:
@@ -1135,7 +1135,8 @@ httpx&gt;=0.27
     .mediabox.solo { grid-template-rows:minmax(0,1fr); }
     .celda { container-type:size; min-height:0; display:flex; align-items:center; justify-content:center; }
     .video { position:relative; aspect-ratio:16/9; width:min(100cqw, 100cqh * 1.7778); border-radius:10px; overflow:hidden; background:#000; }
-    .video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+    /* El reproductor se amplía y se recorta para ocultar el título de YouTube y la barra roja inferior; el toque no llega al reproductor. */
+    .video iframe { position:absolute; left:-15%; top:-15%; width:130%; height:130%; border:0; pointer-events:none; }
     img.media { max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
 
     /* ---- barra inferior ---- */
@@ -1172,6 +1173,7 @@ httpx&gt;=0.27
     {% block contenido %}{% endblock %}
   &lt;/main&gt;
   {% block nav %}{% endblock %}
+&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;yt.js&#x27;) }}&quot; defer&gt;&lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;
 </code></pre></section>
@@ -1194,7 +1196,7 @@ httpx&gt;=0.27
 {% if emb or foto %}
 &lt;div class=&quot;mediabox{% if not (emb and foto) %} solo{% endif %}&quot;&gt;
   {% if emb %}
-  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;iframe src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; loading=&quot;lazy&quot; allow=&quot;autoplay; encrypted-media; picture-in-picture&quot; allowfullscreen referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;iframe class=&quot;yt&quot; data-ini=&quot;{{ ini if ini is not none else &#x27;&#x27; }}&quot; data-fin=&quot;{{ fin if fin is not none else &#x27;&#x27; }}&quot; tabindex=&quot;-1&quot; src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; loading=&quot;lazy&quot; allow=&quot;autoplay; encrypted-media; picture-in-picture&quot; referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
   {% endif %}
   {% if foto %}
   &lt;div class=&quot;celda&quot;&gt;&lt;img class=&quot;media&quot; src=&quot;{{ foto }}&quot; alt=&quot;Cómo hacer: {{ alt }} (posición inicial y final)&quot; loading=&quot;lazy&quot; onerror=&quot;this.parentNode.remove()&quot;&gt;&lt;/div&gt;
@@ -4321,6 +4323,37 @@ window.FlexiVisor = (function () {
   }
 
   return { abrir: abrir, sincronizar: sincronizar, arreglarDuracion: arreglarDuracion, dibujar: dibujar, muestrear: muestrear, codificar: codificar, decodificar: decodificar, desdeMarcos: desdeMarcos };
+})();
+</code></pre></section>
+<section id="static-yt-js"><h2>static/yt.js</h2><pre><code>/* FLEXI · repite en bucle solo el tramo indicado de cada vídeo de YouTube (inicio/fin en segundos). */
+(function () {
+  var marcos = [].slice.call(document.querySelectorAll(&quot;iframe.yt&quot;));
+  if (!marcos.length) return;
+  var players = [];
+  function crear() {
+    marcos.forEach(function (f) {
+      var ini = parseFloat(f.dataset.ini), fin = parseFloat(f.dataset.fin);
+      if (isNaN(ini)) ini = 0;
+      var P = new YT.Player(f, { events: { onReady: function (e) { e.target.mute(); e.target.playVideo(); },
+        onStateChange: function (e) {
+          if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ini, true); e.target.playVideo(); }
+          if (e.data === YT.PlayerState.PAUSED &amp;&amp; !document.hidden) e.target.playVideo();   // sin barra ni botón de pausa
+        } } });
+      players.push({ p: P, ini: ini, fin: fin });
+    });
+    setInterval(function () {
+      players.forEach(function (x) {
+        try {
+          if (!x.p.getCurrentTime) return;
+          var t = x.p.getCurrentTime();
+          if (!isNaN(x.fin) &amp;&amp; t &gt;= x.fin - 0.15) x.p.seekTo(x.ini, true);
+          else if (t &lt; x.ini - 0.5) x.p.seekTo(x.ini, true);
+        } catch (e) {}
+      });
+    }, 120);
+  }
+  window.onYouTubeIframeAPIReady = crear;
+  var s = document.createElement(&quot;script&quot;); s.src = &quot;https://www.youtube.com/iframe_api&quot;; document.head.appendChild(s);
 })();
 </code></pre></section></body>
 </html>
