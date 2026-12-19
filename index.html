@@ -195,7 +195,7 @@ def ico(nombre, clase=&quot;&quot;):
     &quot;&quot;&quot;Icono: emoticono a color (static/emoji) o, para flechas/cerrar/check, icono de línea del sprite.&quot;&quot;&quot;
     from markupsafe import Markup, escape
     if nombre in EMOJI_ICONOS:
-        return Markup(&#x27;&lt;img class=&quot;ico emo %s&quot; src=&quot;%s&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot;&gt;&#x27; % (
+        return Markup(&#x27;&lt;img class=&quot;ico emo %s&quot; src=&quot;%s&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot; draggable=&quot;false&quot;&gt;&#x27; % (
             escape(clase), url_for(&quot;static&quot;, filename=&quot;emoji/%s.svg&quot; % EMOJI_ICONOS[nombre])))
     return Markup(&#x27;&lt;svg class=&quot;ico %s&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-%s&quot;/&gt;&lt;/svg&gt;&#x27; % (escape(clase), escape(nombre)))
 
@@ -1067,12 +1067,12 @@ httpx&gt;=0.27
     .ico { width:1.15em; height:1.15em; flex:none; vertical-align:-.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .cara-1, .cara-2 { color:#2e9e6a; } .cara-3 { color:#c78a00; } .cara-4 { color:#e0783a; } .cara-5 { color:#e0483a; }
     .ico.relleno { fill:currentColor; stroke:none; }
-    img.ico { object-fit:contain; vertical-align:-.2em; }
+    img.ico { object-fit:contain; vertical-align:-.2em; pointer-events:none; -webkit-user-drag:none; user-select:none; }
   &lt;/style&gt;
   &lt;script&gt;
     window.EMO = {{ emoji_mapa()|tojson }};
     window.ico = function (n, c) {
-      if (EMO.mapa[n]) return &#x27;&lt;img class=&quot;ico emo &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; src=&quot;&#x27; + EMO.pre + EMO.mapa[n] + EMO.suf + &#x27;&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot;&gt;&#x27;;
+      if (EMO.mapa[n]) return &#x27;&lt;img class=&quot;ico emo &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; src=&quot;&#x27; + EMO.pre + EMO.mapa[n] + EMO.suf + &#x27;&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot; draggable=&quot;false&quot;&gt;&#x27;;
       return &#x27;&lt;svg class=&quot;ico &#x27; + (c || &#x27;&#x27;) + &#x27;&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-&#x27; + n + &#x27;&quot;/&gt;&lt;/svg&gt;&#x27;;
     };
   &lt;/script&gt;

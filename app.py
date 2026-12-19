@@ -174,7 +174,7 @@ def ico(nombre, clase=""):
     """Icono: emoticono a color (static/emoji) o, para flechas/cerrar/check, icono de línea del sprite."""
     from markupsafe import Markup, escape
     if nombre in EMOJI_ICONOS:
-        return Markup('<img class="ico emo %s" src="%s" alt="" aria-hidden="true">' % (
+        return Markup('<img class="ico emo %s" src="%s" alt="" aria-hidden="true" draggable="false">' % (
             escape(clase), url_for("static", filename="emoji/%s.svg" % EMOJI_ICONOS[nombre])))
     return Markup('<svg class="ico %s" aria-hidden="true"><use href="#i-%s"/></svg>' % (escape(clase), escape(nombre)))
 
