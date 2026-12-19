@@ -2112,7 +2112,7 @@ httpx&gt;=0.27
 &lt;/div&gt;
 
 &lt;details class=&quot;recom&quot; id=&quot;recom&quot;&gt;
-  &lt;summary&gt;{{ ico(&quot;idea&quot;) }}&lt;b&gt;Cómo repartir tus sesiones&lt;/b&gt;&lt;span class=&quot;rec-estado&quot; id=&quot;rec-estado&quot;&gt;&lt;/span&gt;&lt;/summary&gt;
+  &lt;summary&gt;{{ ico(&quot;idea&quot;) }}&lt;b&gt;Cómo repartir tus sesiones&lt;/b&gt;&lt;/summary&gt;
   &lt;div class=&quot;rec-cuerpo&quot;&gt;
     &lt;h3&gt;Reglas del calendario&lt;/h3&gt;
     &lt;ul class=&quot;rec-lista&quot;&gt;
@@ -2128,7 +2128,6 @@ httpx&gt;=0.27
       &lt;li&gt;{{ ico(&quot;repetir&quot;) }}&lt;span&gt;Si un día no puedes, muévela a otro día de la misma semana en vez de saltártela.&lt;/span&gt;&lt;/li&gt;
       &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;No dejes todas las sesiones para el final de la semana: reparte con calma.&lt;/span&gt;&lt;/li&gt;
     &lt;/ul&gt;
-    &lt;p class=&quot;rec-aviso&quot; id=&quot;rec-aviso&quot; hidden&gt;&lt;/p&gt;
     &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;calendario_reorganizar&#x27;) }}&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec&quot;&gt;{{ ico(&quot;repetir&quot;) }} Reorganizar con descanso&lt;/button&gt;&lt;/form&gt;
   &lt;/div&gt;
 &lt;/details&gt;
@@ -2254,17 +2253,7 @@ httpx&gt;=0.27
     return { error: nuevas ? &quot;Ese día deja &quot; + nombre(nuevas[0][0]) + &quot; y &quot; + nombre(nuevas[0][1]) + &quot; en días seguidos. Deja al menos un día de descanso entre sesiones.&quot; : &quot;No caben las demás sesiones de la semana después de ese día.&quot; };
   }
   function valido(s, f) { return !!calcular(s, f).cambios; }
-  function revisar() {                            // avisos del reparto actual: fichas marcadas y estado del panel
-    var par = juntas(fechasActuales()), ids = {};
-    par.forEach(function (p) { ids[p[0]] = ids[p[1]] = true; });
-    Array.prototype.forEach.call(cal.querySelectorAll(&quot;.chip&quot;), function (c) { c.classList.toggle(&quot;junta&quot;, !!ids[+c.dataset.sesion]); });
-    var est = document.getElementById(&quot;rec-estado&quot;), av = document.getElementById(&quot;rec-aviso&quot;);
-    est.textContent = par.length ? (par.length === 1 ? &quot;1 pareja seguida&quot; : par.length + &quot; parejas seguidas&quot;) : &quot;Con descanso&quot;;
-    est.classList.toggle(&quot;mal&quot;, !!par.length);
-    av.hidden = !par.length;
-    if (par.length) av.textContent = &quot;Hay sesiones en días seguidos: &quot; + par.map(function (p) { return nombre(p[0]) + &quot; y &quot; + nombre(p[1]); }).join(&quot;, &quot;) + &quot;. Muévelas para dejar un día de descanso o pulsa «Reorganizar con descanso».&quot;;
-    return par.length;
-  }
+  function revisar() { return 0; }                 // sin avisos de parejas seguidas: el panel solo informa
   function limpiar() {
     sel = null; cal.classList.remove(&quot;modo&quot;); aviso.hidden = true;
     Array.prototype.forEach.call(cal.querySelectorAll(&quot;.cel&quot;), function (c) { c.classList.remove(&quot;valido&quot;, &quot;origen&quot;); });
@@ -2313,7 +2302,6 @@ httpx&gt;=0.27
   });
   cal.addEventListener(&quot;keydown&quot;, function (e) { if ((e.key === &quot;Enter&quot; || e.key === &quot; &quot;) &amp;&amp; e.target.classList.contains(&quot;cel&quot;)) { e.preventDefault(); e.target.click(); } });
   document.getElementById(&quot;cancelar&quot;).onclick = limpiar;
-  if (revisar()) document.getElementById(&quot;recom&quot;).open = true;
 
   // Arrastrar y soltar (ratón y táctil): se mueve un poco y empieza el arrastre; si no, vale el toque.
   var arr = null, ignorarClick = false;
