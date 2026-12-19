@@ -56,6 +56,12 @@ def en_paralelo(*funciones):
     return [f.result() for f in futuros]
 
 
+@app.template_filter("yt_id")
+def yt_id(url):
+    m = re.search(r"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})", url or "")
+    return m.group(1) if m else None
+
+
 @app.template_filter("yt_embed")
 def yt_embed(url, inicio=None, fin=None):
     """Convierte un enlace de YouTube en la URL para incrustarlo, con inicio/fin en segundos."""
