@@ -27,12 +27,57 @@ window.FlexiMedir = (function () {
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
   }
   var sgn = function (v) { return v < 0 ? -1 : 1; };
+
+  /* ---------- suavizado temporal (filtro One Euro) ----------
+     Quita el temblor de los puntos entre fotogramas sin retrasar los movimientos rápidos:
+     con poco movimiento filtra mucho; al moverte, el filtro se abre. */
+  function OneEuro(minc, beta) { this.minc = minc; this.beta = beta; this.x = null; this.dx = 0; this.t = null; }
+  OneEuro.prototype.f = function (v, t) {
+    if (this.t === null) { this.x = v; this.t = t; return v; }
+    var dt = Math.max(1e-3, (t - this.t) / 1000), a = function (c) { return 1 / (1 + (1 / (2 * Math.PI * c)) / dt); };
+    this.dx += a(1) * ((v - this.x) / dt - this.dx);
+    this.x += a(this.minc + this.beta * Math.abs(this.dx)) * (v - this.x); this.t = t; return this.x;
+  };
+  function Suavizador() { this.f = {}; }
+  Suavizador.prototype.uno = function (clave, v, t) { var f = this.f[clave] || (this.f[clave] = new OneEuro(1.0, 8)); return f.f(v, t); };
+  Suavizador.prototype.datos = function (d, t) {         // -> copia de {pose, manos} con los puntos suavizados
+    var s = this, pose = d.pose && d.pose.map(function (p, i) { return { x: s.uno("p" + i + "x", p.x, t), y: s.uno("p" + i + "y", p.y, t), z: p.z, visibility: p.visibility }; });
+    var manos = (d.manos || []).slice().sort(function (a, b) { return a[0].x - b[0].x; }).map(function (mano, h) {   // identidad estable: de izquierda a derecha
+      return mano.map(function (p, j) { return { x: s.uno("h" + h + "_" + j + "x", p.x, t), y: s.uno("h" + h + "_" + j + "y", p.y, t), z: p.z }; });
+    });
+    return { pose: pose, manos: manos };
+  };
+
+  /* ---------- inclinación del móvil (acelerómetro): la cámara debe mirar en horizontal ----------
+     Si el móvil está inclinado hacia arriba o abajo, las distancias verticales salen deformadas. */
+  var INCL = { v: null, activo: false };
+  function activarInclinacion() {
+    if (INCL.activo) return Promise.resolve(true);
+    return new Promise(function (ok) {
+      try {
+        if (typeof DeviceMotionEvent === "undefined") return ok(false);
+        var poner = function () {
+          window.addEventListener("devicemotion", function (e) {
+            var g = e.accelerationIncludingGravity; if (!g || g.z == null) return;
+            var n = Math.hypot(g.x, g.y, g.z); if (n < 5) return;
+            INCL.v = Math.abs(Math.asin(Math.max(-1, Math.min(1, g.z / n))) * 180 / Math.PI);
+          });
+          INCL.activo = true; ok(true);
+        };
+        if (DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().then(function (s) { s === "granted" ? poner() : ok(false); }, function () { ok(false); });
+        else poner();
+      } catch (e) { ok(false); }
+    });
+  }
+  function inclinacion_movil() { return FlexiMedir._incl ? FlexiMedir._incl() : INCL.v; }
+
   var F1 = function (v) { return v.toFixed(1); };
 
   /* Cada test define: pasos (instrucciones), req (grupos de puntos que deben verse), manos (usa detector de manos),
      gauge (rango, cortes y textos) y ev(ctx) -> {puntos, valor, texto, extras, postura}. */
   var TESTS = {
     rodillas_talones: {
+      perfil: true,
       pasos: "Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición.",
       req: [[23, 24], [25, 26], [27, 28]], sd: 0.06,
       gauge: { min: 0, max: 1.4, cortes: [0.55, 0.9], mejorAlto: false, textos: ["Sobre los talones", "Cerca", "Lejos"] },
@@ -45,6 +90,7 @@ window.FlexiMedir = (function () {
       }
     },
     lunge: {
+      perfil: true,
       pasos: "Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén la mejor posición unos segundos.",
       req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
       gauge: { min: -5, max: 18, cortes: [4, 10], mejorAlto: true, textos: ["Lejos", "Me aproximo", "Toco la pared"] },
@@ -66,6 +112,7 @@ window.FlexiMedir = (function () {
       }
     },
     sit_reach: {
+      perfil: true,
       pasos: "Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la mejor posición unos segundos.",
       req: [[11, 12], [23, 24], [25, 26], [27, 28]], sd: 0.08,
       gauge: { min: 0, max: 1.2, cortes: [0.2, 0.95], mejorAlto: true, textos: ["No paso rodillas", "Entre rodillas y pies", "Toco los pies"] },
@@ -83,6 +130,7 @@ window.FlexiMedir = (function () {
       }
     },
     ely: {
+      perfil: true,
       pasos: "Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén la mejor posición unos segundos.",
       req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
       gauge: { min: 0, max: 1.6, cortes: [0.6, 1.0], mejorAlto: false, textos: ["Toco el glúteo", "Cerca", "No llego"] },
@@ -102,6 +150,7 @@ window.FlexiMedir = (function () {
       }
     },
     thomas: {
+      perfil: true,
       pasos: "Apoya el móvil a unos 2 m, en horizontal. Túmbate de perfil en el borde de una cama o mesa, lleva las rodillas al pecho y extiende una pierna dejando el muslo apoyado. Agarra la otra rodilla. Mantén la mejor posición unos segundos.",
       req: [[11, 12], [23, 24], [25, 26]], sd: 8,
       gauge: { min: 100, max: 190, cortes: [140, 165], mejorAlto: true, textos: ["No apoya", "Casi", "Muslo apoyado"] },
@@ -117,6 +166,7 @@ window.FlexiMedir = (function () {
       }
     },
     flexion_pie: {
+      perfil: true,
       pasos: "Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén la posición más baja unos segundos.",
       req: [[23, 24], [25, 26], [27, 28]], sd: 0.12,
       gauge: { min: -0.8, max: 1.0, cortes: [-0.15, 0.15], mejorAlto: true, textos: ["Sobre rodillas", "En rodillas", "Bajo rodillas"] },
@@ -177,7 +227,16 @@ window.FlexiMedir = (function () {
     }
     var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos });
     if (r.ok === false) return r;
-    r.ok = true; r.vis = visMin; r.sd = T.sd; r.gauge = T.gauge; r.manosPts = r.manosPts || []; r.pts = {};
+    r.ok = true; r.vis = visMin; r.sd = T.sd; r.gauge = T.gauge;
+    // Giro del cuerpo respecto a la cámara: en un perfil perfecto los hombros se superponen (≈0); de frente, su separación es ≈0,8 del torso.
+    var h1 = P(11), h2 = P(12), c1 = P(23), c2 = P(24);
+    if (T.perfil && Math.min(h1.v, h2.v, c1.v, c2.v) >= 0.3) {
+      var torso = dist({ x: (h1.x + h2.x) / 2, y: (h1.y + h2.y) / 2 }, { x: (c1.x + c2.x) / 2, y: (c1.y + c2.y) / 2 });
+      if (torso > 1) r.giro = dist(h1, h2) / torso;
+    }
+    // Coherencia: muslo y espinilla deben medir parecido en la imagen; si no, la cámara ve la pierna en escorzo.
+    var sl = lado([23, 25, 27]), mu = dist(P(23 + sl), P(25 + sl)), ti = dist(P(25 + sl), P(27 + sl));
+    if (Math.min(P(23 + sl).v, P(25 + sl).v, P(27 + sl).v) >= 0.4 && Math.max(mu, ti) > 1) r.coh = Math.min(mu, ti) / Math.max(mu, ti); r.manosPts = r.manosPts || []; r.pts = {};
     [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].forEach(function (i) { if (P(i).v >= 0.3) r.pts[i] = P(i); });
     return r;
   }
@@ -191,15 +250,40 @@ window.FlexiMedir = (function () {
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function desviacion(v) { var m = v.reduce(function (a, b) { return a + b; }, 0) / v.length; return Math.sqrt(v.reduce(function (a, b) { return a + Math.pow(b - m, 2); }, 0) / v.length); }
-  function calidad(mejor, validos, total, luz, sd) {
-    if (!mejor.postura) return "Baja";
-    if (!mejor.estimado && mejor.vis >= 0.6 && luz >= 60 && validos >= Math.ceil(total * 0.6) && sd <= mejor.sd) return "Alta";
-    if (validos >= 2 && mejor.vis >= 0.4) return "Media";
-    return "Baja";
+  function calidad(mejor, validos, total, luz, sd, ext) {
+    var base;
+    if (!mejor.postura) base = "Baja";
+    else if (!mejor.estimado && mejor.vis >= 0.6 && luz >= 60 && validos >= Math.ceil(total * 0.6) && sd <= mejor.sd) base = "Alta";
+    else if (validos >= 2 && mejor.vis >= 0.4) base = "Media";
+    else base = "Baja";
+    var pen = ext && ext.pen || 0;
+    if (pen >= 2) return "Baja";
+    if (pen === 1 && base === "Alta") return "Media";
+    return base;
+  }
+  // Comprobaciones de la toma: devuelve {pen, avisos[], filas[]}
+  function revisarToma(r, sdVentana, incl) {
+    var pen = 0, avisos = [], filas = [], g = r.gauge, span = g.max - g.min;
+    if (r.giro != null) {
+      var gi = r.giro;
+      if (gi > 0.65) { pen += 2; avisos.push("Estás casi de frente a la cámara: colócate de perfil."); filas.push(["Posición", "girado"]); }
+      else if (gi > 0.45) { pen += 1; avisos.push("Gírate un poco más de perfil: las medidas salen más fiables."); filas.push(["Posición", "algo girado"]); }
+      else filas.push(["Posición", "de perfil"]);
+    }
+    if (r.coh != null && r.coh < 0.6) { pen += 1; avisos.push("La cámara ve tu pierna en escorzo: ponla a la altura de la cadera y de lado."); }
+    if (incl != null) {
+      if (incl > 15) { pen += 2; avisos.push("El móvil estaba muy inclinado (" + Math.round(incl) + "°): colócalo recto."); }
+      else if (incl > 8) { pen += 1; avisos.push("El móvil estaba algo inclinado (" + Math.round(incl) + "°): colócalo recto."); }
+      filas.push(["Móvil", incl <= 8 ? "recto (" + Math.round(incl) + "°)" : "inclinado " + Math.round(incl) + "°"]);
+    }
+    var rel = sdVentana / span;
+    filas.push(["Estabilidad", rel < 0.015 ? "alta" : (rel < 0.035 ? "media" : "baja")]);
+    // ¿estás justo en el límite entre dos niveles? Con el margen de error de la medida, conviene repetir.
+    var cerca = g.cortes.filter(function (c) { return Math.abs(r.valor - c) <= Math.max(2 * sdVentana, span * 0.02); });
+    if (cerca.length) avisos.push("Estás muy cerca del límite entre dos niveles: repite la medición para confirmar.");
+    return { pen: pen, avisos: avisos, filas: filas };
   }
 
-  /* ---------- detectores MediaPipe ---------- */
-  var detectores = {};
   function cargar(conManos) {
     var clave = conManos ? "pm" : "p";
     if (!detectores[clave]) {
@@ -272,6 +356,7 @@ window.FlexiMedir = (function () {
     function altura() { var a = parseInt(alturaIn.value, 10); return a >= 100 && a <= 230 ? a : null; }
 
     function empezar() {
+      activarInclinacion();
       parar();
       var h = altura();
       if (!h) { ver("intro"); alturaIn.focus(); q(".m-alt-aviso").hidden = false; return; }
@@ -324,6 +409,8 @@ window.FlexiMedir = (function () {
           else {
             q(".m-estado").innerHTML = estadoVivo === "ok" ? ico("ok") + " Te veo bien" : (estadoVivo === "manos" ? ico("ojo") + " Te veo, pero no distingo las dos manos" : ico("alerta") + " No te veo bien: aléjate o colócate en el encuadre");
             q(".m-estado").dataset.e = estadoVivo;
+            var inc = inclinacion_movil();
+            if (estadoVivo === "ok" && inc != null && inc > 8) { q(".m-estado").innerHTML = ico("alerta") + " Pon el móvil recto: está inclinado " + Math.round(inc) + "°"; q(".m-estado").dataset.e = "manos"; }
           }
         }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
       })();
@@ -341,13 +428,15 @@ window.FlexiMedir = (function () {
     function arrancar() {
       clearInterval(timer); if (fase === "graba") return;
       var span = TESTS[cfg.tipo].gauge.max - TESTS[cfg.tipo].gauge.min;
-      REC = { t0: performance.now(), anillo: [], valores: [], mejor: null, movimiento: false, tol: span * 0.04, eps: span * 0.01, span: span, n: 0, validos: 0, ultimoMotivo: "", sinVer: 0, aviso: false };
+      REC = { t0: performance.now(), anillo: [], valores: [], mejor: null, movimiento: false, tol: span * 0.04, eps: span * 0.01, span: span, n: 0, validos: 0, ultimoMotivo: "", sinVer: 0, aviso: false, suav: new Suavizador(), incl: [] };
       fase = "graba"; numero(""); q(".m-rec").hidden = false; q(".m-ahora").innerHTML = ico("check") + " Terminar ya";
       q(".m-estado").dataset.e = ""; hablar("Ya. Haz el ejercicio."); pitar(880);
     }
     function procesar(d, f, t) {
       var R = REC, g = TESTS[cfg.tipo].gauge, seg = (t - R.t0) / 1000;
       R.n++;
+      var ic = inclinacion_movil(); if (ic != null) R.incl.push(ic);
+      if (d && d.pose) d = R.suav.datos(d, t);
       var r = evaluar(cfg.tipo, d, f.width, f.height, cfg.altura);
       q(".m-rec b").textContent = Math.max(0, Math.ceil(25 - seg)) + " s"; q(".m-prog i").style.width = Math.min(100, seg / 25 * 100) + "%";
       if (!r.ok) {
@@ -391,7 +480,8 @@ window.FlexiMedir = (function () {
       var u = ven[Math.floor((ven.length - 1) / 2)].f;
       cv.width = u.width; cv.height = u.height; cv.getContext("2d").drawImage(u, 0, 0);
       q(".m-foto-prev").src = cv.toDataURL("image/jpeg", .7);
-      var info = { mejor: !!R.mejor, motivo: motivo, seg: R.mejor ? R.mejor.seg : null, total: R.n, validos: R.validos, durac: (performance.now() - R.t0) / 1000, movimiento: R.movimiento };
+      var iS = R.incl.slice().sort(function (a, b) { return a - b; });
+      var info = { incl: iS.length ? iS[Math.floor(iS.length / 2)] : null, mejor: !!R.mejor, motivo: motivo, seg: R.mejor ? R.mejor.seg : null, total: R.n, validos: R.validos, durac: (performance.now() - R.t0) / 1000, movimiento: R.movimiento };
       parar(); pitar(990); ver("analiza"); setTimeout(function () { resolver(ven.map(function (x) { return { f: x.f, r: x.r }; }), info); }, 50);
     }
     function resolver(res, info) {
@@ -399,16 +489,17 @@ window.FlexiMedir = (function () {
       if (!buenos.length) { hablar("No he podido medir. Repite."); return error(res.length ? res[res.length - 1].r.motivo : "No he conseguido ninguna imagen."); }
       buenos.sort(function (a, b) { return a.r.valor - b.r.valor; });
       var mejor = buenos[Math.floor((buenos.length - 1) / 2)];      // fotograma mediano: robusto ante fallos puntuales
-      var sd = desviacion(buenos.map(function (x) { return x.r.valor; })), luz = brillo(mejor.f), cal = calidad(mejor.r, buenos.length, res.length, luz, sd);
+      var sd = desviacion(buenos.map(function (x) { return x.r.valor; })), luz = brillo(mejor.f);
+      info = info || {};
+      var tom = revisarToma(mejor.r, sd, info.incl), cal = calidad(mejor.r, buenos.length, res.length, luz, sd, tom);
       original = mejor.f;
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
-      info = info || {};
       var ex = [["Mejor momento", info.mejor ? "a los " + info.seg.toFixed(1) + " s" : "últimos fotogramas"], ["Fotogramas", (info.validos || buenos.length) + " medidos" + (info.movimiento ? " · con movimiento" : "")]];
-      mejor.r.extras = mejor.r.extras.concat(ex);
-      mostrar(mejor.r, buenos.length, res.length, luz, cal);
+      mejor.r.extras = mejor.r.extras.concat(ex, tom.filas);
+      mostrar(mejor.r, buenos.length, res.length, luz, cal, tom.avisos);
     }
-    function mostrar(r, validos, total, luz, cal) {
+    function mostrar(r, validos, total, luz, cal, avisos) {
       var op = cfg.opciones.filter(function (o) { return o.puntos === r.puntos; })[0], g = r.gauge;
       q(".m-resultado").textContent = op ? op.texto : "";
       q(".m-medida").textContent = r.texto;
@@ -419,7 +510,9 @@ window.FlexiMedir = (function () {
       var anchos = [pc(g.cortes[0]), pc(g.cortes[1]) - pc(g.cortes[0]), 100 - pc(g.cortes[1])];
       [1, 2, 3].forEach(function (n) { var e = q(".m-g" + n); e.style.width = anchos[n - 1] + "%"; e.style.background = col[n - 1]; q(".m-l" + n).textContent = g.textos[n - 1]; });
       q(".m-g-marca").style.left = pc(r.valor) + "%";
-      q(".m-aviso-cal").hidden = cal !== "Baja";
+      avisos = avisos || [];
+      if (cal === "Baja" && !avisos.length) avisos = ["La medición es poco fiable, pero puedes usarla igualmente o repetirla."];
+      q(".m-aviso-cal").hidden = !avisos.length; q(".m-aviso-cal span").textContent = avisos.join(" ");
       q(".m-usar").onclick = function () {
         var btn = q(".m-usar"), seguir = function () { cerrar(); if (op) cfg.elegir(op.valor); };
         if (!cfg.guardar) return seguir();
@@ -453,5 +546,5 @@ window.FlexiMedir = (function () {
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
-    util: { camara: CAM, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
+    util: { camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
