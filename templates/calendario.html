@@ -5,8 +5,30 @@
 {% block contenido %}
 <div class="cal-cab">
   <a class="cal-volver" href="{{ url_for('inicio') }}" aria-label="Volver al plan">{{ ico("atras") }}</a>
-  <div><h1>Calendario</h1><p class="suave">Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana.</p></div>
+  <div><h1>Calendario</h1><p class="suave">Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana y con un día de descanso entre sesiones.</p></div>
 </div>
+
+<details class="recom" id="recom">
+  <summary>{{ ico("idea") }}<b>Cómo repartir tus sesiones</b><span class="rec-estado" id="rec-estado"></span></summary>
+  <div class="rec-cuerpo">
+    <h3>Reglas del calendario</h3>
+    <ul class="rec-lista">
+      <li>{{ ico("calendario") }}<span>Cada sesión se queda dentro de su semana (de lunes a domingo) y en orden.</span></li>
+      <li>{{ ico("reloj") }}<span>Siempre un día de descanso como mínimo entre dos sesiones: no se pueden poner en días seguidos, tampoco del domingo al lunes siguiente.</span></li>
+      <li>{{ ico("candado") }}<span>No se puede colocar una sesión en un día que ya pasó ni mover una ya hecha.</span></li>
+    </ul>
+    <h3>Recomendaciones</h3>
+    <ul class="rec-lista">
+      <li>{{ ico("ok") }}<span>El reparto ideal es lunes, miércoles y viernes (o martes, jueves y sábado).</span></li>
+      <li>{{ ico("reloj") }}<span>Mejor a la misma hora: así es más fácil crear el hábito.</span></li>
+      <li>{{ ico("idea") }}<span>Estira con el cuerpo templado: después de un paseo corto, una ducha caliente o 5 minutos de calentamiento.</span></li>
+      <li>{{ ico("repetir") }}<span>Si un día no puedes, muévela a otro día de la misma semana en vez de saltártela.</span></li>
+      <li>{{ ico("calendario") }}<span>No dejes todas las sesiones para el final de la semana: reparte con calma.</span></li>
+    </ul>
+    <p class="rec-aviso" id="rec-aviso" hidden></p>
+    <form method="post" action="{{ url_for('calendario_reorganizar') }}"><button type="submit" class="sec">{{ ico("repetir") }} Reorganizar con descanso</button></form>
+  </div>
+</details>
 
 <div class="cal" id="cal">
   <div class="cal-fila cal-letras">{% for l in dias_cab %}<span>{{ l }}</span>{% endfor %}</div>
@@ -30,7 +52,7 @@
 <div class="leyenda">
   <span><i class="p hecha"></i>Hecha</span><span><i class="p toca"></i>Pendiente</span><span><i class="p hoyp"></i>Hoy</span>
 </div>
-<p class="suave cal-ayuda">S1·2 = semana 1, sesión 2. Las sesiones de una semana van en orden: si mueves una, las siguientes de esa semana se ajustan solas.</p>
+<p class="suave cal-ayuda">S1·2 = semana 1, sesión 2. Las sesiones de una semana van en orden: si mueves una, las siguientes de esa semana se ajustan solas para mantener el descanso.</p>
 <form method="post" action="{{ url_for('calendario_restablecer') }}"><button type="submit" class="sec">Volver a lunes, miércoles y viernes</button></form>
 
 <div class="aviso-mover" id="aviso" hidden>
@@ -71,6 +93,17 @@
   .aviso-mover { position:fixed; left:12px; right:12px; bottom:88px; z-index:20; background:var(--texto); color:var(--tarjeta); border-radius:14px;
     padding:10px 12px; display:flex; gap:10px; align-items:center; justify-content:space-between; box-shadow:0 6px 20px rgba(0,0,0,.25); }
   .aviso-mover[hidden], .toast[hidden] { display:none; }
+  .recom { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; margin:0 0 10px; }
+  .recom summary { list-style:none; display:flex; align-items:center; gap:8px; padding:12px 14px; cursor:pointer; font-size:.95rem; }
+  .recom summary::-webkit-details-marker { display:none; } .recom summary .ico { font-size:1.2rem; }
+  .recom summary::after { content:""; margin-left:auto; width:8px; height:8px; border-right:2px solid var(--suave); border-bottom:2px solid var(--suave); transform:rotate(45deg); transition:transform .2s; flex:none; }
+  .recom[open] summary::after { transform:rotate(-135deg); }
+  .rec-estado { font-size:.72rem; font-weight:700; border-radius:20px; padding:3px 9px; background:#c9f0dc; color:#15613c; white-space:nowrap; } .rec-estado.mal { background:#ffe3cf; color:#9a4a12; }
+  .rec-cuerpo { padding:0 14px 14px; } .rec-cuerpo h3 { font-size:.9rem; margin:8px 0 6px; }
+  .rec-lista { list-style:none; margin:0; padding:0; display:grid; gap:7px; } .rec-lista li { display:flex; gap:9px; align-items:flex-start; font-size:.86rem; line-height:1.35; } .rec-lista .ico { margin-top:2px; font-size:1.05rem; }
+  .rec-aviso { background:#ffe3cf; color:#7a3a0c; border-radius:12px; padding:9px 12px; font-size:.85rem; margin:10px 0 8px; }
+  .rec-cuerpo form button { width:100%; margin-top:6px; }
+  .chip.junta { box-shadow:0 0 0 2px #e0783a; }
   .aviso-mover .sec { padding:6px 12px; }
   .toast { position:fixed; left:12px; right:12px; bottom:150px; z-index:21; background:#8a3a2f; color:#fff; border-radius:12px; padding:10px 14px; text-align:center; }
 </style>
@@ -83,16 +116,47 @@
   function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
   function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
   function sumar(f, n) { var d = new Date(f + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
-  function valido(s, f) {                         // misma lógica que el servidor
-    if (f < s.ini || f > s.fin || f < HOY) return false;
-    var misma = SES.filter(function (x) { return x.semana === s.semana; }), i = misma.indexOf(s), k;
-    for (k = 0; k < i; k++) if (f <= misma[k].fecha) return false;
-    var ultima = f;
-    for (k = i + 1; k < misma.length; k++) {
-      if (misma[k].estado === "hecha") continue;
-      if (misma[k].fecha <= ultima) { ultima = sumar(ultima, 1); if (ultima > s.fin) return false; } else ultima = misma[k].fecha;
+  var DESC = 2;                                   // días mínimos entre dos sesiones: un día de descanso en medio
+  function dias(a, b) { return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5); }
+  function juntas(fechas) {                       // parejas consecutivas del plan a menos de DESC días: [[idA, idB], ...]
+    var out = []; for (var i = 0; i + 1 < SES.length; i++) { var a = SES[i], b = SES[i + 1]; if (dias(fechas[a.id], fechas[b.id]) < DESC) out.push([a.id, b.id]); } return out;
+  }
+  function fechasActuales(cambios) { var m = {}; SES.forEach(function (x) { m[x.id] = (cambios && cambios[x.id]) || x.fecha; }); return m; }
+  function empujar(misma, k, destino, fin, paso) {
+    var cambios = {}, ultima = destino; cambios[misma[k].id] = destino;
+    for (var j = k + 1; j < misma.length; j++) {
+      var x = misma[j]; if (x.estado === "hecha") continue;
+      if (dias(ultima, x.fecha) < paso) { ultima = sumar(ultima, paso); if (ultima > fin) return null; cambios[x.id] = ultima; } else ultima = x.fecha;
     }
-    return true;
+    return cambios;
+  }
+  function nombre(id) { var s = porId(id); return "S" + s.semana + "·" + s.num; }
+  function calcular(s, f) {                       // misma lógica que el servidor -> {cambios} o {error}
+    if (f < s.ini || f > s.fin) return { error: "Cada sesión solo se puede mover dentro de su semana." };
+    if (f < HOY) return { error: "No puedes colocar una sesión en un día que ya pasó." };
+    var misma = SES.filter(function (x) { return x.semana === s.semana; }), k = misma.indexOf(s), i;
+    for (i = 0; i < k; i++) if (f <= misma[i].fecha) return { error: "Debe ir después de la sesión anterior de esa semana." };
+    var antes = juntas(fechasActuales()), nuevas = null;
+    var esta = function (p) { return antes.some(function (q) { return q[0] === p[0] && q[1] === p[1]; }); };
+    for (var paso = DESC; paso >= 1; paso--) {
+      var cambios = empujar(misma, k, f, s.fin, paso); if (!cambios) continue;
+      var creadas = juntas(fechasActuales(cambios)).filter(function (p) { return !esta(p); });
+      if (!creadas.length) return { cambios: cambios };
+      if (!nuevas) nuevas = creadas;
+    }
+    return { error: nuevas ? "Ese día deja " + nombre(nuevas[0][0]) + " y " + nombre(nuevas[0][1]) + " en días seguidos. Deja al menos un día de descanso entre sesiones." : "No caben las demás sesiones de la semana después de ese día." };
+  }
+  function valido(s, f) { return !!calcular(s, f).cambios; }
+  function revisar() {                            // avisos del reparto actual: fichas marcadas y estado del panel
+    var par = juntas(fechasActuales()), ids = {};
+    par.forEach(function (p) { ids[p[0]] = ids[p[1]] = true; });
+    Array.prototype.forEach.call(cal.querySelectorAll(".chip"), function (c) { c.classList.toggle("junta", !!ids[+c.dataset.sesion]); });
+    var est = document.getElementById("rec-estado"), av = document.getElementById("rec-aviso");
+    est.textContent = par.length ? (par.length === 1 ? "1 pareja seguida" : par.length + " parejas seguidas") : "Con descanso";
+    est.classList.toggle("mal", !!par.length);
+    av.hidden = !par.length;
+    if (par.length) av.textContent = "Hay sesiones en días seguidos: " + par.map(function (p) { return nombre(p[0]) + " y " + nombre(p[1]); }).join(", ") + ". Muévelas para dejar un día de descanso o pulsa «Reorganizar con descanso».";
+    return par.length;
   }
   function limpiar() {
     sel = null; cal.classList.remove("modo"); aviso.hidden = true;
@@ -117,30 +181,32 @@
       if (!s || !chip || !cel) { ok = false; return; }
       s.fecha = cambios[id]; (cel.querySelector(".chips") || cel).appendChild(chip);
     });
+    revisar();
     return ok;
   }
   function mover(fecha) {
-    var s = sel, chip = cal.querySelector('.chip[data-sesion="' + s.id + '"]'), cel = cal.querySelector('.cel[data-fecha="' + fecha + '"]');
-    var antes = s.fecha, padre = chip && chip.parentNode;
-    if (chip && cel) { (cel.querySelector(".chips") || cel).appendChild(chip); s.fecha = fecha; }   // se ve al instante
-    limpiar();
+    var s = sel, r = calcular(s, fecha);
+    if (!r.cambios) { limpiar(); msg(r.error); return; }
+    var previo = {}; Object.keys(r.cambios).forEach(function (id) { previo[id] = porId(+id).fecha; });
+    limpiar(); colocar(r.cambios);                // se ve al instante, con las fichas empujadas incluidas
     var fd = new FormData(); fd.append("sesion_id", s.id); fd.append("fecha", fecha);
     fetch("{{ url_for('calendario_mover') }}", { method: "POST", body: fd, credentials: "same-origin" })
-      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); })
       .then(function (x) {
         if (x[0] && x[1].ok) { if (!(x[1].cambios && colocar(x[1].cambios))) location.reload(); }
-        else { msg(x[1].error || "No se pudo mover."); if (chip && padre) { padre.appendChild(chip); s.fecha = antes; } }
+        else { msg(x[1].error || "No se pudo mover."); colocar(previo); }
       })
-      .catch(function () { msg("No se pudo guardar. Revisa tu conexión."); if (chip && padre) { padre.appendChild(chip); s.fecha = antes; } });
+      .catch(function () { msg("No se pudo guardar. Revisa tu conexión."); colocar(previo); });
   }
   cal.addEventListener("click", function (e) {
     var chip = e.target.closest(".chip"), cel = e.target.closest(".cel");
     if (sel && cel && cel.classList.contains("valido")) return mover(cel.dataset.fecha);
     if (chip) return elegir(chip);
-    if (sel && cel) msg(cel.classList.contains("origen") ? "Esa es su posición actual." : "Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior.");
+    if (sel && cel) msg(cel.classList.contains("origen") ? "Esa es su posición actual." : calcular(sel, cel.dataset.fecha).error || "Ese día no vale.");
   });
   cal.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("cel")) { e.preventDefault(); e.target.click(); } });
   document.getElementById("cancelar").onclick = limpiar;
+  if (revisar()) document.getElementById("recom").open = true;
 
   // Arrastrar y soltar (ratón y táctil): se mueve un poco y empieza el arrastre; si no, vale el toque.
   var arr = null, ignorarClick = false;
@@ -191,7 +257,7 @@
     if (!activo) return;
     ignorarClick = true; setTimeout(function () { ignorarClick = false; }, 0);
     if (c && c.classList.contains("valido")) mover(c.dataset.fecha);
-    else { if (c && !c.classList.contains("origen")) msg("Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior."); limpiar(); }
+    else { if (c && !c.classList.contains("origen")) msg(calcular(sel, c.dataset.fecha).error || "Ese día no vale."); limpiar(); }
   });
   window.addEventListener("pointercancel", function () { if (arr && arr.activo) limpiar(); finArrastre(); });
   cal.addEventListener("click", function (e) { if (ignorarClick) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);

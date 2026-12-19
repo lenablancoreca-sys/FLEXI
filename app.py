@@ -326,15 +326,42 @@ def estado_plan(c):
     return res
 
 
+DESCANSO_MIN = 2   # días de diferencia mínimos entre dos sesiones: al menos un día de descanso entre ellas
+
+
+def juntas(fechas):
+    """Parejas de sesiones consecutivas del plan (en orden) separadas por menos de DESCANSO_MIN días.
+    'fechas' es una lista [(id, fecha)] en el orden del plan."""
+    return [(a[0], b[0]) for a, b in zip(fechas, fechas[1:]) if (b[1] - a[1]).days < DESCANSO_MIN]
+
+
+def _empujar(misma, ids, k, destino, fin, paso):
+    """Coloca la sesión k en 'destino' y empuja las siguientes pendientes de su semana 'paso' días hacia delante si hace falta."""
+    cambios = {misma[k]["id"]: destino}
+    ultima = destino
+    for x in misma[k + 1:]:
+        if x["estado"] == "hecha":
+            continue
+        if (x["fecha"] - ultima).days < paso:
+            ultima = ultima + timedelta(days=paso)
+            if ultima > fin:
+                return None
+            cambios[x["id"]] = ultima
+        else:
+            ultima = x["fecha"]
+    return cambios
+
+
 def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
     """Mueve una sesión pendiente a 'destino', siempre dentro de su semana (lunes a domingo) y sin romper
-    el orden. Las siguientes de la misma semana que queden antes o el mismo día se empujan al día siguiente.
+    el orden. Reglas: nunca en un día pasado, después de la sesión anterior y con al menos un día de descanso
+    entre sesiones (no dos días seguidos). Las siguientes de la semana se empujan si hace falta.
     Devuelve (cambios {sesion_id: fecha}, error)."""
     ids = [x["id"] for x in sesiones]
     if sesion_id not in ids:
         return None, "Esa sesión no es de tu plan."
-    k = ids.index(sesion_id)
-    me = sesiones[k]
+    k_global = ids.index(sesion_id)
+    me = sesiones[k_global]
     if me["estado"] == "hecha":
         return None, "Esa sesión ya está hecha."
     if not (me["sem_ini"] <= destino <= me["sem_fin"]):
@@ -342,22 +369,56 @@ def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
     if destino < hoy_:
         return None, "No puedes colocar una sesión en un día que ya pasó."
     misma = [x for x in sesiones if x["semana"] == me["semana"]]
-    previas = [x["fecha"] for x in misma if ids.index(x["id"]) < k]
+    k = [x["id"] for x in misma].index(sesion_id)
+    previas = [x["fecha"] for x in misma[:k]]
     if previas and destino <= max(previas):
         return None, "Debe ir después de la sesión anterior de esa semana."
-    cambios = {sesion_id: destino}
-    ultima = destino
-    for x in misma:
-        if ids.index(x["id"]) <= k or x["estado"] == "hecha":
+    antes = juntas([(x["id"], x["fecha"]) for x in sesiones])
+    nuevas = None
+    for paso in (DESCANSO_MIN, 1):          # primero con descanso; si la semana no da más de sí, lo mínimo posible
+        cambios = _empujar(misma, ids, k, destino, me["sem_fin"], paso)
+        if cambios is None:
             continue
-        if x["fecha"] <= ultima:
-            ultima = ultima + timedelta(days=1)
-            if ultima > me["sem_fin"]:
-                return None, "No caben las demás sesiones de la semana después de ese día."
-            cambios[x["id"]] = ultima
-        else:
-            ultima = x["fecha"]
-    return cambios, None
+        despues = juntas([(x["id"], cambios.get(x["id"], x["fecha"])) for x in sesiones])
+        creadas = [p for p in despues if p not in antes]      # parejas seguidas que antes no existían
+        if not creadas:
+            return cambios, None
+        if nuevas is None:
+            nuevas = creadas
+    if nuevas:
+        nom = {x["id"]: "S%d·%d" % (x["semana"], x["num"]) for x in sesiones}
+        return None, "Ese día deja %s y %s en días seguidos. Deja al menos un día de descanso entre sesiones." % (nom[nuevas[0][0]], nom[nuevas[0][1]])
+    return None, "No caben las demás sesiones de la semana después de ese día."
+
+
+def reorganizar_con_descanso(sesiones, hoy_):
+    """Recoloca todas las sesiones pendientes: lunes-miércoles-viernes si se puede, con al menos un día de descanso
+    entre sesiones y dentro de su semana. Si una semana no da más de sí (por ejemplo, la primera empezada a mitad),
+    se deja el mayor descanso posible. Devuelve {sesion_id: fecha}."""
+    res = {}
+    previa = None   # fecha de la sesión anterior en el plan
+    por_semana = {}
+    for x in sesiones:
+        por_semana.setdefault(x["semana"], []).append(x)
+    for sem in sorted(por_semana):
+        grupo = por_semana[sem]
+        for i, x in enumerate(grupo):
+            if x["estado"] == "hecha":
+                previa = x["fecha"]
+                continue
+            restantes = sum(1 for y in grupo[i + 1:] if y["estado"] != "hecha")
+            for paso in (DESCANSO_MIN, 1):
+                desde = max(x["sem_ini"], hoy_, (previa + timedelta(days=paso)) if previa else x["sem_ini"])
+                hasta = x["sem_fin"] - timedelta(days=paso * restantes)
+                dias = [desde + timedelta(days=n) for n in range((hasta - desde).days + 1)]
+                if dias:
+                    break
+            if not dias:
+                dias = [min(max(desde, x["sem_ini"]), x["sem_fin"])]
+            elegido = next((d for d in dias if d.weekday() in DIAS_ENTRENO), dias[0])
+            res[x["id"]] = elegido
+            previa = elegido
+    return res
 
 
 def tarea_dosis(t):
@@ -508,6 +569,21 @@ def calendario_restablecer():
             (c.table("planificacion").delete().eq("evaluacion_id", e["evaluacion"]["id"])
              .in_("sesion_id", pendientes).execute())
     flash("Calendario restablecido: lunes, miércoles y viernes.")
+    return redirect(url_for("calendario"))
+
+
+@app.route("/calendario/reorganizar", methods=["POST"])
+@login_required
+def calendario_reorganizar():
+    c = db()
+    e = estado_plan(c)
+    if e["evaluacion"] and e["sesiones"]:
+        nuevas = reorganizar_con_descanso(e["sesiones"], e["hoy"])
+        filas = [{"evaluacion_id": e["evaluacion"]["id"], "sesion_id": sid, "usuario_id": session["user_id"],
+                  "fecha": f.isoformat()} for sid, f in nuevas.items()]
+        if filas:
+            c.table("planificacion").upsert(filas, on_conflict="evaluacion_id,sesion_id").execute()
+        flash("Sesiones reorganizadas con días de descanso entre ellas.")
     return redirect(url_for("calendario"))
 
 

@@ -347,15 +347,42 @@ def estado_plan(c):
     return res
 
 
+DESCANSO_MIN = 2   # días de diferencia mínimos entre dos sesiones: al menos un día de descanso entre ellas
+
+
+def juntas(fechas):
+    &quot;&quot;&quot;Parejas de sesiones consecutivas del plan (en orden) separadas por menos de DESCANSO_MIN días.
+    &#x27;fechas&#x27; es una lista [(id, fecha)] en el orden del plan.&quot;&quot;&quot;
+    return [(a[0], b[0]) for a, b in zip(fechas, fechas[1:]) if (b[1] - a[1]).days &lt; DESCANSO_MIN]
+
+
+def _empujar(misma, ids, k, destino, fin, paso):
+    &quot;&quot;&quot;Coloca la sesión k en &#x27;destino&#x27; y empuja las siguientes pendientes de su semana &#x27;paso&#x27; días hacia delante si hace falta.&quot;&quot;&quot;
+    cambios = {misma[k][&quot;id&quot;]: destino}
+    ultima = destino
+    for x in misma[k + 1:]:
+        if x[&quot;estado&quot;] == &quot;hecha&quot;:
+            continue
+        if (x[&quot;fecha&quot;] - ultima).days &lt; paso:
+            ultima = ultima + timedelta(days=paso)
+            if ultima &gt; fin:
+                return None
+            cambios[x[&quot;id&quot;]] = ultima
+        else:
+            ultima = x[&quot;fecha&quot;]
+    return cambios
+
+
 def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
     &quot;&quot;&quot;Mueve una sesión pendiente a &#x27;destino&#x27;, siempre dentro de su semana (lunes a domingo) y sin romper
-    el orden. Las siguientes de la misma semana que queden antes o el mismo día se empujan al día siguiente.
+    el orden. Reglas: nunca en un día pasado, después de la sesión anterior y con al menos un día de descanso
+    entre sesiones (no dos días seguidos). Las siguientes de la semana se empujan si hace falta.
     Devuelve (cambios {sesion_id: fecha}, error).&quot;&quot;&quot;
     ids = [x[&quot;id&quot;] for x in sesiones]
     if sesion_id not in ids:
         return None, &quot;Esa sesión no es de tu plan.&quot;
-    k = ids.index(sesion_id)
-    me = sesiones[k]
+    k_global = ids.index(sesion_id)
+    me = sesiones[k_global]
     if me[&quot;estado&quot;] == &quot;hecha&quot;:
         return None, &quot;Esa sesión ya está hecha.&quot;
     if not (me[&quot;sem_ini&quot;] &lt;= destino &lt;= me[&quot;sem_fin&quot;]):
@@ -363,22 +390,56 @@ def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
     if destino &lt; hoy_:
         return None, &quot;No puedes colocar una sesión en un día que ya pasó.&quot;
     misma = [x for x in sesiones if x[&quot;semana&quot;] == me[&quot;semana&quot;]]
-    previas = [x[&quot;fecha&quot;] for x in misma if ids.index(x[&quot;id&quot;]) &lt; k]
+    k = [x[&quot;id&quot;] for x in misma].index(sesion_id)
+    previas = [x[&quot;fecha&quot;] for x in misma[:k]]
     if previas and destino &lt;= max(previas):
         return None, &quot;Debe ir después de la sesión anterior de esa semana.&quot;
-    cambios = {sesion_id: destino}
-    ultima = destino
-    for x in misma:
-        if ids.index(x[&quot;id&quot;]) &lt;= k or x[&quot;estado&quot;] == &quot;hecha&quot;:
+    antes = juntas([(x[&quot;id&quot;], x[&quot;fecha&quot;]) for x in sesiones])
+    nuevas = None
+    for paso in (DESCANSO_MIN, 1):          # primero con descanso; si la semana no da más de sí, lo mínimo posible
+        cambios = _empujar(misma, ids, k, destino, me[&quot;sem_fin&quot;], paso)
+        if cambios is None:
             continue
-        if x[&quot;fecha&quot;] &lt;= ultima:
-            ultima = ultima + timedelta(days=1)
-            if ultima &gt; me[&quot;sem_fin&quot;]:
-                return None, &quot;No caben las demás sesiones de la semana después de ese día.&quot;
-            cambios[x[&quot;id&quot;]] = ultima
-        else:
-            ultima = x[&quot;fecha&quot;]
-    return cambios, None
+        despues = juntas([(x[&quot;id&quot;], cambios.get(x[&quot;id&quot;], x[&quot;fecha&quot;])) for x in sesiones])
+        creadas = [p for p in despues if p not in antes]      # parejas seguidas que antes no existían
+        if not creadas:
+            return cambios, None
+        if nuevas is None:
+            nuevas = creadas
+    if nuevas:
+        nom = {x[&quot;id&quot;]: &quot;S%d·%d&quot; % (x[&quot;semana&quot;], x[&quot;num&quot;]) for x in sesiones}
+        return None, &quot;Ese día deja %s y %s en días seguidos. Deja al menos un día de descanso entre sesiones.&quot; % (nom[nuevas[0][0]], nom[nuevas[0][1]])
+    return None, &quot;No caben las demás sesiones de la semana después de ese día.&quot;
+
+
+def reorganizar_con_descanso(sesiones, hoy_):
+    &quot;&quot;&quot;Recoloca todas las sesiones pendientes: lunes-miércoles-viernes si se puede, con al menos un día de descanso
+    entre sesiones y dentro de su semana. Si una semana no da más de sí (por ejemplo, la primera empezada a mitad),
+    se deja el mayor descanso posible. Devuelve {sesion_id: fecha}.&quot;&quot;&quot;
+    res = {}
+    previa = None   # fecha de la sesión anterior en el plan
+    por_semana = {}
+    for x in sesiones:
+        por_semana.setdefault(x[&quot;semana&quot;], []).append(x)
+    for sem in sorted(por_semana):
+        grupo = por_semana[sem]
+        for i, x in enumerate(grupo):
+            if x[&quot;estado&quot;] == &quot;hecha&quot;:
+                previa = x[&quot;fecha&quot;]
+                continue
+            restantes = sum(1 for y in grupo[i + 1:] if y[&quot;estado&quot;] != &quot;hecha&quot;)
+            for paso in (DESCANSO_MIN, 1):
+                desde = max(x[&quot;sem_ini&quot;], hoy_, (previa + timedelta(days=paso)) if previa else x[&quot;sem_ini&quot;])
+                hasta = x[&quot;sem_fin&quot;] - timedelta(days=paso * restantes)
+                dias = [desde + timedelta(days=n) for n in range((hasta - desde).days + 1)]
+                if dias:
+                    break
+            if not dias:
+                dias = [min(max(desde, x[&quot;sem_ini&quot;]), x[&quot;sem_fin&quot;])]
+            elegido = next((d for d in dias if d.weekday() in DIAS_ENTRENO), dias[0])
+            res[x[&quot;id&quot;]] = elegido
+            previa = elegido
+    return res
 
 
 def tarea_dosis(t):
@@ -529,6 +590,21 @@ def calendario_restablecer():
             (c.table(&quot;planificacion&quot;).delete().eq(&quot;evaluacion_id&quot;, e[&quot;evaluacion&quot;][&quot;id&quot;])
              .in_(&quot;sesion_id&quot;, pendientes).execute())
     flash(&quot;Calendario restablecido: lunes, miércoles y viernes.&quot;)
+    return redirect(url_for(&quot;calendario&quot;))
+
+
+@app.route(&quot;/calendario/reorganizar&quot;, methods=[&quot;POST&quot;])
+@login_required
+def calendario_reorganizar():
+    c = db()
+    e = estado_plan(c)
+    if e[&quot;evaluacion&quot;] and e[&quot;sesiones&quot;]:
+        nuevas = reorganizar_con_descanso(e[&quot;sesiones&quot;], e[&quot;hoy&quot;])
+        filas = [{&quot;evaluacion_id&quot;: e[&quot;evaluacion&quot;][&quot;id&quot;], &quot;sesion_id&quot;: sid, &quot;usuario_id&quot;: session[&quot;user_id&quot;],
+                  &quot;fecha&quot;: f.isoformat()} for sid, f in nuevas.items()]
+        if filas:
+            c.table(&quot;planificacion&quot;).upsert(filas, on_conflict=&quot;evaluacion_id,sesion_id&quot;).execute()
+        flash(&quot;Sesiones reorganizadas con días de descanso entre ellas.&quot;)
     return redirect(url_for(&quot;calendario&quot;))
 
 
@@ -2025,8 +2101,30 @@ httpx&gt;=0.27
 {% block contenido %}
 &lt;div class=&quot;cal-cab&quot;&gt;
   &lt;a class=&quot;cal-volver&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Volver al plan&quot;&gt;{{ ico(&quot;atras&quot;) }}&lt;/a&gt;
-  &lt;div&gt;&lt;h1&gt;Calendario&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana.&lt;/p&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;h1&gt;Calendario&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Arrastra una sesión al día que quieras (o tócala y toca el día). Solo dentro de su semana y con un día de descanso entre sesiones.&lt;/p&gt;&lt;/div&gt;
 &lt;/div&gt;
+
+&lt;details class=&quot;recom&quot; id=&quot;recom&quot;&gt;
+  &lt;summary&gt;{{ ico(&quot;idea&quot;) }}&lt;b&gt;Cómo repartir tus sesiones&lt;/b&gt;&lt;span class=&quot;rec-estado&quot; id=&quot;rec-estado&quot;&gt;&lt;/span&gt;&lt;/summary&gt;
+  &lt;div class=&quot;rec-cuerpo&quot;&gt;
+    &lt;h3&gt;Reglas del calendario&lt;/h3&gt;
+    &lt;ul class=&quot;rec-lista&quot;&gt;
+      &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;Cada sesión se queda dentro de su semana (de lunes a domingo) y en orden.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;Siempre un día de descanso como mínimo entre dos sesiones: no se pueden poner en días seguidos, tampoco del domingo al lunes siguiente.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;candado&quot;) }}&lt;span&gt;No se puede colocar una sesión en un día que ya pasó ni mover una ya hecha.&lt;/span&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;h3&gt;Recomendaciones&lt;/h3&gt;
+    &lt;ul class=&quot;rec-lista&quot;&gt;
+      &lt;li&gt;{{ ico(&quot;ok&quot;) }}&lt;span&gt;El reparto ideal es lunes, miércoles y viernes (o martes, jueves y sábado).&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;reloj&quot;) }}&lt;span&gt;Mejor a la misma hora: así es más fácil crear el hábito.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;idea&quot;) }}&lt;span&gt;Estira con el cuerpo templado: después de un paseo corto, una ducha caliente o 5 minutos de calentamiento.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;repetir&quot;) }}&lt;span&gt;Si un día no puedes, muévela a otro día de la misma semana en vez de saltártela.&lt;/span&gt;&lt;/li&gt;
+      &lt;li&gt;{{ ico(&quot;calendario&quot;) }}&lt;span&gt;No dejes todas las sesiones para el final de la semana: reparte con calma.&lt;/span&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;p class=&quot;rec-aviso&quot; id=&quot;rec-aviso&quot; hidden&gt;&lt;/p&gt;
+    &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;calendario_reorganizar&#x27;) }}&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec&quot;&gt;{{ ico(&quot;repetir&quot;) }} Reorganizar con descanso&lt;/button&gt;&lt;/form&gt;
+  &lt;/div&gt;
+&lt;/details&gt;
 
 &lt;div class=&quot;cal&quot; id=&quot;cal&quot;&gt;
   &lt;div class=&quot;cal-fila cal-letras&quot;&gt;{% for l in dias_cab %}&lt;span&gt;{{ l }}&lt;/span&gt;{% endfor %}&lt;/div&gt;
@@ -2050,7 +2148,7 @@ httpx&gt;=0.27
 &lt;div class=&quot;leyenda&quot;&gt;
   &lt;span&gt;&lt;i class=&quot;p hecha&quot;&gt;&lt;/i&gt;Hecha&lt;/span&gt;&lt;span&gt;&lt;i class=&quot;p toca&quot;&gt;&lt;/i&gt;Pendiente&lt;/span&gt;&lt;span&gt;&lt;i class=&quot;p hoyp&quot;&gt;&lt;/i&gt;Hoy&lt;/span&gt;
 &lt;/div&gt;
-&lt;p class=&quot;suave cal-ayuda&quot;&gt;S1·2 = semana 1, sesión 2. Las sesiones de una semana van en orden: si mueves una, las siguientes de esa semana se ajustan solas.&lt;/p&gt;
+&lt;p class=&quot;suave cal-ayuda&quot;&gt;S1·2 = semana 1, sesión 2. Las sesiones de una semana van en orden: si mueves una, las siguientes de esa semana se ajustan solas para mantener el descanso.&lt;/p&gt;
 &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;calendario_restablecer&#x27;) }}&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec&quot;&gt;Volver a lunes, miércoles y viernes&lt;/button&gt;&lt;/form&gt;
 
 &lt;div class=&quot;aviso-mover&quot; id=&quot;aviso&quot; hidden&gt;
@@ -2091,6 +2189,17 @@ httpx&gt;=0.27
   .aviso-mover { position:fixed; left:12px; right:12px; bottom:88px; z-index:20; background:var(--texto); color:var(--tarjeta); border-radius:14px;
     padding:10px 12px; display:flex; gap:10px; align-items:center; justify-content:space-between; box-shadow:0 6px 20px rgba(0,0,0,.25); }
   .aviso-mover[hidden], .toast[hidden] { display:none; }
+  .recom { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; margin:0 0 10px; }
+  .recom summary { list-style:none; display:flex; align-items:center; gap:8px; padding:12px 14px; cursor:pointer; font-size:.95rem; }
+  .recom summary::-webkit-details-marker { display:none; } .recom summary .ico { font-size:1.2rem; }
+  .recom summary::after { content:&quot;&quot;; margin-left:auto; width:8px; height:8px; border-right:2px solid var(--suave); border-bottom:2px solid var(--suave); transform:rotate(45deg); transition:transform .2s; flex:none; }
+  .recom[open] summary::after { transform:rotate(-135deg); }
+  .rec-estado { font-size:.72rem; font-weight:700; border-radius:20px; padding:3px 9px; background:#c9f0dc; color:#15613c; white-space:nowrap; } .rec-estado.mal { background:#ffe3cf; color:#9a4a12; }
+  .rec-cuerpo { padding:0 14px 14px; } .rec-cuerpo h3 { font-size:.9rem; margin:8px 0 6px; }
+  .rec-lista { list-style:none; margin:0; padding:0; display:grid; gap:7px; } .rec-lista li { display:flex; gap:9px; align-items:flex-start; font-size:.86rem; line-height:1.35; } .rec-lista .ico { margin-top:2px; font-size:1.05rem; }
+  .rec-aviso { background:#ffe3cf; color:#7a3a0c; border-radius:12px; padding:9px 12px; font-size:.85rem; margin:10px 0 8px; }
+  .rec-cuerpo form button { width:100%; margin-top:6px; }
+  .chip.junta { box-shadow:0 0 0 2px #e0783a; }
   .aviso-mover .sec { padding:6px 12px; }
   .toast { position:fixed; left:12px; right:12px; bottom:150px; z-index:21; background:#8a3a2f; color:#fff; border-radius:12px; padding:10px 14px; text-align:center; }
 &lt;/style&gt;
@@ -2103,16 +2212,47 @@ httpx&gt;=0.27
   function msg(t) { toast.textContent = t; toast.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(function () { toast.hidden = true; }, 2600); }
   function porId(id) { return SES.filter(function (s) { return s.id === id; })[0]; }
   function sumar(f, n) { var d = new Date(f + &quot;T12:00:00&quot;); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
-  function valido(s, f) {                         // misma lógica que el servidor
-    if (f &lt; s.ini || f &gt; s.fin || f &lt; HOY) return false;
-    var misma = SES.filter(function (x) { return x.semana === s.semana; }), i = misma.indexOf(s), k;
-    for (k = 0; k &lt; i; k++) if (f &lt;= misma[k].fecha) return false;
-    var ultima = f;
-    for (k = i + 1; k &lt; misma.length; k++) {
-      if (misma[k].estado === &quot;hecha&quot;) continue;
-      if (misma[k].fecha &lt;= ultima) { ultima = sumar(ultima, 1); if (ultima &gt; s.fin) return false; } else ultima = misma[k].fecha;
+  var DESC = 2;                                   // días mínimos entre dos sesiones: un día de descanso en medio
+  function dias(a, b) { return Math.round((new Date(b + &quot;T12:00:00&quot;) - new Date(a + &quot;T12:00:00&quot;)) / 864e5); }
+  function juntas(fechas) {                       // parejas consecutivas del plan a menos de DESC días: [[idA, idB], ...]
+    var out = []; for (var i = 0; i + 1 &lt; SES.length; i++) { var a = SES[i], b = SES[i + 1]; if (dias(fechas[a.id], fechas[b.id]) &lt; DESC) out.push([a.id, b.id]); } return out;
+  }
+  function fechasActuales(cambios) { var m = {}; SES.forEach(function (x) { m[x.id] = (cambios &amp;&amp; cambios[x.id]) || x.fecha; }); return m; }
+  function empujar(misma, k, destino, fin, paso) {
+    var cambios = {}, ultima = destino; cambios[misma[k].id] = destino;
+    for (var j = k + 1; j &lt; misma.length; j++) {
+      var x = misma[j]; if (x.estado === &quot;hecha&quot;) continue;
+      if (dias(ultima, x.fecha) &lt; paso) { ultima = sumar(ultima, paso); if (ultima &gt; fin) return null; cambios[x.id] = ultima; } else ultima = x.fecha;
     }
-    return true;
+    return cambios;
+  }
+  function nombre(id) { var s = porId(id); return &quot;S&quot; + s.semana + &quot;·&quot; + s.num; }
+  function calcular(s, f) {                       // misma lógica que el servidor -&gt; {cambios} o {error}
+    if (f &lt; s.ini || f &gt; s.fin) return { error: &quot;Cada sesión solo se puede mover dentro de su semana.&quot; };
+    if (f &lt; HOY) return { error: &quot;No puedes colocar una sesión en un día que ya pasó.&quot; };
+    var misma = SES.filter(function (x) { return x.semana === s.semana; }), k = misma.indexOf(s), i;
+    for (i = 0; i &lt; k; i++) if (f &lt;= misma[i].fecha) return { error: &quot;Debe ir después de la sesión anterior de esa semana.&quot; };
+    var antes = juntas(fechasActuales()), nuevas = null;
+    var esta = function (p) { return antes.some(function (q) { return q[0] === p[0] &amp;&amp; q[1] === p[1]; }); };
+    for (var paso = DESC; paso &gt;= 1; paso--) {
+      var cambios = empujar(misma, k, f, s.fin, paso); if (!cambios) continue;
+      var creadas = juntas(fechasActuales(cambios)).filter(function (p) { return !esta(p); });
+      if (!creadas.length) return { cambios: cambios };
+      if (!nuevas) nuevas = creadas;
+    }
+    return { error: nuevas ? &quot;Ese día deja &quot; + nombre(nuevas[0][0]) + &quot; y &quot; + nombre(nuevas[0][1]) + &quot; en días seguidos. Deja al menos un día de descanso entre sesiones.&quot; : &quot;No caben las demás sesiones de la semana después de ese día.&quot; };
+  }
+  function valido(s, f) { return !!calcular(s, f).cambios; }
+  function revisar() {                            // avisos del reparto actual: fichas marcadas y estado del panel
+    var par = juntas(fechasActuales()), ids = {};
+    par.forEach(function (p) { ids[p[0]] = ids[p[1]] = true; });
+    Array.prototype.forEach.call(cal.querySelectorAll(&quot;.chip&quot;), function (c) { c.classList.toggle(&quot;junta&quot;, !!ids[+c.dataset.sesion]); });
+    var est = document.getElementById(&quot;rec-estado&quot;), av = document.getElementById(&quot;rec-aviso&quot;);
+    est.textContent = par.length ? (par.length === 1 ? &quot;1 pareja seguida&quot; : par.length + &quot; parejas seguidas&quot;) : &quot;Con descanso&quot;;
+    est.classList.toggle(&quot;mal&quot;, !!par.length);
+    av.hidden = !par.length;
+    if (par.length) av.textContent = &quot;Hay sesiones en días seguidos: &quot; + par.map(function (p) { return nombre(p[0]) + &quot; y &quot; + nombre(p[1]); }).join(&quot;, &quot;) + &quot;. Muévelas para dejar un día de descanso o pulsa «Reorganizar con descanso».&quot;;
+    return par.length;
   }
   function limpiar() {
     sel = null; cal.classList.remove(&quot;modo&quot;); aviso.hidden = true;
@@ -2137,30 +2277,32 @@ httpx&gt;=0.27
       if (!s || !chip || !cel) { ok = false; return; }
       s.fecha = cambios[id]; (cel.querySelector(&quot;.chips&quot;) || cel).appendChild(chip);
     });
+    revisar();
     return ok;
   }
   function mover(fecha) {
-    var s = sel, chip = cal.querySelector(&#x27;.chip[data-sesion=&quot;&#x27; + s.id + &#x27;&quot;]&#x27;), cel = cal.querySelector(&#x27;.cel[data-fecha=&quot;&#x27; + fecha + &#x27;&quot;]&#x27;);
-    var antes = s.fecha, padre = chip &amp;&amp; chip.parentNode;
-    if (chip &amp;&amp; cel) { (cel.querySelector(&quot;.chips&quot;) || cel).appendChild(chip); s.fecha = fecha; }   // se ve al instante
-    limpiar();
+    var s = sel, r = calcular(s, fecha);
+    if (!r.cambios) { limpiar(); msg(r.error); return; }
+    var previo = {}; Object.keys(r.cambios).forEach(function (id) { previo[id] = porId(+id).fecha; });
+    limpiar(); colocar(r.cambios);                // se ve al instante, con las fichas empujadas incluidas
     var fd = new FormData(); fd.append(&quot;sesion_id&quot;, s.id); fd.append(&quot;fecha&quot;, fecha);
     fetch(&quot;{{ url_for(&#x27;calendario_mover&#x27;) }}&quot;, { method: &quot;POST&quot;, body: fd, credentials: &quot;same-origin&quot; })
-      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); })
       .then(function (x) {
         if (x[0] &amp;&amp; x[1].ok) { if (!(x[1].cambios &amp;&amp; colocar(x[1].cambios))) location.reload(); }
-        else { msg(x[1].error || &quot;No se pudo mover.&quot;); if (chip &amp;&amp; padre) { padre.appendChild(chip); s.fecha = antes; } }
+        else { msg(x[1].error || &quot;No se pudo mover.&quot;); colocar(previo); }
       })
-      .catch(function () { msg(&quot;No se pudo guardar. Revisa tu conexión.&quot;); if (chip &amp;&amp; padre) { padre.appendChild(chip); s.fecha = antes; } });
+      .catch(function () { msg(&quot;No se pudo guardar. Revisa tu conexión.&quot;); colocar(previo); });
   }
   cal.addEventListener(&quot;click&quot;, function (e) {
     var chip = e.target.closest(&quot;.chip&quot;), cel = e.target.closest(&quot;.cel&quot;);
     if (sel &amp;&amp; cel &amp;&amp; cel.classList.contains(&quot;valido&quot;)) return mover(cel.dataset.fecha);
     if (chip) return elegir(chip);
-    if (sel &amp;&amp; cel) msg(cel.classList.contains(&quot;origen&quot;) ? &quot;Esa es su posición actual.&quot; : &quot;Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior.&quot;);
+    if (sel &amp;&amp; cel) msg(cel.classList.contains(&quot;origen&quot;) ? &quot;Esa es su posición actual.&quot; : calcular(sel, cel.dataset.fecha).error || &quot;Ese día no vale.&quot;);
   });
   cal.addEventListener(&quot;keydown&quot;, function (e) { if ((e.key === &quot;Enter&quot; || e.key === &quot; &quot;) &amp;&amp; e.target.classList.contains(&quot;cel&quot;)) { e.preventDefault(); e.target.click(); } });
   document.getElementById(&quot;cancelar&quot;).onclick = limpiar;
+  if (revisar()) document.getElementById(&quot;recom&quot;).open = true;
 
   // Arrastrar y soltar (ratón y táctil): se mueve un poco y empieza el arrastre; si no, vale el toque.
   var arr = null, ignorarClick = false;
@@ -2211,7 +2353,7 @@ httpx&gt;=0.27
     if (!activo) return;
     ignorarClick = true; setTimeout(function () { ignorarClick = false; }, 0);
     if (c &amp;&amp; c.classList.contains(&quot;valido&quot;)) mover(c.dataset.fecha);
-    else { if (c &amp;&amp; !c.classList.contains(&quot;origen&quot;)) msg(&quot;Ese día no vale: tiene que ser de la misma semana, no pasado y después de la sesión anterior.&quot;); limpiar(); }
+    else { if (c &amp;&amp; !c.classList.contains(&quot;origen&quot;)) msg(calcular(sel, c.dataset.fecha).error || &quot;Ese día no vale.&quot;); limpiar(); }
   });
   window.addEventListener(&quot;pointercancel&quot;, function () { if (arr &amp;&amp; arr.activo) limpiar(); finArrastre(); });
   cal.addEventListener(&quot;click&quot;, function (e) { if (ignorarClick) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
