@@ -77,6 +77,12 @@ def en_paralelo(*funciones):
     return [f.result() for f in futuros]
 
 
+@app.template_filter(&quot;yt_id&quot;)
+def yt_id(url):
+    m = re.search(r&quot;(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})&quot;, url or &quot;&quot;)
+    return m.group(1) if m else None
+
+
 @app.template_filter(&quot;yt_embed&quot;)
 def yt_embed(url, inicio=None, fin=None):
     &quot;&quot;&quot;Convierte un enlace de YouTube en la URL para incrustarlo, con inicio/fin en segundos.&quot;&quot;&quot;
@@ -1139,8 +1145,7 @@ httpx&gt;=0.27
     .video { position:relative; aspect-ratio:16/9; width:min(100cqw, 100cqh * 1.7778); border-radius:10px; overflow:hidden; background:#000; }
     /* El iframe es el doble de alto que el recuadro: el vídeo queda centrado (con bandas negras dentro del iframe) y el título y la barra roja de YouTube, que van en los bordes del iframe, quedan fuera del recuadro. */
     .video iframe { position:absolute; left:0; top:-50%; width:100%; height:200%; border:0; pointer-events:none; }
-    .video .yt-vel { position:absolute; inset:0; z-index:2; background:#000; display:grid; place-items:center; transition:opacity .25s; }
-    .video .yt-vel::after { content:&quot;&quot;; width:26px; height:26px; border-radius:50%; border:3px solid rgba(255,255,255,.25); border-top-color:#fff; animation:ytg .8s linear infinite; }
+        .video .yt-vel { position:absolute; inset:0; z-index:2; background:#222 center/cover no-repeat; transition:opacity .25s; }
     .video.listo .yt-vel { opacity:0; pointer-events:none; }
     @keyframes ytg { to { transform:rotate(360deg); } }
     img.media { max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
@@ -1202,7 +1207,7 @@ httpx&gt;=0.27
 {% if emb or foto %}
 &lt;div class=&quot;mediabox{% if not (emb and foto) %} solo{% endif %}&quot;&gt;
   {% if emb %}
-  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;div class=&quot;yt-vel&quot;&gt;&lt;/div&gt;&lt;iframe class=&quot;yt&quot; data-ini=&quot;{{ ini if ini is not none else &#x27;&#x27; }}&quot; data-fin=&quot;{{ fin if fin is not none else &#x27;&#x27; }}&quot; tabindex=&quot;-1&quot; src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; allow=&quot;autoplay; encrypted-media; picture-in-picture&quot; referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;div class=&quot;yt-vel&quot; style=&quot;background-image:url(https://i.ytimg.com/vi/{{ video|yt_id }}/hq720.jpg)&quot;&gt;&lt;/div&gt;&lt;iframe class=&quot;yt&quot; data-ini=&quot;{{ ini if ini is not none else &#x27;&#x27; }}&quot; data-fin=&quot;{{ fin if fin is not none else &#x27;&#x27; }}&quot; tabindex=&quot;-1&quot; data-src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; allow=&quot;autoplay; encrypted-media; picture-in-picture&quot; referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
   {% endif %}
   {% if foto %}
   &lt;div class=&quot;celda&quot;&gt;&lt;img class=&quot;media&quot; src=&quot;{{ foto }}&quot; alt=&quot;Cómo hacer: {{ alt }} (posición inicial y final)&quot; loading=&quot;lazy&quot; onerror=&quot;this.parentNode.remove()&quot;&gt;&lt;/div&gt;
@@ -4331,38 +4336,70 @@ window.FlexiVisor = (function () {
   return { abrir: abrir, sincronizar: sincronizar, arreglarDuracion: arreglarDuracion, dibujar: dibujar, muestrear: muestrear, codificar: codificar, decodificar: decodificar, desdeMarcos: desdeMarcos };
 })();
 </code></pre></section>
-<section id="static-yt-js"><h2>static/yt.js</h2><pre><code>/* FLEXI · repite en bucle solo el tramo indicado de cada vídeo de YouTube (inicio/fin en segundos). */
+<section id="static-yt-js"><h2>static/yt.js</h2><pre><code>/* FLEXI · vídeos de YouTube: carga solo el paso visible (y precarga el siguiente), repite en bucle el tramo
+   indicado (inicio/fin en segundos) y destapa el vídeo en cuanto empieza a reproducirse. */
 (function () {
-  // Si la API tarda, se destapa el vídeo igualmente pasados unos segundos.
-  setTimeout(function () { [].forEach.call(document.querySelectorAll(&quot;.video&quot;), function (c) { c.classList.add(&quot;listo&quot;); }); }, 6000);
-  var marcos = [].slice.call(document.querySelectorAll(&quot;iframe.yt&quot;));
+  var marcos = [].slice.call(document.querySelectorAll(&quot;iframe.yt[data-src]&quot;));
   if (!marcos.length) return;
-  var players = [];
-  function crear() {
-    marcos.forEach(function (f) {
-      var ini = parseFloat(f.dataset.ini), fin = parseFloat(f.dataset.fin);
-      if (isNaN(ini)) ini = 0;
-      var P = new YT.Player(f, { events: { onReady: function (e) { e.target.mute(); e.target.playVideo(); },
-        onStateChange: function (e) {
-          if (e.data === YT.PlayerState.PLAYING) { var c = f.parentNode; setTimeout(function () { c.classList.add(&quot;listo&quot;); }, 250); }
-          if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ini, true); e.target.playVideo(); }
-          if (e.data === YT.PlayerState.PAUSED &amp;&amp; !document.hidden) e.target.playVideo();   // sin barra ni botón de pausa
-        } } });
-      players.push({ p: P, ini: ini, fin: fin });
-    });
-    setInterval(function () {
-      players.forEach(function (x) {
-        try {
-          if (!x.p.getCurrentTime) return;
-          var t = x.p.getCurrentTime();
-          if (!isNaN(x.fin) &amp;&amp; t &gt;= x.fin - 0.15) x.p.seekTo(x.ini, true);
-          else if (t &lt; x.ini - 0.5) x.p.seekTo(x.ini, true);
-        } catch (e) {}
-      });
-    }, 120);
+  var apiLista = false, cola = [], jugadores = [];
+  function visible(f) { return f.offsetParent !== null; }
+  function destapar(f) { var c = f.parentNode; if (c) c.classList.add(&quot;listo&quot;); }
+
+  function crearJugador(f) {
+    var ini = parseFloat(f.dataset.ini), fin = parseFloat(f.dataset.fin); if (isNaN(ini)) ini = 0;
+    var x = { f: f, ini: ini, fin: fin, p: null };
+    x.p = new YT.Player(f, { events: {
+      onReady: function (e) { e.target.mute(); if (visible(f)) e.target.playVideo(); },
+      onStateChange: function (e) {
+        if (e.data === YT.PlayerState.PLAYING) setTimeout(function () { destapar(f); }, 200);
+        if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ini, true); e.target.playVideo(); }
+        if (e.data === YT.PlayerState.PAUSED &amp;&amp; visible(f) &amp;&amp; !document.hidden) e.target.playVideo();   // sin pausa visible
+      } } });
+    jugadores.push(x);
   }
-  window.onYouTubeIframeAPIReady = crear;
-  var s = document.createElement(&quot;script&quot;); s.src = &quot;https://www.youtube.com/iframe_api&quot;; document.head.appendChild(s);
+
+  function cargar(f) {
+    if (f.src) return;
+    f.src = f.dataset.src;
+    f.addEventListener(&quot;load&quot;, function () { if (apiLista) crearJugador(f); else cola.push(f); }, { once: true });
+    setTimeout(function () { destapar(f); }, 7000);            // por si YouTube tarda: no dejar la miniatura para siempre
+  }
+
+  // Carga el vídeo del paso visible y el del siguiente; los demás esperan.
+  function revisar() {
+    var vis = marcos.filter(visible);
+    vis.forEach(cargar);
+    vis.forEach(function (f) {
+      var paso = f.closest(&quot;.paso&quot;), sig = paso &amp;&amp; paso.nextElementSibling;
+      var n = sig &amp;&amp; sig.querySelector(&quot;iframe.yt[data-src]&quot;); if (n) cargar(n);
+    });
+    // pausa los que no se ven y reanuda el visible
+    jugadores.forEach(function (x) {
+      try {
+        if (!x.p || !x.p.getPlayerState) return;
+        var st = x.p.getPlayerState();
+        if (!visible(x.f)) { if (st === 1) x.p.pauseVideo(); }
+        else if (st === 2 || st === 5 || st === -1) x.p.playVideo();
+      } catch (e) {}
+    });
+  }
+  revisar(); setInterval(revisar, 1000);
+  var cont = document.getElementById(&quot;pasos&quot;);
+  if (cont) new MutationObserver(revisar).observe(cont, { attributes: true, attributeFilter: [&quot;hidden&quot;], subtree: true });
+
+  setInterval(function () {
+    jugadores.forEach(function (x) {
+      try {
+        if (!x.p || !x.p.getCurrentTime || !visible(x.f)) return;
+        var t = x.p.getCurrentTime();
+        if (!isNaN(x.fin) &amp;&amp; t &gt;= x.fin - 0.15) x.p.seekTo(x.ini, true);
+        else if (t &lt; x.ini - 0.5) x.p.seekTo(x.ini, true);
+      } catch (e) {}
+    });
+  }, 120);
+
+  window.onYouTubeIframeAPIReady = function () { apiLista = true; cola.splice(0).forEach(crearJugador); };
+  var s = document.createElement(&quot;script&quot;); s.src = &quot;https://www.youtube.com/iframe_api&quot;; s.async = true; document.head.appendChild(s);
 })();
 </code></pre></section></body>
 </html>
