@@ -1695,7 +1695,7 @@ httpx&gt;=0.27
     &lt;dl class=&quot;m-datos&quot;&gt;&lt;/dl&gt;
     &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;{{ ico(&quot;alerta&quot;) }}&lt;span&gt;&lt;/span&gt;&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;{{ ico(&quot;check&quot;) }} Usar este resultado&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir la medición&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-res-botones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
 
   &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;div class=&quot;m-aviso-ico&quot;&gt;{{ ico(&quot;alerta&quot;) }}&lt;/div&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-det&quot;&gt;&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Intentarlo otra vez&lt;/button&gt;
@@ -2758,7 +2758,7 @@ window.FlexiMedir = (function () {
     q(&quot;.m-empezar&quot;).onclick = empezar;
     function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) { b.innerHTML = CAM.etiqueta(); }); }
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) {
-      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot;) empezar(); };
+      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot; || ov.dataset.estado === &quot;resultado&quot;) empezar(); };
     });
     etiquetasCam();
     q(&quot;.m-ahora&quot;).onclick = function () { clearInterval(timer); if (fase === &quot;graba&quot;) terminar(&quot;manual&quot;); else { arrancar(); } };
@@ -3593,7 +3593,13 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 
 /* resultado */
 .m-res { gap:8px !important; }
-.m-res canvas { width:100%; max-height:25dvh; object-fit:contain; border-radius:18px; background:#000; border:1px solid rgba(255,255,255,.15); }
+.m-res { padding-top:34px; overflow-y:auto; justify-content:flex-start; }
+.m-res &gt; * { flex:none; }
+.m-res canvas { width:100%; flex:1 1 0 !important; min-height:84px; max-height:27dvh; object-fit:contain; border-radius:16px; background:#000; border:1px solid rgba(255,255,255,.15); }
+.m-res-botones { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#med .m-res-botones button { padding:11px 10px; font-size:.92rem; }
+#med .m-res .m-usar { padding:13px 18px; }
+}
 .m-resultado { font:800 1.15rem/1.2 var(--tit); color:#ffc23d; } .m-medida { font:600 .95rem var(--cuerpo); opacity:.9; }
 .m-gauge { position:relative; height:12px; border-radius:8px; display:flex; margin:10px 0 0; background:#ff6b57; } .m-gauge &gt; div:not(.m-g-marca) { height:100%; }
 .m-g1 { border-radius:8px 0 0 8px; } .m-g3 { border-radius:0 8px 8px 0; }
@@ -3602,6 +3608,14 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 .m-datos { margin:2px 0; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .m-datos div { background:rgba(255,255,255,.07); border-radius:12px; padding:6px 10px; display:flex; flex-direction:column; border:0; }
 .m-datos dt { font-size:.68rem; opacity:.7; } .m-datos dd { margin:0; font-weight:700; font-size:.88rem; }
+@media (max-height:700px) {
+  .m-res { gap:6px !important; padding-top:30px; } .m-resultado { font-size:1.02rem; } .m-medida { font-size:.88rem; }
+  .m-gauge { margin-top:8px; } .m-datos { grid-template-columns:1fr 1fr 1fr; gap:5px; } .m-datos div { padding:5px 8px; } .m-datos dd { font-size:.8rem; }
+  #med .m-res .m-usar { padding:11px 16px; }
+@media (max-height:600px) {   /* móviles muy bajos: se quitan los datos técnicos (siguen resumidos en «Calidad») */
+  .m-res canvas { min-height:56px; max-height:17dvh; } .m-datos div:nth-last-child(n+2):nth-last-child(-n+4) { display:none; }
+  .m-g-leyenda { font-size:.66rem; }
+}
 .m-cal-fila { grid-column:1 / -1; flex-direction:row !important; justify-content:space-between; align-items:center; }
 .m-cal-fila[data-cal=Alta] dd { color:#7ee6b8; } .m-cal-fila[data-cal=Media] dd { color:#ffd36b; } .m-cal-fila[data-cal=Baja] dd { color:#ff9484; }
 .m-aviso-cal { color:#ffd36b; font-size:.8rem !important; display:flex; gap:6px; }

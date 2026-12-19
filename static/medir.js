@@ -383,7 +383,7 @@ window.FlexiMedir = (function () {
     q(".m-empezar").onclick = empezar;
     function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) { b.innerHTML = CAM.etiqueta(); }); }
     Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) {
-      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta") empezar(); };
+      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta" || ov.dataset.estado === "resultado") empezar(); };
     });
     etiquetasCam();
     q(".m-ahora").onclick = function () { clearInterval(timer); if (fase === "graba") terminar("manual"); else { arrancar(); } };
