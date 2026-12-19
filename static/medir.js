@@ -285,13 +285,29 @@ window.FlexiMedir = (function () {
   }
 
   var detectores = {};
+  // Los modelos pesan unos 30 MB: se descargan una vez y quedan guardados en el móvil (Cache Storage).
+  function modeloBytes(url) {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open("flexi-modelos-v1").then(function (c) {
+      return c.match(url).then(function (r) {
+        if (r) return r.arrayBuffer();
+        return fetch(url).then(function (res) {
+          if (!res.ok) throw new Error("modelo " + res.status);
+          return c.put(url, res.clone()).catch(function () {}).then(function () { return res.arrayBuffer(); });
+        });
+      });
+    }).then(function (b) { return b ? new Uint8Array(b) : null; }).catch(function () { return null; });
+  }
   function cargar(conManos) {
     var clave = conManos ? "pm" : "p";
     if (!detectores[clave]) {
       detectores[clave] = import(CDN + "/vision_bundle.mjs").then(function (m) {
         return m.FilesetResolver.forVisionTasks(CDN + "/wasm").then(function (fs) {
           var crear = function (clase, modelo, extra, delegado) {
-            return clase.createFromOptions(fs, Object.assign({ baseOptions: { modelAssetPath: modelo, delegate: delegado }, runningMode: "VIDEO" }, extra));
+            return modeloBytes(modelo).then(function (bytes) {
+              var base = bytes ? { modelAssetBuffer: bytes, delegate: delegado } : { modelAssetPath: modelo, delegate: delegado };
+              return clase.createFromOptions(fs, Object.assign({ baseOptions: base, runningMode: "VIDEO" }, extra));
+            });
           };
           var par = function (delegado) {
             return Promise.all([crear(m.PoseLandmarker, MODELO_POSE, { numPoses: 1 }, delegado),
@@ -373,8 +389,11 @@ window.FlexiMedir = (function () {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error("Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.");
       ver("carga");
       var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
-      listo.then(function () {
-        return CAM.abrir(CAM.get());
+      var camara = CAM.abrir(CAM.get());                 // la cámara se abre mientras se cargan los modelos
+      camara.catch(function () {});
+      listo.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
+      Promise.all([listo, camara]).then(function (r) {
+        return r[1];
       }).then(function (s) {
         stream = s; video.srcObject = s;
         var frontal = CAM.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
@@ -554,5 +573,6 @@ window.FlexiMedir = (function () {
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
+    precargar: function (tipo) { try { return cargar(!!TESTS[tipo].manos).catch(function () {}); } catch (e) {} },
     util: { camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();

@@ -1698,6 +1698,8 @@ httpx&gt;=0.27
 &lt;/div&gt;
 &lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
 &lt;script&gt;
+  // empieza a descargar los modelos en cuanto se abre la pregunta, mientras la lees
+  setTimeout(function () { if (window.FlexiMedir) FlexiMedir.precargar(&quot;{{ medir }}&quot;); }, 400);
   document.getElementById(&quot;medir-btn&quot;).onclick = function () {
     var ops = Array.prototype.map.call(document.querySelectorAll(&#x27;input[name=opcion]&#x27;), function (i) {
       return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector(&quot;span&quot;).textContent };
@@ -2653,13 +2655,29 @@ window.FlexiMedir = (function () {
   }
 
   var detectores = {};
+  // Los modelos pesan unos 30 MB: se descargan una vez y quedan guardados en el móvil (Cache Storage).
+  function modeloBytes(url) {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open(&quot;flexi-modelos-v1&quot;).then(function (c) {
+      return c.match(url).then(function (r) {
+        if (r) return r.arrayBuffer();
+        return fetch(url).then(function (res) {
+          if (!res.ok) throw new Error(&quot;modelo &quot; + res.status);
+          return c.put(url, res.clone()).catch(function () {}).then(function () { return res.arrayBuffer(); });
+        });
+      });
+    }).then(function (b) { return b ? new Uint8Array(b) : null; }).catch(function () { return null; });
+  }
   function cargar(conManos) {
     var clave = conManos ? &quot;pm&quot; : &quot;p&quot;;
     if (!detectores[clave]) {
       detectores[clave] = import(CDN + &quot;/vision_bundle.mjs&quot;).then(function (m) {
         return m.FilesetResolver.forVisionTasks(CDN + &quot;/wasm&quot;).then(function (fs) {
           var crear = function (clase, modelo, extra, delegado) {
-            return clase.createFromOptions(fs, Object.assign({ baseOptions: { modelAssetPath: modelo, delegate: delegado }, runningMode: &quot;VIDEO&quot; }, extra));
+            return modeloBytes(modelo).then(function (bytes) {
+              var base = bytes ? { modelAssetBuffer: bytes, delegate: delegado } : { modelAssetPath: modelo, delegate: delegado };
+              return clase.createFromOptions(fs, Object.assign({ baseOptions: base, runningMode: &quot;VIDEO&quot; }, extra));
+            });
           };
           var par = function (delegado) {
             return Promise.all([crear(m.PoseLandmarker, MODELO_POSE, { numPoses: 1 }, delegado),
@@ -2741,8 +2759,11 @@ window.FlexiMedir = (function () {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí. Elige la respuesta a mano.&quot;);
       ver(&quot;carga&quot;);
       var listo = FlexiMedir._detect ? Promise.resolve() : cargar(!!T.manos);
-      listo.then(function () {
-        return CAM.abrir(CAM.get());
+      var camara = CAM.abrir(CAM.get());                 // la cámara se abre mientras se cargan los modelos
+      camara.catch(function () {});
+      listo.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
+      Promise.all([listo, camara]).then(function (r) {
+        return r[1];
       }).then(function (s) {
         stream = s; video.srcObject = s;
         var frontal = CAM.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
@@ -2922,6 +2943,7 @@ window.FlexiMedir = (function () {
     if (r.cajas) { c.strokeStyle = &quot;#ff6b57&quot;; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
   return { iniciar: iniciar, evaluar: evaluar, TESTS: TESTS,
+    precargar: function (tipo) { try { return cargar(!!TESTS[tipo].manos).catch(function () {}); } catch (e) {} },
     util: { camara: CAM, Suavizador: Suavizador, revisarToma: revisarToma, calidad: calidad, evaluar: evaluar, dist: dist, ang: ang, inclinacion: inclinacion, cargar: cargar, leer: leer, hablar: hablar, pitar: pitar, brillo: brillo, dibujarPuntos: dibujarPuntos, UNIONES: UNIONES } };
 })();
 </code></pre></section><section id="f_tec"><h2>static/tecnica.js</h2><pre><code>/* FLEXI · revisión de la técnica de cada ejercicio con la cámara (foto o vídeo).
