@@ -25,6 +25,16 @@
 .m-pasos { list-style:none; margin:0; padding:0; display:grid; gap:8px; counter-reset:paso; }
 .m-pasos li { counter-increment:paso; display:flex; gap:10px; align-items:flex-start; font-size:.92rem; line-height:1.35; background:rgba(255,255,255,.07); border-radius:14px; padding:9px 12px; }
 .m-pasos li::before { content:counter(paso); flex:none; width:22px; height:22px; border-radius:50%; background:#ffc23d; color:#2b1d00; font:800 .8rem/22px var(--tit); text-align:center; margin-top:1px; }
+.m-camsel { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#med button.m-sel { flex-direction:column; gap:3px; padding:11px 8px; background:rgba(255,255,255,.07) !important; color:#fff !important; box-shadow:none !important; border:2px solid rgba(255,255,255,.14); text-align:center; font-weight:600; }
+#med button.m-sel .ico { font-size:1.5rem; opacity:.85; } #med button.m-sel b { font-size:.98rem; } #med button.m-sel small { font-size:.7rem; font-weight:400; opacity:.75; line-height:1.25; }
+#med button.m-sel[aria-checked=true] { border-color:#ffc23d; background:rgba(255,194,61,.16) !important; } #med button.m-sel[aria-checked=true] .ico { opacity:1; }
+.m-intro { overflow-y:auto; }
+@media (max-height:720px) { .m-intro { gap:8px !important; } .m-insignia { display:none; } .m-intro h2 { font-size:1.3rem; } #med button.m-sel small { display:none; } }
+@media (max-height:620px) { .m-pasos { gap:4px; } .m-pasos li { font-size:.8rem; padding:6px 8px !important; } .m-priv { display:none; } .m-alt { padding:6px 12px !important; } #med .m-empezar, #med .m-mano { padding:11px !important; } }
+.m-camhint { font-size:.82rem !important; opacity:.8; text-align:center; margin-top:-4px !important; }
+.m-camact { position:absolute; left:8px; bottom:12px; z-index:3; display:flex; align-items:center; gap:6px; background:rgba(8,32,42,.72); color:#fff; font-size:.72rem; font-weight:600; border-radius:20px; padding:4px 10px; backdrop-filter:blur(4px); pointer-events:none; }
+.m-camact .ico { width:14px; height:14px; }
 .m-alt { display:flex; align-items:center; justify-content:space-between; gap:10px; background:rgba(255,255,255,.07); border-radius:16px; padding:8px 8px 8px 14px; font-weight:600; margin:0; }
 .m-alt span { display:flex; align-items:center; gap:8px; }
 .m-alt label { all:unset; }

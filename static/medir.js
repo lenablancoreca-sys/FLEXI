@@ -365,7 +365,9 @@ window.FlexiMedir = (function () {
       var pedir = function (fm) { var v = { width: base.width, height: base.height }; if (fm) v.facingMode = fm; return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); };
       return pedir({ ideal: lado }).catch(function (e) { if (e && e.name === "NotAllowedError") throw e; return pedir(null); });
     },
-    etiqueta: function () { return ico("voltear") + (CAM.get() === "user" ? " Cámara trasera" : " Cámara delantera"); }
+    nombre: function () { return CAM.get() === "user" ? "delantera" : "trasera"; },
+    otra: function () { return CAM.get() === "user" ? "trasera" : "delantera"; },
+    etiqueta: function () { return ico("voltear") + " Cambiar a la " + CAM.otra(); }
   };
 
   /* ---------- pantalla ---------- */
@@ -382,10 +384,51 @@ window.FlexiMedir = (function () {
     Array.prototype.forEach.call(ov.querySelectorAll(".m-mano"), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(".m-repetir"), function (b) { b.onclick = empezar; });
     q(".m-empezar").onclick = empezar;
-    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) { b.innerHTML = CAM.etiqueta(); }); }
+    function etiquetasCam() {
+      Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) {
+        b.innerHTML = b.closest(".m-res") ? ico("voltear") + " Repetir con la " + CAM.otra() : CAM.etiqueta();
+      });
+      Array.prototype.forEach.call(ov.querySelectorAll(".m-sel"), function (b) { b.setAttribute("aria-checked", b.dataset.cam === CAM.get() ? "true" : "false"); });
+      q(".m-camhint").textContent = "Se abrirá la cámara " + CAM.nombre() + ". Podrás cambiarla en cualquier momento, incluso mientras mides.";
+      q(".m-camact").innerHTML = ico("camara") + " Cámara " + CAM.nombre();
+    }
+    Array.prototype.forEach.call(ov.querySelectorAll(".m-sel"), function (b) { b.onclick = function () { CAM.set(b.dataset.cam); etiquetasCam(); }; });
     Array.prototype.forEach.call(ov.querySelectorAll(".m-cam"), function (b) {
-      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta" || ov.dataset.estado === "resultado") empezar(); };
+      b.onclick = function () {
+        CAM.alternar(); etiquetasCam();
+        var e = ov.dataset.estado;
+        if (e === "resultado") empezar(); else if (e === "cuenta") cambiarCamara();
+      };
     });
+    var cambiando = false, detListo = false;
+    function aplicarStream(s) {                    // pone una cámara nueva en el vídeo
+      stream = s; video.srcObject = s;
+      var frontal = CAM.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
+      q(".m-vwrap").classList.toggle("trasera", !frontal); etiquetasCam();
+      return video.play().catch(function () {}).then(function () { return esperarVideo(); });
+    }
+    function ajustarVideo() {
+      var w = video.videoWidth || 640, hh = video.videoHeight || 480;
+      var caja_ = q(".m-vwrap"), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
+      var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + "px"; caja_.style.height = ancho * hh / w + "px";
+      live.width = w; live.height = hh;
+    }
+    function cambiarCamara() {                     // cambio en caliente: cuenta atrás o grabación en curso
+      if (cambiando) return; cambiando = true;
+      var antes = fase, ahora = q(".m-ahora");
+      fase = antes === "graba" ? "cambio" : fase; ahora.disabled = true; q(".m-viva").textContent = "Cambiando de cámara…";
+      if (stream) stream.getTracks().forEach(function (x) { x.stop(); }); stream = null;     // muchos móviles solo dejan una cámara abierta
+      CAM.abrir(CAM.get()).then(aplicarStream).then(function () {
+        ajustarVideo(); cambiando = false; ahora.disabled = !detListo; q(".m-viva").textContent = detListo ? "" : "Preparando el detector…";
+        if (antes === "graba") { fase = ""; REC = null; q(".m-prog i").style.width = "0"; arrancar(); hablar("Cámara " + CAM.nombre() + ". Empieza de nuevo."); }   // toma nueva con la otra cámara
+      }).catch(function () {
+        CAM.alternar(); etiquetasCam();            // no se pudo: se vuelve a la cámara anterior
+        return CAM.abrir(CAM.get()).then(aplicarStream).then(function () {
+          ajustarVideo(); cambiando = false; ahora.disabled = !detListo; if (antes === "graba") fase = "graba";
+          q(".m-viva").textContent = "No se ha podido usar esa cámara.";
+        });
+      }).catch(function (e) { cambiando = false; error("No he podido abrir la cámara.", e && (e.name + ": " + e.message)); });
+    }
     etiquetasCam();
     q(".m-ahora").onclick = function () { clearInterval(timer); if (fase === "graba") terminar("manual"); else { arrancar(); } };
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
@@ -458,20 +501,12 @@ window.FlexiMedir = (function () {
       var camara = CAM.abrir(CAM.get());                 // la cámara se abre mientras se cargan los modelos
       camara.catch(function () {});
       listo.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
-      camara.then(function (s) {                          // la cámara se ve en cuanto abre; el detector puede seguir cargando
-        stream = s; video.srcObject = s;
-        var frontal = CAM.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
-        q(".m-vwrap").classList.toggle("trasera", !frontal); etiquetasCam();
-        return video.play().catch(function () {}).then(function () { return esperarVideo(); });
-      }).then(function () {
-        var w = video.videoWidth || 640, hh = video.videoHeight || 480;
-        var caja_ = q(".m-vwrap"), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
-        var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + "px"; caja_.style.height = ancho * hh / w + "px";
-        live.width = w; live.height = hh; ver("cuenta");
+      camara.then(aplicarStream).then(function () {         // la cámara se ve en cuanto abre; el detector puede seguir cargando
+        ajustarVideo(); ver("cuenta");
         numero(""); q(".m-rec").hidden = true; q(".m-prog i").style.width = "0"; q(".m-ahora").innerHTML = ico("play", "relleno") + " Empezar ya";
-        var pend = true; q(".m-ahora").disabled = true; q(".m-viva").textContent = "Preparando el detector…";
+        detListo = false; q(".m-ahora").disabled = true; q(".m-viva").textContent = "Preparando el detector…";
         return listo.then(function () {                    // cuando el detector está listo empieza la cuenta atrás
-          pend = false; q(".m-ahora").disabled = false; q(".m-viva").textContent = ""; vivo();
+          detListo = true; q(".m-ahora").disabled = cambiando; q(".m-viva").textContent = ""; vivo();
           var n = 5; numero(n); hablar("Colócate. Empiezo a contar.");
           timer = setInterval(function () {
             n--; numero(n > 0 ? n : "");

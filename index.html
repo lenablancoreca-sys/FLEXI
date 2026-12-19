@@ -1665,13 +1665,17 @@ httpx&gt;=0.27
     &lt;div class=&quot;m-insignia&quot;&gt;{{ ico(&quot;regla&quot;) }}&lt;/div&gt;
     &lt;h2&gt;Medir con la cámara&lt;/h2&gt;
     &lt;ol class=&quot;m-pasos&quot;&gt;&lt;/ol&gt;
+    &lt;div class=&quot;m-camsel&quot; role=&quot;radiogroup&quot; aria-label=&quot;Qué cámara usar&quot;&gt;
+      &lt;button type=&quot;button&quot; class=&quot;m-sel&quot; role=&quot;radio&quot; data-cam=&quot;user&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Delantera&lt;/b&gt;&lt;small&gt;Ves la pantalla mientras te mueves&lt;/small&gt;&lt;/button&gt;
+      &lt;button type=&quot;button&quot; class=&quot;m-sel&quot; role=&quot;radio&quot; data-cam=&quot;environment&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Trasera&lt;/b&gt;&lt;small&gt;Más calidad. Apoya el móvil y sigue la voz&lt;/small&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;p class=&quot;m-camhint&quot;&gt;&lt;/p&gt;
     &lt;div class=&quot;m-alt&quot;&gt;&lt;span&gt;{{ ico(&quot;cuerpo&quot;) }} Tu altura&lt;/span&gt;
       &lt;div class=&quot;m-campo&quot;&gt;&lt;input type=&quot;number&quot; class=&quot;m-altura&quot; inputmode=&quot;numeric&quot; min=&quot;100&quot; max=&quot;230&quot; placeholder=&quot;170&quot; aria-label=&quot;Tu altura en centímetros&quot;&gt;&lt;small&gt;cm&lt;/small&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;p class=&quot;m-alt-aviso&quot; hidden&gt;Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.&lt;/p&gt;
-    &lt;div class=&quot;m-chips&quot;&gt;&lt;span&gt;{{ ico(&quot;reloj&quot;) }} 5 s para colocarte&lt;/span&gt;&lt;span&gt;{{ ico(&quot;ojo&quot;) }} Te sigue en directo&lt;/span&gt;&lt;span&gt;{{ ico(&quot;candado&quot;) }} Foto privada&lt;/span&gt;&lt;/div&gt;
-    &lt;p class=&quot;m-priv&quot;&gt;Se analiza en tu móvil. Al usar el resultado, se guarda la mejor foto en tu cuenta (solo tú la ves) para comparar tu evolución. Tu altura se guarda en tu perfil.&lt;/p&gt;
+    &lt;p class=&quot;m-priv&quot;&gt;Se analiza en tu móvil y tendrás 5 s para colocarte. Al usar el resultado se guarda la mejor foto en tu cuenta (solo tú la ves) para ver tu evolución.&lt;/p&gt;
     &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;{{ ico(&quot;play&quot;, &quot;relleno&quot;) }} Empezar&lt;/button&gt;
-    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
   &lt;/div&gt;
 
   &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector &lt;span class=&quot;m-pc&quot;&gt;&lt;/span&gt;&lt;/b&gt;&lt;small&gt;Solo la primera vez: descarga unos 40 MB y queda guardado en tu móvil.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
@@ -1680,6 +1684,7 @@ httpx&gt;=0.27
     &lt;div class=&quot;m-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;m-live&quot;&gt;&lt;/canvas&gt;
       &lt;i class=&quot;m-esq a&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq b&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq c&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq d&quot;&gt;&lt;/i&gt;
       &lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;
+      &lt;div class=&quot;m-camact&quot;&gt;&lt;/div&gt;
       &lt;div class=&quot;m-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Analizando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;
       &lt;div class=&quot;m-prog&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;p class=&quot;m-viva&quot;&gt;&lt;/p&gt;
@@ -2753,7 +2758,9 @@ window.FlexiMedir = (function () {
       var pedir = function (fm) { var v = { width: base.width, height: base.height }; if (fm) v.facingMode = fm; return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); };
       return pedir({ ideal: lado }).catch(function (e) { if (e &amp;&amp; e.name === &quot;NotAllowedError&quot;) throw e; return pedir(null); });
     },
-    etiqueta: function () { return ico(&quot;voltear&quot;) + (CAM.get() === &quot;user&quot; ? &quot; Cámara trasera&quot; : &quot; Cámara delantera&quot;); }
+    nombre: function () { return CAM.get() === &quot;user&quot; ? &quot;delantera&quot; : &quot;trasera&quot;; },
+    otra: function () { return CAM.get() === &quot;user&quot; ? &quot;trasera&quot; : &quot;delantera&quot;; },
+    etiqueta: function () { return ico(&quot;voltear&quot;) + &quot; Cambiar a la &quot; + CAM.otra(); }
   };
 
   /* ---------- pantalla ---------- */
@@ -2770,10 +2777,51 @@ window.FlexiMedir = (function () {
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-mano&quot;), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-repetir&quot;), function (b) { b.onclick = empezar; });
     q(&quot;.m-empezar&quot;).onclick = empezar;
-    function etiquetasCam() { Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) { b.innerHTML = CAM.etiqueta(); }); }
+    function etiquetasCam() {
+      Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) {
+        b.innerHTML = b.closest(&quot;.m-res&quot;) ? ico(&quot;voltear&quot;) + &quot; Repetir con la &quot; + CAM.otra() : CAM.etiqueta();
+      });
+      Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-sel&quot;), function (b) { b.setAttribute(&quot;aria-checked&quot;, b.dataset.cam === CAM.get() ? &quot;true&quot; : &quot;false&quot;); });
+      q(&quot;.m-camhint&quot;).textContent = &quot;Se abrirá la cámara &quot; + CAM.nombre() + &quot;. Podrás cambiarla en cualquier momento, incluso mientras mides.&quot;;
+      q(&quot;.m-camact&quot;).innerHTML = ico(&quot;camara&quot;) + &quot; Cámara &quot; + CAM.nombre();
+    }
+    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-sel&quot;), function (b) { b.onclick = function () { CAM.set(b.dataset.cam); etiquetasCam(); }; });
     Array.prototype.forEach.call(ov.querySelectorAll(&quot;.m-cam&quot;), function (b) {
-      b.onclick = function () { CAM.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot; || ov.dataset.estado === &quot;resultado&quot;) empezar(); };
+      b.onclick = function () {
+        CAM.alternar(); etiquetasCam();
+        var e = ov.dataset.estado;
+        if (e === &quot;resultado&quot;) empezar(); else if (e === &quot;cuenta&quot;) cambiarCamara();
+      };
     });
+    var cambiando = false, detListo = false;
+    function aplicarStream(s) {                    // pone una cámara nueva en el vídeo
+      stream = s; video.srcObject = s;
+      var frontal = CAM.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
+      q(&quot;.m-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam();
+      return video.play().catch(function () {}).then(function () { return esperarVideo(); });
+    }
+    function ajustarVideo() {
+      var w = video.videoWidth || 640, hh = video.videoHeight || 480;
+      var caja_ = q(&quot;.m-vwrap&quot;), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
+      var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + &quot;px&quot;; caja_.style.height = ancho * hh / w + &quot;px&quot;;
+      live.width = w; live.height = hh;
+    }
+    function cambiarCamara() {                     // cambio en caliente: cuenta atrás o grabación en curso
+      if (cambiando) return; cambiando = true;
+      var antes = fase, ahora = q(&quot;.m-ahora&quot;);
+      fase = antes === &quot;graba&quot; ? &quot;cambio&quot; : fase; ahora.disabled = true; q(&quot;.m-viva&quot;).textContent = &quot;Cambiando de cámara…&quot;;
+      if (stream) stream.getTracks().forEach(function (x) { x.stop(); }); stream = null;     // muchos móviles solo dejan una cámara abierta
+      CAM.abrir(CAM.get()).then(aplicarStream).then(function () {
+        ajustarVideo(); cambiando = false; ahora.disabled = !detListo; q(&quot;.m-viva&quot;).textContent = detListo ? &quot;&quot; : &quot;Preparando el detector…&quot;;
+        if (antes === &quot;graba&quot;) { fase = &quot;&quot;; REC = null; q(&quot;.m-prog i&quot;).style.width = &quot;0&quot;; arrancar(); hablar(&quot;Cámara &quot; + CAM.nombre() + &quot;. Empieza de nuevo.&quot;); }   // toma nueva con la otra cámara
+      }).catch(function () {
+        CAM.alternar(); etiquetasCam();            // no se pudo: se vuelve a la cámara anterior
+        return CAM.abrir(CAM.get()).then(aplicarStream).then(function () {
+          ajustarVideo(); cambiando = false; ahora.disabled = !detListo; if (antes === &quot;graba&quot;) fase = &quot;graba&quot;;
+          q(&quot;.m-viva&quot;).textContent = &quot;No se ha podido usar esa cámara.&quot;;
+        });
+      }).catch(function (e) { cambiando = false; error(&quot;No he podido abrir la cámara.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
+    }
     etiquetasCam();
     q(&quot;.m-ahora&quot;).onclick = function () { clearInterval(timer); if (fase === &quot;graba&quot;) terminar(&quot;manual&quot;); else { arrancar(); } };
     if (!FlexiMedir._detect) cargar(!!T.manos).catch(function () {});      // empieza a descargar los modelos ya
@@ -2846,20 +2894,12 @@ window.FlexiMedir = (function () {
       var camara = CAM.abrir(CAM.get());                 // la cámara se abre mientras se cargan los modelos
       camara.catch(function () {});
       listo.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
-      camara.then(function (s) {                          // la cámara se ve en cuanto abre; el detector puede seguir cargando
-        stream = s; video.srcObject = s;
-        var frontal = CAM.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
-        q(&quot;.m-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam();
-        return video.play().catch(function () {}).then(function () { return esperarVideo(); });
-      }).then(function () {
-        var w = video.videoWidth || 640, hh = video.videoHeight || 480;
-        var caja_ = q(&quot;.m-vwrap&quot;), maxH = window.innerHeight - 120, anchoMax = ov.clientWidth - 32;
-        var ancho = Math.min(anchoMax, 420, maxH * w / hh); caja_.style.width = ancho + &quot;px&quot;; caja_.style.height = ancho * hh / w + &quot;px&quot;;
-        live.width = w; live.height = hh; ver(&quot;cuenta&quot;);
+      camara.then(aplicarStream).then(function () {         // la cámara se ve en cuanto abre; el detector puede seguir cargando
+        ajustarVideo(); ver(&quot;cuenta&quot;);
         numero(&quot;&quot;); q(&quot;.m-rec&quot;).hidden = true; q(&quot;.m-prog i&quot;).style.width = &quot;0&quot;; q(&quot;.m-ahora&quot;).innerHTML = ico(&quot;play&quot;, &quot;relleno&quot;) + &quot; Empezar ya&quot;;
-        var pend = true; q(&quot;.m-ahora&quot;).disabled = true; q(&quot;.m-viva&quot;).textContent = &quot;Preparando el detector…&quot;;
+        detListo = false; q(&quot;.m-ahora&quot;).disabled = true; q(&quot;.m-viva&quot;).textContent = &quot;Preparando el detector…&quot;;
         return listo.then(function () {                    // cuando el detector está listo empieza la cuenta atrás
-          pend = false; q(&quot;.m-ahora&quot;).disabled = false; q(&quot;.m-viva&quot;).textContent = &quot;&quot;; vivo();
+          detListo = true; q(&quot;.m-ahora&quot;).disabled = cambiando; q(&quot;.m-viva&quot;).textContent = &quot;&quot;; vivo();
           var n = 5; numero(n); hablar(&quot;Colócate. Empiezo a contar.&quot;);
           timer = setInterval(function () {
             n--; numero(n &gt; 0 ? n : &quot;&quot;);
@@ -3606,6 +3646,16 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 .m-pasos { list-style:none; margin:0; padding:0; display:grid; gap:8px; counter-reset:paso; }
 .m-pasos li { counter-increment:paso; display:flex; gap:10px; align-items:flex-start; font-size:.92rem; line-height:1.35; background:rgba(255,255,255,.07); border-radius:14px; padding:9px 12px; }
 .m-pasos li::before { content:counter(paso); flex:none; width:22px; height:22px; border-radius:50%; background:#ffc23d; color:#2b1d00; font:800 .8rem/22px var(--tit); text-align:center; margin-top:1px; }
+.m-camsel { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#med button.m-sel { flex-direction:column; gap:3px; padding:11px 8px; background:rgba(255,255,255,.07) !important; color:#fff !important; box-shadow:none !important; border:2px solid rgba(255,255,255,.14); text-align:center; font-weight:600; }
+#med button.m-sel .ico { font-size:1.5rem; opacity:.85; } #med button.m-sel b { font-size:.98rem; } #med button.m-sel small { font-size:.7rem; font-weight:400; opacity:.75; line-height:1.25; }
+#med button.m-sel[aria-checked=true] { border-color:#ffc23d; background:rgba(255,194,61,.16) !important; } #med button.m-sel[aria-checked=true] .ico { opacity:1; }
+.m-intro { overflow-y:auto; }
+@media (max-height:720px) { .m-intro { gap:8px !important; } .m-insignia { display:none; } .m-intro h2 { font-size:1.3rem; } #med button.m-sel small { display:none; } }
+@media (max-height:620px) { .m-pasos { gap:4px; } .m-pasos li { font-size:.8rem; padding:6px 8px !important; } .m-priv { display:none; } .m-alt { padding:6px 12px !important; } #med .m-empezar, #med .m-mano { padding:11px !important; } }
+.m-camhint { font-size:.82rem !important; opacity:.8; text-align:center; margin-top:-4px !important; }
+.m-camact { position:absolute; left:8px; bottom:12px; z-index:3; display:flex; align-items:center; gap:6px; background:rgba(8,32,42,.72); color:#fff; font-size:.72rem; font-weight:600; border-radius:20px; padding:4px 10px; backdrop-filter:blur(4px); pointer-events:none; }
+.m-camact .ico { width:14px; height:14px; }
 .m-alt { display:flex; align-items:center; justify-content:space-between; gap:10px; background:rgba(255,255,255,.07); border-radius:16px; padding:8px 8px 8px 14px; font-weight:600; margin:0; }
 .m-alt span { display:flex; align-items:center; gap:8px; }
 .m-alt label { all:unset; }

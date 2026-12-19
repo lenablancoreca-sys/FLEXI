@@ -35,13 +35,17 @@
     <div class="m-insignia">{{ ico("regla") }}</div>
     <h2>Medir con la cámara</h2>
     <ol class="m-pasos"></ol>
+    <div class="m-camsel" role="radiogroup" aria-label="Qué cámara usar">
+      <button type="button" class="m-sel" role="radio" data-cam="user">{{ ico("camara") }}<b>Delantera</b><small>Ves la pantalla mientras te mueves</small></button>
+      <button type="button" class="m-sel" role="radio" data-cam="environment">{{ ico("camara") }}<b>Trasera</b><small>Más calidad. Apoya el móvil y sigue la voz</small></button>
+    </div>
+    <p class="m-camhint"></p>
     <div class="m-alt"><span>{{ ico("cuerpo") }} Tu altura</span>
       <div class="m-campo"><input type="number" class="m-altura" inputmode="numeric" min="100" max="230" placeholder="170" aria-label="Tu altura en centímetros"><small>cm</small></div></div>
     <p class="m-alt-aviso" hidden>Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.</p>
-    <div class="m-chips"><span>{{ ico("reloj") }} 5 s para colocarte</span><span>{{ ico("ojo") }} Te sigue en directo</span><span>{{ ico("candado") }} Foto privada</span></div>
-    <p class="m-priv">Se analiza en tu móvil. Al usar el resultado, se guarda la mejor foto en tu cuenta (solo tú la ves) para comparar tu evolución. Tu altura se guarda en tu perfil.</p>
+    <p class="m-priv">Se analiza en tu móvil y tendrás 5 s para colocarte. Al usar el resultado se guarda la mejor foto en tu cuenta (solo tú la ves) para ver tu evolución.</p>
     <button type="button" class="m-empezar">{{ ico("play", "relleno") }} Empezar</button>
-    <div class="m-acciones"><button type="button" class="sec m-cam"></button><button type="button" class="sec m-mano">Elegir a mano</button></div>
+    <div class="m-acciones"><button type="button" class="sec m-mano">Elegir a mano</button></div>
   </div>
 
   <div class="m-caja m-carga"><div class="m-aro"></div><p><b>Preparando el detector <span class="m-pc"></span></b><small>Solo la primera vez: descarga unos 40 MB y queda guardado en tu móvil.</small></p></div>
@@ -50,6 +54,7 @@
     <div class="m-vwrap"><video playsinline muted autoplay></video><canvas class="m-live"></canvas>
       <i class="m-esq a"></i><i class="m-esq b"></i><i class="m-esq c"></i><i class="m-esq d"></i>
       <div class="m-num"></div>
+      <div class="m-camact"></div>
       <div class="m-rec" hidden><i></i>Analizando · <b></b></div>
       <div class="m-prog"><i></i></div></div>
     <p class="m-viva"></p>
