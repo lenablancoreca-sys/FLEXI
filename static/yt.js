@@ -2,6 +2,13 @@
    tramo indicado (inicio/fin en segundos) y tapa el reproductor con la miniatura siempre que no esté reproduciendo
    (así no se ven el botón de play, la pausa, la rueda de carga ni el icono de repetir de YouTube). */
 (function () {
+  // Clips propios (archivo .mp4/.webm): bucle exacto del tramo, sin controles ni símbolos de ningún reproductor.
+  [].forEach.call(document.querySelectorAll("video.clip"), function (v) {
+    var ini = parseFloat(v.dataset.ini) || 0, fin = parseFloat(v.dataset.fin);
+    v.addEventListener("timeupdate", function () { if (!isNaN(fin) && v.currentTime >= fin) v.currentTime = ini; });
+    v.addEventListener("ended", function () { v.currentTime = ini; v.play(); });
+    v.play().catch(function () {});
+  });
   var marcos = [].slice.call(document.querySelectorAll("iframe.yt[data-src]"));
   if (!marcos.length) return;
   var apiLista = false, cola = [], jugadores = [];

@@ -69,7 +69,8 @@
     .video { position:relative; aspect-ratio:16/9; width:min(100cqw, 100cqh * 1.7778); border-radius:10px; overflow:hidden; background:#000; }
     /* El iframe es el doble de alto que el recuadro: el vídeo queda centrado (con bandas negras dentro del iframe) y el título y la barra roja de YouTube, que van en los bordes del iframe, quedan fuera del recuadro. */
     .video iframe { position:absolute; left:0; top:-50%; width:100%; height:200%; border:0; pointer-events:none; }
-        .video .yt-vel { position:absolute; inset:0; z-index:2; background:#222 center/cover no-repeat; transition:opacity .25s; }
+        .video video.clip { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; background:#000; }
+    .video .yt-vel { position:absolute; inset:0; z-index:2; background:#222 center/cover no-repeat; transition:opacity .25s; }
     .video.listo .yt-vel { opacity:0; pointer-events:none; }
     @keyframes ytg { to { transform:rotate(360deg); } }
     img.media { max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }

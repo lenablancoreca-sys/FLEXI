@@ -1147,7 +1147,8 @@ httpx&gt;=0.27
     .video { position:relative; aspect-ratio:16/9; width:min(100cqw, 100cqh * 1.7778); border-radius:10px; overflow:hidden; background:#000; }
     /* El iframe es el doble de alto que el recuadro: el vídeo queda centrado (con bandas negras dentro del iframe) y el título y la barra roja de YouTube, que van en los bordes del iframe, quedan fuera del recuadro. */
     .video iframe { position:absolute; left:0; top:-50%; width:100%; height:200%; border:0; pointer-events:none; }
-        .video .yt-vel { position:absolute; inset:0; z-index:2; background:#222 center/cover no-repeat; transition:opacity .25s; }
+        .video video.clip { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; background:#000; }
+    .video .yt-vel { position:absolute; inset:0; z-index:2; background:#222 center/cover no-repeat; transition:opacity .25s; }
     .video.listo .yt-vel { opacity:0; pointer-events:none; }
     @keyframes ytg { to { transform:rotate(360deg); } }
     img.media { max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
@@ -1205,9 +1206,13 @@ httpx&gt;=0.27
 {% endmacro %}
 </code></pre></section>
 <section id="f4"><h2>templates/_media.html</h2><pre><code>{% macro media(foto, video, ini, fin, alt) %}
-{% set emb = video|yt_embed(ini, fin) %}
-{% if emb or foto %}
-&lt;div class=&quot;mediabox{% if not (emb and foto) %} solo{% endif %}&quot;&gt;
+{% set clip = video if (video and video.split(&#x27;?&#x27;)[0].lower().endswith((&#x27;.mp4&#x27;, &#x27;.webm&#x27;, &#x27;.mov&#x27;))) else None %}
+{% set emb = None if clip else video|yt_embed(ini, fin) %}
+{% if emb or clip or foto %}
+&lt;div class=&quot;mediabox{% if not ((emb or clip) and foto) %} solo{% endif %}&quot;&gt;
+  {% if clip %}
+  &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;video class=&quot;clip&quot; src=&quot;{{ clip }}#t={{ ini or 0 }}&quot; data-ini=&quot;{{ ini if ini is not none else &#x27;&#x27; }}&quot; data-fin=&quot;{{ fin if fin is not none else &#x27;&#x27; }}&quot; autoplay muted loop playsinline preload=&quot;auto&quot; disablepictureinpicture disableremoteplayback aria-label=&quot;Vídeo: {{ alt }}&quot;&gt;&lt;/video&gt;&lt;/div&gt;&lt;/div&gt;
+  {% endif %}
   {% if emb %}
   &lt;div class=&quot;celda&quot;&gt;&lt;div class=&quot;video&quot;&gt;&lt;div class=&quot;yt-vel&quot; style=&quot;background-image:url(https://i.ytimg.com/vi/{{ video|yt_id }}/hq720.jpg)&quot;&gt;&lt;/div&gt;&lt;iframe class=&quot;yt&quot; data-ini=&quot;{{ ini if ini is not none else &#x27;&#x27; }}&quot; data-fin=&quot;{{ fin if fin is not none else &#x27;&#x27; }}&quot; tabindex=&quot;-1&quot; data-src=&quot;{{ emb }}&quot; title=&quot;Vídeo: {{ alt }}&quot; allow=&quot;autoplay; encrypted-media; picture-in-picture&quot; referrerpolicy=&quot;strict-origin-when-cross-origin&quot;&gt;&lt;/iframe&gt;&lt;/div&gt;&lt;/div&gt;
   {% endif %}
@@ -4357,6 +4362,13 @@ window.FlexiVisor = (function () {
    tramo indicado (inicio/fin en segundos) y tapa el reproductor con la miniatura siempre que no esté reproduciendo
    (así no se ven el botón de play, la pausa, la rueda de carga ni el icono de repetir de YouTube). */
 (function () {
+  // Clips propios (archivo .mp4/.webm): bucle exacto del tramo, sin controles ni símbolos de ningún reproductor.
+  [].forEach.call(document.querySelectorAll(&quot;video.clip&quot;), function (v) {
+    var ini = parseFloat(v.dataset.ini) || 0, fin = parseFloat(v.dataset.fin);
+    v.addEventListener(&quot;timeupdate&quot;, function () { if (!isNaN(fin) &amp;&amp; v.currentTime &gt;= fin) v.currentTime = ini; });
+    v.addEventListener(&quot;ended&quot;, function () { v.currentTime = ini; v.play(); });
+    v.play().catch(function () {});
+  });
   var marcos = [].slice.call(document.querySelectorAll(&quot;iframe.yt[data-src]&quot;));
   if (!marcos.length) return;
   var apiLista = false, cola = [], jugadores = [];
