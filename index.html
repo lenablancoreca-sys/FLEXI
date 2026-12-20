@@ -92,12 +92,12 @@ def yt_embed(url, inicio=None, fin=None):
     if not m:
         return None
     # Reproducción automática (sin sonido, así lo permiten los navegadores) y en bucle del tramo.
-    q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;, &quot;autoplay=1&quot;, &quot;mute=1&quot;, &quot;loop=1&quot;, &quot;playsinline=1&quot;,
-         &quot;controls=0&quot;, &quot;disablekb=1&quot;, &quot;iv_load_policy=3&quot;, &quot;fs=0&quot;, &quot;enablejsapi=1&quot;, &quot;playlist=%s&quot; % m.group(1)]
+    q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;, &quot;autoplay=1&quot;, &quot;mute=1&quot;, &quot;playsinline=1&quot;,
+         &quot;controls=0&quot;, &quot;disablekb=1&quot;, &quot;iv_load_policy=3&quot;, &quot;fs=0&quot;, &quot;enablejsapi=1&quot;, &quot;cc_load_policy=0&quot;]
     if inicio is not None:
         q.append(&quot;start=%d&quot; % int(inicio))
-    if fin is not None:
-        q.append(&quot;end=%d&quot; % int(fin))
+    # Sin «loop», «playlist» ni «end»: con lista de reproducción el móvil muestra los botones de anterior/siguiente/pausa
+    # encima del vídeo. El bucle del tramo lo hace static/yt.js con la API.
     return &quot;https://www.youtube-nocookie.com/embed/%s?%s&quot; % (m.group(1), &quot;&amp;&quot;.join(q))
 app.secret_key = os.environ[&quot;FLASK_SECRET_KEY&quot;]
 app.config[&quot;MAX_CONTENT_LENGTH&quot;] = 25 * 1024 * 1024   # fotos y vídeos cortos de la ejecución
@@ -4391,7 +4391,7 @@ window.FlexiVisor = (function () {
     var iv = -1; marcos.forEach(function (f, i) { if (iv &lt; 0 &amp;&amp; visible(f)) iv = i; });
     if (iv &lt; 0) return;
     marcos.forEach(function (f, i) { if (Math.abs(i - iv) &lt;= 1) cargar(f); else descargar(f); });
-    jugadores.forEach(function (x) { try { if (visible(x.f) &amp;&amp; x.p.getPlayerState &amp;&amp; x.p.getPlayerState() !== 1) x.p.playVideo(); } catch (e) {} });
+    jugadores.forEach(function (x) { try { if (visible(x.f) &amp;&amp; x.p.getPlayerState &amp;&amp; [2, 5, -1].indexOf(x.p.getPlayerState()) &gt;= 0) x.p.playVideo(); } catch (e) {} });
   }
   revisar(); setInterval(revisar, 700);
   var cont = document.getElementById(&quot;pasos&quot;);

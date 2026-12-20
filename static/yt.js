@@ -36,7 +36,7 @@
     var iv = -1; marcos.forEach(function (f, i) { if (iv < 0 && visible(f)) iv = i; });
     if (iv < 0) return;
     marcos.forEach(function (f, i) { if (Math.abs(i - iv) <= 1) cargar(f); else descargar(f); });
-    jugadores.forEach(function (x) { try { if (visible(x.f) && x.p.getPlayerState && x.p.getPlayerState() !== 1) x.p.playVideo(); } catch (e) {} });
+    jugadores.forEach(function (x) { try { if (visible(x.f) && x.p.getPlayerState && [2, 5, -1].indexOf(x.p.getPlayerState()) >= 0) x.p.playVideo(); } catch (e) {} });
   }
   revisar(); setInterval(revisar, 700);
   var cont = document.getElementById("pasos");

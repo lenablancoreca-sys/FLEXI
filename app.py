@@ -71,12 +71,12 @@ def yt_embed(url, inicio=None, fin=None):
     if not m:
         return None
     # Reproducción automática (sin sonido, así lo permiten los navegadores) y en bucle del tramo.
-    q = ["rel=0", "modestbranding=1", "autoplay=1", "mute=1", "loop=1", "playsinline=1",
-         "controls=0", "disablekb=1", "iv_load_policy=3", "fs=0", "enablejsapi=1", "playlist=%s" % m.group(1)]
+    q = ["rel=0", "modestbranding=1", "autoplay=1", "mute=1", "playsinline=1",
+         "controls=0", "disablekb=1", "iv_load_policy=3", "fs=0", "enablejsapi=1", "cc_load_policy=0"]
     if inicio is not None:
         q.append("start=%d" % int(inicio))
-    if fin is not None:
-        q.append("end=%d" % int(fin))
+    # Sin «loop», «playlist» ni «end»: con lista de reproducción el móvil muestra los botones de anterior/siguiente/pausa
+    # encima del vídeo. El bucle del tramo lo hace static/yt.js con la API.
     return "https://www.youtube-nocookie.com/embed/%s?%s" % (m.group(1), "&".join(q))
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024   # fotos y vídeos cortos de la ejecución
