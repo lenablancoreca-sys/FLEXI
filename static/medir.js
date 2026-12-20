@@ -1,9 +1,9 @@
 /* FLEXI · medición con la cámara.
-   Detección: MediaPipe Pose Landmarker (modelo "heavy", 33 puntos del cuerpo) + Hand Landmarker (21 puntos por mano).
+   Detección: MediaPipe Pose Landmarker (modelo "full": 4× más ligero que "heavy", arranca en 1-2 s; 33 puntos del cuerpo) + Hand Landmarker (21 puntos por mano).
    Todo se ejecuta en el propio móvil: las imágenes no se suben a ningún sitio. */
 window.FlexiMedir = (function () {
   var CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-  var MODELO_POSE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task";
+  var MODELO_POSE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
   var MODELO_MANO = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
   // Proporciones antropométricas medias (fracción de la altura) para pasar de píxeles a centímetros.
   var K = { hombros: 0.245, torso: 0.30, muslo: 0.245, tibia: 0.246, pierna: 0.49 };
@@ -335,12 +335,27 @@ window.FlexiMedir = (function () {
           };
           return par("GPU").catch(function () { return par("CPU"); });   // si la GPU del móvil no vale, se usa la CPU
         });
-      }).then(function (r) { return { pose: r[0], mano: r[1] }; });
+      }).then(function (r) { var d = { pose: r[0], mano: r[1] }; return calentar(d).then(function () { return d; }); });
       detectores[clave].catch(function () { delete detectores[clave]; });   // permite reintentar si falló la descarga
     }
     return detectores[clave];
   }
   var ultimoTs = 0;
+  // La primera inferencia compila los shaders de la GPU y tarda segundos: se hace aquí, con un fotograma vacío,
+  // mientras el usuario lee la pantalla de preparación, y no al darle a «Empezar».
+  function calentar(d) {
+    return new Promise(function (ok) {
+      try {
+        var cv = document.createElement("canvas"); cv.width = 192; cv.height = 256;
+        var g = cv.getContext("2d"); g.fillStyle = "#777"; g.fillRect(0, 0, 192, 256);
+        for (var i = 0; i < 2; i++) {
+          var ts = Math.max(performance.now(), ultimoTs + 1); ultimoTs = ts;
+          d.pose.detectForVideo(cv, ts); if (d.mano) d.mano.detectForVideo(cv, ts + 0.001);
+        }
+      } catch (e) {}
+      ok();
+    });
+  }
   function leer(fuente, conManos) {              // -> {pose, manos}
     if (FlexiMedir._detect) return Promise.resolve(FlexiMedir._detect(fuente));
     return cargar(conManos).then(function (d) {
