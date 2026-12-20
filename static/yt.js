@@ -11,7 +11,7 @@
   function crearJugador(f) {
     if (f.dataset.on !== "1") return;
     var ini = parseFloat(f.dataset.ini), fin = parseFloat(f.dataset.fin); if (isNaN(ini)) ini = 0;
-    var x = { f: f, ini: ini, fin: fin, p: null, visto: false };
+    var x = { f: f, ini: ini, fin: fin, p: null, t0: 0 };
     x.p = new YT.Player(f, { events: {
       onReady: function (e) { e.target.mute(); e.target.playVideo(); },
       onStateChange: function (e) {
@@ -50,9 +50,12 @@
         var fin = isNaN(x.fin) ? d : x.fin; if (d && fin > d - 0.45) fin = d - 0.45;       // antes de que acabe el vídeo (evita el icono de repetir)
         if (fin > 0 && t >= fin - 0.12) x.p.seekTo(x.ini, true);
         else if (t < x.ini - 0.5) x.p.seekTo(x.ini, true);
-        // destapado: solo con imagen en movimiento dentro del tramo; se vuelve a tapar si se para o se reinicia
-        if (st === 1 && t >= x.ini + 0.2) x.visto = true;
-        tapa(x.f, !(x.visto && (st === 1 || st === 3)));
+        // Destapado: el móvil dibuja un botón de pausa/play en el centro unos segundos tras arrancar o reanudar.
+        // Se espera a que haya imagen en movimiento y a que ese botón se haya apagado (~3 s) antes de enseñar el vídeo.
+        var ahora = Date.now();
+        if (st === 1 && t >= x.ini + 0.2) { if (!x.t0) x.t0 = ahora; }
+        else if (st !== 3) x.t0 = 0;
+        tapa(x.f, !(x.t0 && ahora - x.t0 >= 3000));
       } catch (e) {}
     });
   }, 100);
