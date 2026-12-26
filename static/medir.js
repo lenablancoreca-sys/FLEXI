@@ -512,6 +512,7 @@ window.FlexiMedir = (function () {
       try { localStorage.setItem(LS, h); } catch (e) {}
       try { cfg.guardarAltura(h); } catch (e) {}
     }
+    window.addEventListener("pageshow", function (e) { if (e.persisted) { var b = q(".m-usar"); q(".m-res-botones").style.visibility = ""; b.disabled = false; b.innerHTML = ico("check") + " Usar este resultado"; cerrar(); } });
     alturaIn.addEventListener("change", recordar); alturaIn.addEventListener("blur", recordar); alturaIn.addEventListener("input", function () { if (altura()) { try { localStorage.setItem(LS, altura()); } catch (e) {} } });
 
     function empezar() {
@@ -672,7 +673,13 @@ window.FlexiMedir = (function () {
       if (cal === "Baja" && !avisos.length) avisos = ["La medición es poco fiable, pero puedes usarla igualmente o repetirla."];
       q(".m-aviso-cal").hidden = !avisos.length; q(".m-aviso-cal span").textContent = avisos.join(" ");
       q(".m-usar").onclick = function () {
-        var btn = q(".m-usar"), seguir = function () { cerrar(); if (op) cfg.elegir(op.valor); };
+        var btn = q(".m-usar"), seguir = function () {
+          if (!op) return cerrar();
+          // se queda el resultado en pantalla hasta que carga la siguiente pregunta (así no se ve la misma pregunta otra vez)
+          btn.disabled = true; btn.innerHTML = ico("check") + " Pasando a la siguiente…"; q(".m-res-botones").style.visibility = "hidden";
+          cfg.elegir(op.valor);
+          setTimeout(function () { q(".m-res-botones").style.visibility = ""; btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; cerrar(); }, 8000);   // por si no llegara a cambiar de página
+        };
         if (!cfg.guardar) return seguir();
         btn.disabled = true; btn.innerHTML = ico("nube") + " Guardando foto…";
         var lim = setTimeout(function () { btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); }, 8000), listo = false;
