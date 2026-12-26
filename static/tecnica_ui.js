@@ -218,6 +218,7 @@
       fotoC.hidden = true; vid.hidden = false; sk.hidden = false; vid.src = urlVideo;
       V.arreglarDuracion(vid).then(function () { ov._sinc = V.sincronizar(vid, sk, frames, {}); vid.play().catch(function () {}); });
     }
+    var tr = q(".t-res"), ww = (repF && repF.width) || w, hh = (repF && repF.height) || h; tr.dataset.or = hh > ww ? "v" : "h"; tr.style.setProperty("--ar", ww + " / " + hh); tr.style.setProperty("--arn", ww / hh);
     q(".t-punt").style.setProperty("--p", r.puntuacion == null ? 0 : r.puntuacion); q(".t-punt b").textContent = r.puntuacion == null ? "–" : r.puntuacion; q(".t-etq").textContent = r.etiqueta;
     var fe = q(".t-fiab"); fe.textContent = "Fiabilidad de la toma: " + r.fiab.nivel; fe.dataset.n = r.fiab.nivel;
     var marcas = r.corregir.filter(function (x) { return x.tm != null; }).map(function (x) { return { t: x.tm, txt: x.t + " · " + x.v + " (ideal " + x.ideal + ")" }; });

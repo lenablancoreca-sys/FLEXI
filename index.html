@@ -1508,8 +1508,10 @@ httpx&gt;=0.27
     &lt;button type="button" class="sec t-cam"&gt;&lt;/button&gt;&lt;/div&gt;
   &lt;div class="t-caja t-analiza"&gt;&lt;div class="m-aro"&gt;&lt;/div&gt;&lt;p&gt;Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
   &lt;div class="t-caja t-res"&gt;
-    &lt;div class="t-media" role="button" tabindex="0" aria-label="Ampliar y ver con detalle"&gt;&lt;canvas class="t-foto-c" hidden&gt;&lt;/canvas&gt;&lt;video class="t-video-r" playsinline muted loop hidden&gt;&lt;/video&gt;&lt;canvas class="t-sk" hidden&gt;&lt;/canvas&gt;&lt;/div&gt;
-    &lt;div class="t-cab"&gt;&lt;div class="t-punt" style="--p:0"&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;div class="t-cab-txt"&gt;&lt;p class="t-etq"&gt;&lt;/p&gt;&lt;span class="t-fiab"&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class="t-top"&gt;
+      &lt;div class="t-media" role="button" tabindex="0" aria-label="Ampliar y ver con detalle"&gt;&lt;canvas class="t-foto-c" hidden&gt;&lt;/canvas&gt;&lt;video class="t-video-r" playsinline muted loop hidden&gt;&lt;/video&gt;&lt;canvas class="t-sk" hidden&gt;&lt;/canvas&gt;&lt;/div&gt;
+      &lt;div class="t-cab"&gt;&lt;div class="t-punt" style="--p:0"&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;div class="t-cab-txt"&gt;&lt;p class="t-etq"&gt;&lt;/p&gt;&lt;span class="t-fiab"&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;/div&gt;
     &lt;div class="t-tabs" role="tablist"&gt;
       &lt;button type="button" class="t-tab" role="tab" data-t="err"&gt;Errores&lt;/button&gt;
       &lt;button type="button" class="t-tab" role="tab" data-t="datos"&gt;Datos&lt;/button&gt;
@@ -1690,107 +1692,107 @@ httpx&gt;=0.27
 &lt;/script&gt;
 {% endblock %}
 </code></pre></section>
-<section id="f9"><h2>templates/test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% from &quot;_media.html&quot; import media %}
+<section id="f9"><h2>templates/test.html</h2><pre><code>{% extends "base.html" %}
+{% from "_media.html" import media %}
 {% block titulo %}Test · FLEXI{% endblock %}
 {% block bodyclass %}compacto{% endblock %}
 {% block contenido %}
-&lt;p class=&quot;suave&quot; style=&quot;display:flex;justify-content:space-between;margin:0 0 4px&quot;&gt;
+&lt;p class="suave" style="display:flex;justify-content:space-between;margin:0 0 4px"&gt;
   &lt;span&gt;Pregunta {{ n }} de {{ total }}&lt;/span&gt;
-  {% if n &gt; 1 %}&lt;a class=&quot;suave&quot; href=&quot;{{ url_for(&#x27;test_paso&#x27;, n=n - 1) }}&quot;&gt;{{ ico(&quot;atras&quot;) }} Anterior&lt;/a&gt;{% endif %}
+  {% if n &gt; 1 %}&lt;a class="suave" href="{{ url_for('test_paso', n=n - 1) }}"&gt;{{ ico("atras") }} Anterior&lt;/a&gt;{% endif %}
 &lt;/p&gt;
-&lt;div class=&quot;progreso&quot; role=&quot;progressbar&quot; aria-valuemin=&quot;1&quot; aria-valuemax=&quot;{{ total }}&quot; aria-valuenow=&quot;{{ n }}&quot;&gt;
-  &lt;div style=&quot;width: {{ (n / total * 100)|round|int }}%&quot;&gt;&lt;/div&gt;
+&lt;div class="progreso" role="progressbar" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ n }}"&gt;
+  &lt;div style="width: {{ (n / total * 100)|round|int }}%"&gt;&lt;/div&gt;
 &lt;/div&gt;
 
-&lt;form method=&quot;post&quot; id=&quot;paso&quot;&gt;
-  &lt;div class=&quot;tarjeta&quot;&gt;
-    &lt;h2 style=&quot;font-size:.9rem;font-weight:600;line-height:1.3&quot;&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
+&lt;form method="post" id="paso"&gt;
+  &lt;div class="tarjeta"&gt;
+    &lt;h2 style="font-size:.9rem;font-weight:600;line-height:1.3"&gt;{{ n }}. {{ titulo }}&lt;/h2&gt;
     {{ media(foto, video, v_ini, v_fin, titulo[:60]) }}
-    {% if medir %}&lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;medir-btn&quot; style=&quot;padding:8px 12px;margin:2px 0 4px;font-size:.92rem&quot;&gt;{{ ico(&quot;regla&quot;) }} Medirlo con la cámara&lt;/button&gt;{% endif %}
+    {% if medir %}&lt;button type="button" class="sec" id="medir-btn" style="padding:8px 12px;margin:2px 0 4px;font-size:.92rem"&gt;{{ ico("regla") }} Medirlo con la cámara&lt;/button&gt;{% endif %}
     {% for o in opciones %}
-      &lt;label class=&quot;opcion&quot;&gt;
-        &lt;input type=&quot;radio&quot; name=&quot;opcion&quot; value=&quot;{{ o.valor }}&quot; {% if o.valor == actual %}checked{% endif %}
-               required data-puntos=&quot;{{ o.puntos or &#x27;&#x27; }}&quot; onclick=&quot;document.getElementById(&#x27;paso&#x27;).submit()&quot;&gt;
+      &lt;label class="opcion"&gt;
+        &lt;input type="radio" name="opcion" value="{{ o.valor }}" {% if o.valor == actual %}checked{% endif %}
+               required data-puntos="{{ o.puntos or '' }}" onclick="document.getElementById('paso').submit()"&gt;
         &lt;span&gt;{{ o.texto }}&lt;/span&gt;
       &lt;/label&gt;
     {% endfor %}
   &lt;/div&gt;
-  &lt;noscript&gt;&lt;p&gt;&lt;button type=&quot;submit&quot;&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
+  &lt;noscript&gt;&lt;p&gt;&lt;button type="submit"&gt;Continuar&lt;/button&gt;&lt;/p&gt;&lt;/noscript&gt;
 &lt;/form&gt;
 {% if medir %}
-&lt;link rel=&quot;stylesheet&quot; href=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;overlay.css&#x27;) }}&quot;&gt;
-&lt;div id=&quot;med&quot; hidden data-estado=&quot;intro&quot;&gt;
-  &lt;button type=&quot;button&quot; class=&quot;m-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;{{ ico(&quot;cerrar&quot;) }}&lt;/button&gt;
+&lt;link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}"&gt;
+&lt;div id="med" hidden data-estado="intro"&gt;
+  &lt;button type="button" class="m-cerrar" aria-label="Cerrar"&gt;{{ ico("cerrar") }}&lt;/button&gt;
 
-  &lt;div class=&quot;m-caja m-intro&quot;&gt;
-    &lt;div class=&quot;m-insignia&quot;&gt;{{ ico(&quot;regla&quot;) }}&lt;/div&gt;
+  &lt;div class="m-caja m-intro"&gt;
+    &lt;div class="m-insignia"&gt;{{ ico("regla") }}&lt;/div&gt;
     &lt;h2&gt;Medir con la cámara&lt;/h2&gt;
-    &lt;ol class=&quot;m-pasos&quot;&gt;&lt;/ol&gt;
-    &lt;div class=&quot;m-camsel&quot; role=&quot;radiogroup&quot; aria-label=&quot;Qué cámara usar&quot;&gt;
-      &lt;button type=&quot;button&quot; class=&quot;m-sel&quot; role=&quot;radio&quot; data-cam=&quot;user&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Delantera&lt;/b&gt;&lt;small&gt;Ves la pantalla mientras te mueves&lt;/small&gt;&lt;/button&gt;
-      &lt;button type=&quot;button&quot; class=&quot;m-sel&quot; role=&quot;radio&quot; data-cam=&quot;environment&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Trasera&lt;/b&gt;&lt;small&gt;Más calidad. Apoya el móvil y sigue la voz&lt;/small&gt;&lt;/button&gt;
+    &lt;ol class="m-pasos"&gt;&lt;/ol&gt;
+    &lt;div class="m-camsel" role="radiogroup" aria-label="Qué cámara usar"&gt;
+      &lt;button type="button" class="m-sel" role="radio" data-cam="user"&gt;{{ ico("camara") }}&lt;b&gt;Delantera&lt;/b&gt;&lt;small&gt;Ves la pantalla mientras te mueves&lt;/small&gt;&lt;/button&gt;
+      &lt;button type="button" class="m-sel" role="radio" data-cam="environment"&gt;{{ ico("camara") }}&lt;b&gt;Trasera&lt;/b&gt;&lt;small&gt;Más calidad. Apoya el móvil y sigue la voz&lt;/small&gt;&lt;/button&gt;
     &lt;/div&gt;
-    &lt;p class=&quot;m-camhint&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;m-alt&quot;&gt;&lt;span&gt;{{ ico(&quot;cuerpo&quot;) }} Tu altura&lt;/span&gt;
-      &lt;div class=&quot;m-campo&quot;&gt;&lt;input type=&quot;number&quot; class=&quot;m-altura&quot; inputmode=&quot;numeric&quot; min=&quot;100&quot; max=&quot;230&quot; placeholder=&quot;170&quot; aria-label=&quot;Tu altura en centímetros&quot;&gt;&lt;small&gt;cm&lt;/small&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;p class=&quot;m-alt-aviso&quot; hidden&gt;Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.&lt;/p&gt;
-    &lt;p class=&quot;m-priv&quot;&gt;Se analiza en tu móvil y tendrás 5 s para colocarte. Al usar el resultado se guarda la mejor foto en tu cuenta (solo tú la ves) para ver tu evolución.&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-empezar&quot;&gt;{{ ico(&quot;play&quot;, &quot;relleno&quot;) }} Empezar&lt;/button&gt;
-    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
+    &lt;p class="m-camhint"&gt;&lt;/p&gt;
+    &lt;div class="m-alt"&gt;&lt;span&gt;{{ ico("cuerpo") }} Tu altura&lt;/span&gt;
+      &lt;div class="m-campo"&gt;&lt;input type="number" class="m-altura" inputmode="numeric" min="100" max="230" placeholder="170" aria-label="Tu altura en centímetros"&gt;&lt;small&gt;cm&lt;/small&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;p class="m-alt-aviso" hidden&gt;Escribe tu altura (entre 100 y 230 cm) para medir en centímetros.&lt;/p&gt;
+    &lt;p class="m-priv"&gt;Se analiza en tu móvil y tendrás 5 s para colocarte. Al usar el resultado se guarda la mejor foto en tu cuenta (solo tú la ves) para ver tu evolución.&lt;/p&gt;
+    &lt;button type="button" class="m-empezar"&gt;{{ ico("play", "relleno") }} Empezar&lt;/button&gt;
+    &lt;div class="m-acciones"&gt;&lt;button type="button" class="sec m-mano"&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
   &lt;/div&gt;
 
-  &lt;div class=&quot;m-caja m-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector &lt;span class=&quot;m-pc&quot;&gt;&lt;/span&gt;&lt;/b&gt;&lt;small&gt;Solo la primera vez: descarga unos 40 MB y queda guardado en tu móvil.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+  &lt;div class="m-caja m-carga"&gt;&lt;div class="m-aro"&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector &lt;span class="m-pc"&gt;&lt;/span&gt;&lt;/b&gt;&lt;small&gt;Solo la primera vez: descarga unos 40 MB y queda guardado en tu móvil.&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
 
-  &lt;div class=&quot;m-caja m-cuenta&quot;&gt;
-    &lt;div class=&quot;m-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;m-live&quot;&gt;&lt;/canvas&gt;
-      &lt;i class=&quot;m-esq a&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq b&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq c&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq d&quot;&gt;&lt;/i&gt;
-      &lt;div class=&quot;m-num&quot;&gt;&lt;/div&gt;
-      &lt;div class=&quot;m-camact&quot;&gt;&lt;/div&gt;
-      &lt;div class=&quot;m-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Analizando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;
-      &lt;div class=&quot;m-prog&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;p class=&quot;m-viva&quot;&gt;&lt;/p&gt;
-    &lt;p class=&quot;m-estado&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;m-botones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;m-ahora&quot;&gt;&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;
+  &lt;div class="m-caja m-cuenta"&gt;
+    &lt;div class="m-vwrap"&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class="m-live"&gt;&lt;/canvas&gt;
+      &lt;i class="m-esq a"&gt;&lt;/i&gt;&lt;i class="m-esq b"&gt;&lt;/i&gt;&lt;i class="m-esq c"&gt;&lt;/i&gt;&lt;i class="m-esq d"&gt;&lt;/i&gt;
+      &lt;div class="m-num"&gt;&lt;/div&gt;
+      &lt;div class="m-camact"&gt;&lt;/div&gt;
+      &lt;div class="m-rec" hidden&gt;&lt;i&gt;&lt;/i&gt;Analizando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;
+      &lt;div class="m-prog"&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;p class="m-viva"&gt;&lt;/p&gt;
+    &lt;p class="m-estado"&gt;&lt;/p&gt;
+    &lt;div class="m-botones"&gt;&lt;button type="button" class="m-ahora"&gt;&lt;/button&gt;&lt;button type="button" class="sec m-cam"&gt;&lt;/button&gt;&lt;/div&gt;
   &lt;/div&gt;
 
-  &lt;div class=&quot;m-caja m-analiza&quot;&gt;&lt;div class=&quot;m-escaneo&quot;&gt;&lt;img class=&quot;m-foto-prev&quot; alt=&quot;Mejor momento&quot;&gt;&lt;/div&gt;&lt;p&gt;{{ ico(&quot;ok&quot;) }} Listo. Calculando el resultado…&lt;/p&gt;&lt;/div&gt;
+  &lt;div class="m-caja m-analiza"&gt;&lt;div class="m-escaneo"&gt;&lt;img class="m-foto-prev" alt="Mejor momento"&gt;&lt;/div&gt;&lt;p&gt;{{ ico("ok") }} Listo. Calculando el resultado…&lt;/p&gt;&lt;/div&gt;
 
-  &lt;div class=&quot;m-caja m-res&quot;&gt;&lt;div class=&quot;m-foto&quot; role=&quot;button&quot; tabindex=&quot;0&quot; aria-label=&quot;Ampliar la foto&quot;&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;p class=&quot;m-resultado&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-medida&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;m-gauge&quot;&gt;&lt;div class=&quot;m-g1&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g2&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g3&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-g-marca&quot;&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;div class=&quot;m-g-leyenda&quot;&gt;&lt;span class=&quot;m-l1&quot;&gt;&lt;/span&gt;&lt;span class=&quot;m-l2&quot;&gt;&lt;/span&gt;&lt;span class=&quot;m-l3&quot;&gt;&lt;/span&gt;&lt;/div&gt;
-    &lt;dl class=&quot;m-datos&quot;&gt;&lt;/dl&gt;
-    &lt;p class=&quot;m-aviso-cal&quot; hidden&gt;{{ ico(&quot;alerta&quot;) }}&lt;span&gt;&lt;/span&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-usar&quot;&gt;{{ ico(&quot;check&quot;) }} Usar este resultado&lt;/button&gt;
-    &lt;div class=&quot;m-res-botones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec m-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class="m-caja m-res"&gt;&lt;div class="m-top"&gt;&lt;div class="m-foto" role="button" tabindex="0" aria-label="Ampliar la foto"&gt;&lt;canvas&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;div class="m-lado"&gt;&lt;p class="m-resultado"&gt;&lt;/p&gt;&lt;p class="m-medida"&gt;&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class="m-gauge"&gt;&lt;div class="m-g1"&gt;&lt;/div&gt;&lt;div class="m-g2"&gt;&lt;/div&gt;&lt;div class="m-g3"&gt;&lt;/div&gt;&lt;div class="m-g-marca"&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class="m-g-leyenda"&gt;&lt;span class="m-l1"&gt;&lt;/span&gt;&lt;span class="m-l2"&gt;&lt;/span&gt;&lt;span class="m-l3"&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;dl class="m-datos"&gt;&lt;/dl&gt;
+    &lt;p class="m-aviso-cal" hidden&gt;{{ ico("alerta") }}&lt;span&gt;&lt;/span&gt;&lt;/p&gt;
+    &lt;button type="button" class="m-usar"&gt;{{ ico("check") }} Usar este resultado&lt;/button&gt;
+    &lt;div class="m-res-botones"&gt;&lt;button type="button" class="sec m-repetir"&gt;{{ ico("repetir") }} Repetir&lt;/button&gt;&lt;button type="button" class="sec m-cam"&gt;&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
 
-  &lt;div class=&quot;m-zoom&quot; hidden&gt;
-    &lt;div class=&quot;m-zoom-area&quot;&gt;&lt;img alt=&quot;Foto del mejor momento&quot; draggable=&quot;false&quot;&gt;&lt;/div&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-zoom-x&quot; aria-label=&quot;Cerrar&quot;&gt;{{ ico(&quot;cerrar&quot;) }}&lt;/button&gt;
-    &lt;p class=&quot;m-zoom-ayuda&quot;&gt;Pellizca o toca dos veces para ampliar · arrastra para moverte&lt;/p&gt;
+  &lt;div class="m-zoom" hidden&gt;
+    &lt;div class="m-zoom-area"&gt;&lt;img alt="Foto del mejor momento" draggable="false"&gt;&lt;/div&gt;
+    &lt;button type="button" class="m-zoom-x" aria-label="Cerrar"&gt;{{ ico("cerrar") }}&lt;/button&gt;
+    &lt;p class="m-zoom-ayuda"&gt;Pellizca o toca dos veces para ampliar · arrastra para moverte&lt;/p&gt;
   &lt;/div&gt;
 
-  &lt;div class=&quot;m-caja m-err&quot;&gt;&lt;div class=&quot;m-aviso-ico&quot;&gt;{{ ico(&quot;alerta&quot;) }}&lt;/div&gt;&lt;p class=&quot;m-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;m-det&quot;&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;m-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Intentarlo otra vez&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec m-mano&quot;&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
+  &lt;div class="m-caja m-err"&gt;&lt;div class="m-aviso-ico"&gt;{{ ico("alerta") }}&lt;/div&gt;&lt;p class="m-msg"&gt;&lt;/p&gt;&lt;p class="m-det"&gt;&lt;/p&gt;
+    &lt;button type="button" class="m-repetir"&gt;{{ ico("repetir") }} Intentarlo otra vez&lt;/button&gt;
+    &lt;button type="button" class="sec m-mano"&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
 &lt;/div&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script src="{{ url_for('static', filename='medir.js') }}"&gt;&lt;/script&gt;
 &lt;script&gt;
   // empieza a descargar los modelos en cuanto se abre la pregunta, mientras la lees
-  setTimeout(function () { if (window.FlexiMedir) FlexiMedir.precargar(&quot;{{ medir }}&quot;); }, 400);
-  document.getElementById(&quot;medir-btn&quot;).onclick = function () {
-    var ops = Array.prototype.map.call(document.querySelectorAll(&#x27;input[name=opcion]&#x27;), function (i) {
-      return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector(&quot;span&quot;).textContent };
+  setTimeout(function () { if (window.FlexiMedir) FlexiMedir.precargar("{{ medir }}"); }, 400);
+  document.getElementById("medir-btn").onclick = function () {
+    var ops = Array.prototype.map.call(document.querySelectorAll('input[name=opcion]'), function (i) {
+      return { puntos: +i.dataset.puntos, valor: i.value, texto: i.parentNode.querySelector("span").textContent };
     });
-    FlexiMedir.iniciar({ tipo: &quot;{{ medir }}&quot;, opciones: ops, altura: {{ altura or &#x27;null&#x27; }},
-      guardarAltura: function (cm) { var f = new FormData(); f.append(&quot;altura&quot;, cm); fetch(&quot;{{ url_for(&#x27;guardar_altura&#x27;) }}&quot;, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot;, keepalive: true }); },
+    FlexiMedir.iniciar({ tipo: "{{ medir }}", opciones: ops, altura: {{ altura or 'null' }},
+      guardarAltura: function (cm) { var f = new FormData(); f.append("altura", cm); fetch("{{ url_for('guardar_altura') }}", { method: "POST", body: f, credentials: "same-origin", keepalive: true }); },
       guardar: function (blob, m) {
         if (!blob) return Promise.resolve();
-        var f = new FormData(); f.append(&quot;pregunta_id&quot;, &quot;{{ pregunta_id }}&quot;); f.append(&quot;archivo&quot;, blob, &quot;test.jpg&quot;);
-        f.append(&quot;puntos&quot;, m.puntos); f.append(&quot;valor&quot;, m.valor); f.append(&quot;texto&quot;, m.texto || &quot;&quot;); f.append(&quot;datos&quot;, JSON.stringify(m.datos || []));
-        return fetch(&quot;{{ url_for(&#x27;guardar_foto_test&#x27;) }}&quot;, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }).catch(function () {});
+        var f = new FormData(); f.append("pregunta_id", "{{ pregunta_id }}"); f.append("archivo", blob, "test.jpg");
+        f.append("puntos", m.puntos); f.append("valor", m.valor); f.append("texto", m.texto || ""); f.append("datos", JSON.stringify(m.datos || []));
+        return fetch("{{ url_for('guardar_foto_test') }}", { method: "POST", body: f, credentials: "same-origin" }).catch(function () {});
       },
-      elegir: function (v) { document.querySelector(&#x27;input[name=opcion][value=&quot;&#x27; + v + &#x27;&quot;]&#x27;).click(); } });
+      elegir: function (v) { document.querySelector('input[name=opcion][value="' + v + '"]').click(); } });
   };
 &lt;/script&gt;
 {% endif %}
@@ -3116,6 +3118,7 @@ window.FlexiMedir = (function () {
       original = mejor.f;
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
+      var rs = q(".m-res"); rs.dataset.or = cv.height &gt; cv.width ? "v" : "h"; rs.style.setProperty("--ar", cv.width + " / " + cv.height); rs.style.setProperty("--arn", cv.width / cv.height);
       q(".m-zoom img").src = cv.toDataURL("image/jpeg", 0.92);      // para el visor a pantalla completa
       mostrar(mejor.r, buenos.length, res.length, luz, cal, tom.avisos);
     }
@@ -3747,6 +3750,7 @@ window.FlexiTecnica = (function () {
       fotoC.hidden = true; vid.hidden = false; sk.hidden = false; vid.src = urlVideo;
       V.arreglarDuracion(vid).then(function () { ov._sinc = V.sincronizar(vid, sk, frames, {}); vid.play().catch(function () {}); });
     }
+    var tr = q(".t-res"), ww = (repF &amp;&amp; repF.width) || w, hh = (repF &amp;&amp; repF.height) || h; tr.dataset.or = hh &gt; ww ? "v" : "h"; tr.style.setProperty("--ar", ww + " / " + hh); tr.style.setProperty("--arn", ww / hh);
     q(".t-punt").style.setProperty("--p", r.puntuacion == null ? 0 : r.puntuacion); q(".t-punt b").textContent = r.puntuacion == null ? "–" : r.puntuacion; q(".t-etq").textContent = r.etiqueta;
     var fe = q(".t-fiab"); fe.textContent = "Fiabilidad de la toma: " + r.fiab.nivel; fe.dataset.n = r.fiab.nivel;
     var marcas = r.corregir.filter(function (x) { return x.tm != null; }).map(function (x) { return { t: x.tm, txt: x.t + " · " + x.v + " (ideal " + x.ideal + ")" }; });
@@ -3877,7 +3881,7 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 .m-esq.a { top:12px; left:12px; border-right:0; border-bottom:0; border-top-left-radius:10px; } .m-esq.b { top:12px; right:12px; border-left:0; border-bottom:0; border-top-right-radius:10px; }
 .m-esq.c { bottom:12px; left:12px; border-right:0; border-top:0; border-bottom-left-radius:10px; } .m-esq.d { bottom:12px; right:12px; border-left:0; border-top:0; border-bottom-right-radius:10px; }
 .m-num, .t-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
-.m-num:not(:empty)::before, .t-num:not(:empty)::before { content:&quot;&quot;; position:absolute; width:128px; height:128px; border-radius:50%; background:rgba(8,32,42,.55); backdrop-filter:blur(6px); border:3px solid #ffc23d; }
+.m-num:not(:empty)::before, .t-num:not(:empty)::before { content:""; position:absolute; width:128px; height:128px; border-radius:50%; background:rgba(8,32,42,.55); backdrop-filter:blur(6px); border:3px solid #ffc23d; }
 .m-num span, .t-num span { position:relative; font:800 4.8rem var(--tit); text-shadow:0 2px 14px rgba(0,0,0,.4); animation:ov-pop .8s ease-out; }
 @keyframes ov-pop { 0% { transform:scale(1.5); opacity:0; } 25% { transform:scale(1); opacity:1; } 100% { transform:scale(.92); opacity:.85; } }
 .m-rec, .t-rec { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; background:rgba(8,32,42,.7); backdrop-filter:blur(6px); border-radius:20px; padding:5px 12px; font-weight:700; font-size:.85rem; white-space:nowrap; }
@@ -3885,7 +3889,7 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 @keyframes ov-late { 50% { opacity:.25; transform:scale(.8); } }
 .m-prog { position:absolute; left:0; right:0; bottom:0; height:5px; background:rgba(255,255,255,.18); } .m-prog i { display:block; height:100%; width:0; background:linear-gradient(90deg,#3ccf91,#ffc23d); transition:width .25s linear; }
 .m-viva { text-align:center; font:800 1.5rem var(--tit); min-height:1.6em; line-height:1.6; color:#fff; }
-.m-viva:empty::before { content:&quot;\00a0&quot;; }
+.m-viva:empty::before { content:"\00a0"; }
 .m-estado, .t-estado { display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:.9rem; border-radius:14px; padding:8px 12px; background:rgba(255,255,255,.08); }
 .m-estado[data-e=ok], .t-estado[data-e=ok] { background:rgba(60,207,145,.16); color:#7ee6b8; }
 .m-estado[data-e=manos] { background:rgba(255,194,61,.16); color:#ffd36b; } .m-estado[data-e=no], .t-estado[data-e=no] { background:rgba(255,107,87,.18); color:#ff9484; }
@@ -3895,7 +3899,7 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 /* análisis */
 .m-analiza, .t-analiza { align-items:center; text-align:center; }
 .m-escaneo { position:relative; border-radius:20px; overflow:hidden; width:100%; line-height:0; } .m-foto-prev { width:100%; max-height:52dvh; object-fit:contain; background:#000; }
-.m-escaneo::after { content:&quot;&quot;; position:absolute; left:0; right:0; height:36%; top:-36%; background:linear-gradient(180deg,transparent,rgba(255,194,61,.45) 80%,rgba(255,194,61,.9)); animation:ov-barre 1.1s ease-in-out infinite; }
+.m-escaneo::after { content:""; position:absolute; left:0; right:0; height:36%; top:-36%; background:linear-gradient(180deg,transparent,rgba(255,194,61,.45) 80%,rgba(255,194,61,.9)); animation:ov-barre 1.1s ease-in-out infinite; }
 @keyframes ov-barre { to { top:100%; } }
 .m-analiza p, .t-analiza p { display:flex; align-items:center; gap:8px; font-weight:600; }
 
@@ -3952,7 +3956,7 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 .t-res { overflow-y:auto; justify-content:flex-start; padding-top:40px; } .t-res canvas { width:100%; max-height:28dvh; object-fit:contain; border-radius:18px; background:#000; flex:none; }
 .t-cab { display:flex; align-items:center; gap:14px; }
 .t-punt { --p:0; width:68px; height:68px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; background:conic-gradient(#ffc23d calc(var(--p) * 1%), rgba(255,255,255,.18) 0); position:relative; }
-.t-punt::before { content:&quot;&quot;; position:absolute; inset:7px; background:#0d2f3b; border-radius:50%; } .t-punt b { position:relative; font:800 1.4rem var(--tit); }
+.t-punt::before { content:""; position:absolute; inset:7px; background:#0d2f3b; border-radius:50%; } .t-punt b { position:relative; font:800 1.4rem var(--tit); }
 .t-etq { font:800 1.15rem var(--tit) !important; }
 .t-fb h3 { font-size:.95rem; margin:10px 0 4px; } .t-fb ul { margin:0; padding:0; list-style:none; display:grid; gap:4px; font-size:.88rem; } .t-fb li { display:flex; gap:8px; align-items:flex-start; } .t-fb li .ico { color:#7ee6b8; margin-top:2px; }
 .t-card { border-radius:14px; padding:9px 12px; display:flex; flex-direction:column; gap:2px; margin-bottom:6px; font-size:.88rem; }
@@ -4028,6 +4032,21 @@ grant select, insert, update, delete on public.mediciones_test to authenticated;
 .f-Alta { color:#7ee6b8; } .f-Media { color:#ffd36b; } .f-Baja { color:#ff9484; }
 .t-res .t-bot { position:static !important; padding:4px 0 0 !important; background:none !important; }
 @media (max-height:700px) { .t-media { height:22dvh; } .t-res { gap:6px !important; } }
+
+/* ---------- resultado: la foto o el vídeo toman la forma real de la imagen (sin bandas negras) ---------- */
+/* vertical: imagen a la izquierda y el resultado a su lado; horizontal: imagen arriba, a todo el ancho */
+.m-top, .t-top { display:flex; gap:12px; align-items:stretch; flex:none; }
+.m-res[data-or=v] .m-top .m-foto { flex:0 0 auto !important; width:min(54%, calc(38dvh * var(--arn, .75))); aspect-ratio:var(--ar, 3 / 4); height:auto; min-height:0; max-height:none !important; }
+.m-res[data-or=h] .m-top { flex-direction:column; }
+.m-res[data-or=h] .m-top .m-foto { flex:none !important; width:100%; aspect-ratio:var(--ar, 4 / 3); height:auto; max-height:none !important; min-height:0; }
+.m-lado { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:8px; }
+.m-res[data-or=v] .m-resultado { font-size:1.1rem; } .m-res[data-or=h] .m-lado { gap:4px; }
+.t-res[data-or=v] .t-top .t-media { flex:0 0 auto; width:min(54%, calc(36dvh * var(--arn, .75))); aspect-ratio:var(--ar, 3 / 4); height:auto; min-height:0; }
+.t-res[data-or=v] .t-top .t-cab { flex:1; min-width:0; flex-direction:column; align-items:flex-start; justify-content:center; gap:10px !important; }
+.t-res[data-or=h] .t-top { flex-direction:column; gap:8px; }
+.t-res[data-or=h] .t-top .t-media { width:100%; aspect-ratio:var(--ar, 4 / 3); height:auto; max-height:34dvh; }
+@media (max-height:700px) { .t-res[data-or=v] .t-top .t-media { width:min(50%, calc(30dvh * var(--arn, .75))); } .m-res[data-or=v] .m-top .m-foto { width:min(50%, calc(32dvh * var(--arn, .75))); } }
+.t-res .t-media canvas, .t-res .t-media video { max-height:none; border-radius:0; margin:0; }
 </code></pre></section><section id="f_spr"><h2>templates/_sprite.html</h2><pre><code>&lt;svg width=&quot;0&quot; height=&quot;0&quot; style=&quot;position:absolute&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;
 &lt;defs&gt;
 &lt;linearGradient id=&quot;gc1&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#5fe0a2&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#2fb87a&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc2&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#b6ea6a&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#7cc94a&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc3&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#ffe27a&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#ffbd2e&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc4&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#ffbe72&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#ff8d3f&quot;/&gt;&lt;/linearGradient&gt;&lt;linearGradient id=&quot;gc5&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop offset=&quot;0&quot; stop-color=&quot;#ff9585&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#f2503c&quot;/&gt;&lt;/linearGradient&gt;

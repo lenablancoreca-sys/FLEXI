@@ -652,6 +652,7 @@ window.FlexiMedir = (function () {
       original = mejor.f;
       cv.width = mejor.f.width; cv.height = mejor.f.height; cv.getContext("2d").drawImage(mejor.f, 0, 0);
       dibujar(cv, mejor.r);
+      var rs = q(".m-res"); rs.dataset.or = cv.height > cv.width ? "v" : "h"; rs.style.setProperty("--ar", cv.width + " / " + cv.height); rs.style.setProperty("--arn", cv.width / cv.height);
       q(".m-zoom img").src = cv.toDataURL("image/jpeg", 0.92);      // para el visor a pantalla completa
       mostrar(mejor.r, buenos.length, res.length, luz, cal, tom.avisos);
     }
