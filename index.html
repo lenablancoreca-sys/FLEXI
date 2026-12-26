@@ -1604,6 +1604,7 @@ httpx&gt;=0.27
   #eleccion { text-align:center; margin:0; min-height:1.3em; }
   @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
 &lt;/style&gt;
+&lt;script src="{{ url_for('static', filename='voz.js') }}"&gt;&lt;/script&gt;
 &lt;script src="{{ url_for('static', filename='sesion.js') }}"&gt;&lt;/script&gt;
 &lt;link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}"&gt;
 &lt;div id="tec" hidden data-estado="intro" data-guardar="{{ url_for('guardar_ejecucion') }}" data-lista="{{ url_for('galeria') }}"&gt;
@@ -1900,6 +1901,7 @@ httpx&gt;=0.27
     &lt;button type="button" class="m-repetir"&gt;{{ ico("repetir") }} Intentarlo otra vez&lt;/button&gt;
     &lt;button type="button" class="sec m-mano"&gt;Elegir a mano&lt;/button&gt;&lt;/div&gt;
 &lt;/div&gt;
+&lt;script src="{{ url_for('static', filename='voz.js') }}"&gt;&lt;/script&gt;
 &lt;script src="{{ url_for('static', filename='medir.js') }}"&gt;&lt;/script&gt;
 &lt;script&gt;
   // empieza a descargar los modelos en cuanto se abre la pregunta, mientras la lees
@@ -1973,23 +1975,23 @@ httpx&gt;=0.27
 </code></pre></section>
 <section id="f13"><h2>static/sesion.js</h2><pre><code>/* FLEXI · sesión guiada: cronómetro, contador con sonido y registro de dificultad */
 (function () {
-  &quot;use strict&quot;;
-  var pasos = Array.prototype.slice.call(document.querySelectorAll(&quot;#pasos .paso&quot;));
+  "use strict";
+  var pasos = Array.prototype.slice.call(document.querySelectorAll("#pasos .paso"));
   var n = pasos.length, i = 0;
-  var ant = document.getElementById(&quot;ant&quot;), sig = document.getElementById(&quot;sig&quot;),
-      cont = document.getElementById(&quot;contador&quot;), barra = document.getElementById(&quot;barra&quot;);
+  var ant = document.getElementById("ant"), sig = document.getElementById("sig"),
+      cont = document.getElementById("contador"), barra = document.getElementById("barra");
   var ctx = null, wake = null, activo = null;
 
   /* ---------- sonido ---------- */
   function audio() {
     if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) ctx = new AC(); }
-    if (ctx &amp;&amp; ctx.state === &quot;suspended&quot;) ctx.resume();
+    if (ctx &amp;&amp; ctx.state === "suspended") ctx.resume();
     return ctx;
   }
   function pitido(freq, dur, vol, espera) {
     var a = audio(); if (!a) return;
     var o = a.createOscillator(), g = a.createGain(), t = a.currentTime + (espera || 0);
-    o.type = &quot;sine&quot;; o.frequency.value = freq;
+    o.type = "sine"; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol || 0.35, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -2003,40 +2005,19 @@ httpx&gt;=0.27
     fin: function () { pitido(660, 0.15, 0.4); setTimeout(function () { pitido(880, 0.15, 0.4); }, 160);
                        setTimeout(function () { pitido(1175, 0.3, 0.4); }, 320); }
   };
-  /* ---------- voz (síntesis del navegador) ---------- */
-  var voz = true, vozEs = null;
-  try { if (localStorage.getItem(&quot;flexi_voz&quot;) === &quot;0&quot;) voz = false; } catch (e) {}
-  var TTS = (&quot;speechSynthesis&quot; in window) &amp;&amp; window.SpeechSynthesisUtterance;
-  function elegirVoz() {
-    if (!TTS) return;
-    var vs = speechSynthesis.getVoices() || [];
-    vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] ||
-            vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
-  }
-  if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
-  var gen = 0;           // al callar o cancelar, se descartan las frases que estaban a punto de decirse
-  function di(texto, urgente, rapido) {
-    if (!voz || !TTS) return;
-    try {
-      var mia = gen, decir = function () {
-        if (mia !== gen) return;
-        var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, &quot;, &quot;));
-        u.lang = &quot;es-ES&quot;; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
-        speechSynthesis.speak(u);
-      };
-      // hablar justo después de cancelar hace que algunos móviles se traguen la frase: se deja un respiro
-      if (urgente !== false &amp;&amp; (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); setTimeout(decir, 60); }
-      else decir();
-    } catch (e) {}
-  }
-  function callar() { gen++; if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
-  var btnVoz = document.getElementById(&quot;voz&quot;);
-  function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? &quot;volumen&quot; : &quot;mudo&quot;) + &quot; Voz&quot;; btnVoz.setAttribute(&quot;aria-pressed&quot;, voz); } }
+  /* ---------- voz: módulo común static/voz.js (cola: nunca se pisan las frases) ---------- */
+  var V = window.FlexiVoz || { decir: function () {}, callar: function () {}, activar: function () {}, activa: function () { return false; }, disponible: false, estimar: function () { return 3; } };
+  var TTS = V.disponible, voz = V.activa();
+  function di(texto, o) { if (voz &amp;&amp; TTS) V.decir(texto, o); }
+  function callar() { V.callar(); }
+  var leidas = {};         // ejercicios cuya descripción ya se ha leído en esta sesión
+  var btnVoz = document.getElementById("voz");
+  function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? "volumen" : "mudo") + " Voz"; btnVoz.setAttribute("aria-pressed", voz); } }
   if (btnVoz) {
     if (!TTS) btnVoz.hidden = true;
     btnVoz.onclick = function () {
-      voz = !voz; try { localStorage.setItem(&quot;flexi_voz&quot;, voz ? &quot;1&quot; : &quot;0&quot;); } catch (e) {}
-      pintarVoz(); if (voz) di(&quot;Voz activada&quot;); else callar();
+      voz = !voz; V.activar(voz);
+      pintarVoz(); if (voz) di("Voz activada. Te iré guiando paso a paso.", { interrumpe: true });
     };
     pintarVoz();
   }
@@ -2044,32 +2025,37 @@ httpx&gt;=0.27
   function vibrar(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
   function pantallaEncendida(on) {
     try {
-      if (on &amp;&amp; navigator.wakeLock) navigator.wakeLock.request(&quot;screen&quot;).then(function (w) { wake = w; }, function () {});
+      if (on &amp;&amp; navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { wake = w; }, function () {});
       else if (!on &amp;&amp; wake) { wake.release(); wake = null; }
     } catch (e) {}
   }
 
   /* ---------- fases de un ejercicio ---------- */
-  var LADOS = [&quot;lado derecho&quot;, &quot;lado izquierdo&quot;];
+  var LADOS = ["lado derecho", "lado izquierdo"];
   function construirFases(p) {
     var modo = p.dataset.modo, series = +p.dataset.series || 1, valor = +p.dataset.valor || 0,
-        lado = p.dataset.lado === &quot;1&quot;, ritmo = +p.dataset.ritmo || 3, f = [];
+        lado = p.dataset.lado === "1", ritmo = +p.dataset.ritmo || 3, f = [];
     var unidades = [];
     for (var s = 1; s &lt;= series; s++) for (var l = 0; l &lt; (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: &quot;prep&quot;, nombre: &quot;Prepárate&quot;, dur: 8, sub: modo === &quot;reps&quot; ? series + &quot; series de &quot; + valor + &quot; repeticiones&quot; + (lado ? &quot; por lado&quot; : &quot;&quot;) : &quot;Colócate en la postura&quot; });
+    var plan = modo === "reps" ? series + (series === 1 ? " serie" : " series") + " de " + valor + " repeticiones" + (lado ? " por lado" : "")
+             : modo === "pnf" ? series + (series === 1 ? " ronda" : " rondas") + " de " + valor + " segundos" + (lado ? " por lado" : "") + ", con estiramiento, contracción suave y profundización"
+             : series + (series === 1 ? " serie" : " series") + " de " + valor + " segundos" + (lado ? " por lado" : "");
+    f.push({ tipo: "prep", nombre: "Prepárate", dur: 8, dur0: 8, plan: plan, sub: modo === "reps" ? series + " series de " + valor + " repeticiones" + (lado ? " por lado" : "") : "Colócate en la postura" });
     unidades.forEach(function (u, k) {
-      var et = &quot;Serie &quot; + u.serie + &quot; de &quot; + series + (u.lado ? &quot; · &quot; + u.lado : &quot;&quot;);
-      if (modo === &quot;tiempo&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;¡Mantén!&quot;, dur: valor, sub: et });
-      else if (modo === &quot;pnf&quot;) {
+      var et = "Serie " + u.serie + " de " + series + (u.lado ? " · " + u.lado : "");
+      var vozSerie = "serie " + u.serie + " de " + series + (u.lado ? ", " + u.lado : "");
+      if (modo === "tiempo") f.push({ tipo: "trabajo", nombre: "¡Mantén!", dur: valor, sub: et, vs: vozSerie, ini: true });
+      else if (modo === "pnf") {
         var prof = Math.max(valor - 15, 5);
-        f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Estira&quot;, dur: 10, sub: et });
-        f.push({ tipo: &quot;contraccion&quot;, nombre: &quot;Contrae suave&quot;, dur: 5, sub: et });
-        f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Profundiza&quot;, dur: prof, sub: et });
-      } else if (modo === &quot;reps&quot;) f.push({ tipo: &quot;trabajo&quot;, nombre: &quot;Sigue el ritmo&quot;, dur: 4 + valor * ritmo, pre: 4, reps: valor, ritmo: ritmo, sub: et });
+        f.push({ tipo: "trabajo", nombre: "Estira", dur: 10, sub: et, vs: vozSerie, ini: true });
+        f.push({ tipo: "contraccion", nombre: "Contrae suave", dur: 5, sub: et, vs: vozSerie });
+        f.push({ tipo: "trabajo", nombre: "Profundiza", dur: prof, sub: et, vs: vozSerie });
+      } else if (modo === "reps") f.push({ tipo: "trabajo", nombre: "Sigue el ritmo", dur: 4 + valor * ritmo, pre: 4, pre0: 4, reps: valor, ritmo: ritmo, sub: et, vs: vozSerie, ini: true });
       if (k &lt; unidades.length - 1) {
-        var cambia = u.serie === unidades[k + 1].serie;
-        f.push({ tipo: &quot;descanso&quot;, nombre: cambia ? &quot;Cambia de lado&quot; : &quot;Descansa&quot;, dur: cambia ? 6 : 9, sub: &quot;Siguiente: &quot; + (function () { var q = unidades[k + 1]; return &quot;serie &quot; + q.serie + (q.lado ? &quot; · &quot; + q.lado : &quot;&quot;); })() });
+        var cambia = u.serie === unidades[k + 1].serie, q = unidades[k + 1];
+        f.push({ tipo: "descanso", nombre: cambia ? "Cambia de lado" : "Descansa", dur: cambia ? 6 : 9, dur0: cambia ? 6 : 9, cambia: cambia,
+                 sub: "Siguiente: serie " + q.serie + (q.lado ? " · " + q.lado : ""), prox: "serie " + q.serie + " de " + series + (q.lado ? ", " + q.lado : "") });
       }
     });
     return f;
@@ -2078,40 +2064,66 @@ httpx&gt;=0.27
   /* ---------- cronómetro ---------- */
   function Crono(p) {
     var self = this;
-    this.p = p; this.fases = construirFases(p); this.k = 0; this.estado = &quot;parado&quot;;
+    this.p = p; this.fases = construirFases(p); this.k = 0; this.estado = "parado";
     this.ini = 0; this.acum = 0; this.ult = -1; this.timer = null;
-    this.btn = p.querySelector(&quot;.inicio&quot;); this.num = p.querySelector(&quot;.num&quot;);
-    this.fase = p.querySelector(&quot;.fase&quot;); this.sub = p.querySelector(&quot;.sub&quot;);
-    this.aro = p.querySelector(&quot;.anillo .valor&quot;);
+    this.btn = p.querySelector(".inicio"); this.num = p.querySelector(".num");
+    this.fase = p.querySelector(".fase"); this.sub = p.querySelector(".sub");
+    this.aro = p.querySelector(".anillo .valor");
     this.total = this.fases.reduce(function (a, x) { return a + x.dur; }, 0);
     if (this.btn) this.btn.onclick = function () { self.alternar(); };
   }
   Crono.prototype.alternar = function () {
-    if (this.estado === &quot;parado&quot; || this.estado === &quot;hecho&quot;) {
+    if (this.estado === "parado" || this.estado === "hecho") {
       audio(); pantallaEncendida(true);
-      if (this.estado === &quot;hecho&quot;) { this.k = 0; }
+      if (this.estado === "hecho") { this.k = 0; }
       this.acum = 0; this.ult = -1; this.arrancar(); if (!voz || !TTS) sonido.cambio();
-    } else if (this.estado === &quot;corre&quot;) {
-      this.acum += (performance.now() - this.ini) / 1000; this.estado = &quot;pausa&quot;;
-      clearInterval(this.timer); callar(); this.btn.textContent = &quot;Continuar&quot;; this.p.classList.remove(&quot;trabajo&quot;);
-    } else { audio(); this.arrancar(); }
+    } else if (this.estado === "corre") {
+      this.acum += (performance.now() - this.ini) / 1000; this.estado = "pausa";
+      clearInterval(this.timer); callar(); di("Pausa.", { interrumpe: true }); this.btn.textContent = "Continuar"; this.p.classList.remove("trabajo");
+    } else { audio(); this.arrancar(true); }
   };
-  Crono.prototype.arrancar = function () {
-    var self = this; this.estado = &quot;corre&quot;; this.ini = performance.now();
-    this.btn.textContent = &quot;Pausar&quot;; this.pintarFase();
+  Crono.prototype.arrancar = function (reanuda) {
+    var self = this; this.estado = "corre"; this.ini = performance.now();
+    this.btn.textContent = "Pausar"; this.pintarFase(reanuda === true);
     clearInterval(this.timer); this.timer = setInterval(function () { self.tic(); }, 30);
   };
-  Crono.prototype.pintarFase = function () {
+  var UNI = function (x) { return x + (x === 1 ? " segundo" : " segundos"); };
+  /* Lo que se dice al empezar cada fase. Se alarga la fase si hace falta para que dé tiempo a decirlo entero. */
+  Crono.prototype.guion = function (f, prev) {
+    var nombre = this.p.dataset.nombre || "", d = [];
+    if (f.tipo === "prep") {
+      d.push("Ejercicio " + (i + 1) + " de " + (n - 1) + ". " + nombre + ".");
+      var desc = (this.p.dataset.desc || "").trim();
+      if (desc &amp;&amp; !leidas[i]) { leidas[i] = true; d.push(/[.!?]$/.test(desc) ? desc : desc + "."); }
+      d.push("Vamos a hacer " + f.plan + ".", "Colócate. Empezamos en unos segundos.");
+    } else if (f.tipo === "descanso") {
+      d.push(f.cambia ? "Serie terminada. Cambia de lado. Tienes " + UNI(f.dur) + "." : "Serie terminada. Descansa " + UNI(f.dur) + ". Después: " + f.prox + ".");
+    } else if (f.tipo === "contraccion") {
+      d.push("Ahora contrae suave, " + UNI(f.dur) + ".");
+    } else if (f.reps) {
+      d.push((f.ini ? "Empieza la " : "") + f.vs + ". " + f.reps + " repeticiones, una cada " + UNI(f.ritmo) + ". Yo las cuento.");
+    } else if (f.nombre === "Profundiza") {
+      d.push("Ahora profundiza el estiramiento, " + UNI(f.dur) + ".");
+    } else if (f.nombre === "Estira") {
+      d.push("Empieza la " + f.vs + ". Estira suavemente, " + UNI(f.dur) + ".");
+    } else {
+      d.push("Empieza la " + f.vs + ". Mantén la postura " + UNI(f.dur) + ".");
+    }
+    return d.join(" ");
+  };
+  Crono.prototype.pintarFase = function (reanuda) {
     var f = this.fases[this.k]; if (!f) return;
-    this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;, &quot;hecho&quot;);
+    this.p.classList.remove("prep", "trabajo", "descanso", "contraccion", "hecho");
     this.p.classList.add(f.tipo);
     this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
-    var dice = f.nombre;
-    if (f.tipo === &quot;trabajo&quot; || f.tipo === &quot;contraccion&quot;) { if (!f.reps) dice += &quot;. &quot; + f.dur + &quot; segundos&quot;; }
-    if (f.reps) dice += &quot;. &quot; + f.reps + &quot; repeticiones&quot;;
-    if (f.tipo !== &quot;contraccion&quot; &amp;&amp; f.sub) dice += &quot;. &quot; + f.sub;
-    if (f.tipo === &quot;prep&quot; &amp;&amp; this.p.dataset.nombre) dice = this.p.dataset.nombre + &quot;. &quot; + dice;
-    di(dice);
+    if (reanuda) return di("Continuamos.", { interrumpe: true });
+    var dice = this.guion(f, this.fases[this.k - 1]);
+    if (voz &amp;&amp; TTS) {                    // da tiempo a decirlo entero antes de que empiece lo siguiente
+      var seg = Math.ceil(V.estimar(dice) + 1.5);
+      if (f.tipo === "prep" || f.tipo === "descanso") f.dur = Math.max(f.dur0, seg);
+      else if (f.reps) { f.pre = Math.max(f.pre0, seg); f.dur = f.pre + f.reps * f.ritmo; }
+    } else if (f.dur0) f.dur = f.dur0;
+    di(dice, f.tipo === "prep" ? { grupo: "fase", interrumpe: true } : { grupo: "fase" });
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -2119,7 +2131,7 @@ httpx&gt;=0.27
       this.k++; this.acum = 0; this.ini = performance.now(); this.ult = -1;
       if (this.k &gt;= this.fases.length) return this.terminar();
       f = this.fases[this.k]; this.pintarFase();
-      if (f.tipo === &quot;trabajo&quot; || f.tipo === &quot;contraccion&quot;) { if (!voz || !TTS) sonido.cambio(); vibrar(60); }
+      if (f.tipo === "trabajo" || f.tipo === "contraccion") { if (!voz || !TTS) sonido.cambio(); vibrar(60); }
       else if (!voz || !TTS) sonido.cuenta();
       t = 0;
     }
@@ -2127,15 +2139,16 @@ httpx&gt;=0.27
     if (f.reps) {
       /* El pulso se adelanta LEAD s: la voz tarda en arrancar y el clic se programa en el reloj de audio */
       var LEAD = 0.18, tr = t - (f.pre || 0);          // tr: tiempo desde que empieza el conteo (tras el aviso hablado)
-      if (tr &lt; 0) { this.num.textContent = &quot;0/&quot; + f.reps; this.aro.style.strokeDashoffset = &quot;276.5&quot;; return; }
+      if (tr &lt; 0) { this.num.textContent = "0/" + f.reps; this.aro.style.strokeDashoffset = "276.5"; return; }
       var hechas = Math.min(f.reps, Math.floor(tr / f.ritmo) + 1),
           proximo = Math.floor((tr + LEAD) / f.ritmo);
-      this.num.textContent = hechas + &quot;/&quot; + f.reps;
+      this.num.textContent = hechas + "/" + f.reps;
       if (proximo !== this.ult &amp;&amp; proximo &lt; f.reps) {
         this.ult = proximo;
         var espera = Math.max(0, proximo * f.ritmo - tr);
         var num = proximo + 1;
-        if (voz &amp;&amp; TTS) di(num === f.reps &amp;&amp; f.reps &gt; 1 ? num + &quot;, última&quot; : num, true, f.ritmo &lt;= 3);
+        if (voz &amp;&amp; TTS) di(num === f.reps &amp;&amp; f.reps &gt; 1 ? num + ", última" : (f.reps &gt;= 6 &amp;&amp; f.ritmo &gt;= 3 &amp;&amp; num === Math.ceil(f.reps / 2) ? num + ", mitad" : num),
+                           { grupo: "cuenta", ttl: Math.max(600, f.ritmo * 600), rapido: f.ritmo &lt;= 3 });
         pitido(proximo === 0 ? 880 : 700, 0.07, voz &amp;&amp; TTS ? 0.12 : 0.4, espera);
         if (f.ritmo &gt;= 3) pitido(440, 0.05, 0.1, espera + f.ritmo / 2);  // mitad: cambio de sentido
       }
@@ -2143,64 +2156,72 @@ httpx&gt;=0.27
       this.num.textContent = restante;
       if (restante !== this.ult) {
         this.ult = restante;
-        if (restante &gt; 0 &amp;&amp; restante &lt;= 3) { if (voz &amp;&amp; TTS) di(restante); else sonido.cuenta(); }
-        else if (restante === 10 &amp;&amp; f.dur &gt;= 20 &amp;&amp; f.tipo === &quot;trabajo&quot;) di(&quot;Quedan diez segundos&quot;);
-        else if (restante === 20 &amp;&amp; f.dur &gt;= 40 &amp;&amp; f.tipo === &quot;trabajo&quot;) di(&quot;Veinte segundos&quot;);
+        var cuenta = f.tipo === "trabajo" ? 5 : 3;
+        if (restante &gt; 0 &amp;&amp; restante &lt;= cuenta &amp;&amp; f.dur &gt;= 8 || (restante &gt; 0 &amp;&amp; restante &lt;= 3)) { if (voz &amp;&amp; TTS) di(restante, { grupo: "cuenta", ttl: 900, rapido: true }); else sonido.cuenta(); }
+        else if (f.tipo === "trabajo" &amp;&amp; f.dur &gt;= 20 &amp;&amp; (restante === 30 || restante === 20 || restante === 10) &amp;&amp; restante &lt; f.dur - 4) di("Quedan " + restante + " segundos.", { ttl: 3000 });
+        else if (f.tipo === "trabajo" &amp;&amp; f.dur &gt;= 40 &amp;&amp; restante === Math.round(f.dur / 2)) di("Vas por la mitad.", { ttl: 3000 });
       }
     }
     var fr = f.reps ? (Math.max(0, t - (f.pre || 0)) % f.ritmo) / f.ritmo : t / f.dur;
     this.aro.style.strokeDashoffset = (276.5 * (f.reps ? 1 - fr : fr)).toFixed(1);
   };
   Crono.prototype.terminar = function () {
-    clearInterval(this.timer); this.estado = &quot;hecho&quot;; pantallaEncendida(false);
-    this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;); this.p.classList.add(&quot;hecho&quot;);
-    this.fase.textContent = &quot;¡Ejercicio completado!&quot;; this.sub.textContent = &quot;Pulsa Siguiente para continuar&quot;;
-    this.num.innerHTML = ico(&quot;check&quot;); this.aro.style.strokeDashoffset = &quot;0&quot;;
-    this.btn.textContent = &quot;Repetir&quot;; sonido.fin(); vibrar([120, 60, 120]);
-    setTimeout(function () { di(&quot;Ejercicio completado. Pulsa siguiente cuando quieras.&quot;); }, 700);
+    clearInterval(this.timer); this.estado = "hecho"; pantallaEncendida(false);
+    this.p.classList.remove("prep", "trabajo", "descanso", "contraccion"); this.p.classList.add("hecho");
+    this.fase.textContent = "¡Ejercicio completado!"; this.sub.textContent = "Pulsa Siguiente para continuar";
+    this.num.innerHTML = ico("check"); this.aro.style.strokeDashoffset = "0";
+    this.btn.textContent = "Repetir"; sonido.fin(); vibrar([120, 60, 120]);
+    di("Última serie terminada. ¡Ejercicio completado, muy bien! Pulsa siguiente cuando estés listo.", { grupo: "fase", interrumpe: true });
   };
   Crono.prototype.parar = function () {
     clearInterval(this.timer); callar();
-    if (this.estado !== &quot;parado&quot;) pantallaEncendida(false);
-    this.estado = &quot;parado&quot;; this.k = 0; this.acum = 0;
-    this.p.classList.remove(&quot;prep&quot;, &quot;trabajo&quot;, &quot;descanso&quot;, &quot;contraccion&quot;, &quot;hecho&quot;);
-    this.aro.style.strokeDashoffset = &quot;0&quot;;
+    if (this.estado !== "parado") pantallaEncendida(false);
+    this.estado = "parado"; this.k = 0; this.acum = 0;
+    this.p.classList.remove("prep", "trabajo", "descanso", "contraccion", "hecho");
+    this.aro.style.strokeDashoffset = "0";
     var p = this.p, modo = p.dataset.modo;
-    this.num.textContent = modo === &quot;reps&quot; ? &quot;0&quot; : p.dataset.valor;
-    if (this.btn) this.btn.textContent = &quot;Iniciar&quot;;
+    this.num.textContent = modo === "reps" ? "0" : p.dataset.valor;
+    if (this.btn) this.btn.textContent = "Iniciar";
   };
-  var cronos = pasos.map(function (p) { return p.dataset.modo &amp;&amp; p.dataset.modo !== &quot;libre&quot; ? new Crono(p) : null; });
+  var cronos = pasos.map(function (p) { return p.dataset.modo &amp;&amp; p.dataset.modo !== "libre" ? new Crono(p) : null; });
   // guardar el texto inicial para restaurarlo al volver a un ejercicio parado
-  var textos = pasos.map(function (p) { var f = p.querySelector(&quot;.fase&quot;), s = p.querySelector(&quot;.sub&quot;);
-    return f ? [f.textContent, s ? s.textContent : &quot;&quot;] : null; });
+  var textos = pasos.map(function (p) { var f = p.querySelector(".fase"), s = p.querySelector(".sub");
+    return f ? [f.textContent, s ? s.textContent : ""] : null; });
 
   /* ---------- navegación ---------- */
   function mostrar() {
     for (var k = 0; k &lt; n; k++) pasos[k].hidden = k !== i;
     var ultimo = i === n - 1;
-    cont.textContent = ultimo ? &quot;Final de la sesión&quot; : &quot;Ejercicio &quot; + (i + 1) + &quot; de &quot; + (n - 1);
-    barra.style.width = Math.round((i + 1) / n * 100) + &quot;%&quot;;
-    ant.disabled = i === 0; sig.hidden = ultimo; ant.style.flex = ultimo ? &quot;1&quot; : &quot;&quot;;
+    cont.textContent = ultimo ? "Final de la sesión" : "Ejercicio " + (i + 1) + " de " + (n - 1);
+    barra.style.width = Math.round((i + 1) / n * 100) + "%";
+    ant.disabled = i === 0; sig.hidden = ultimo; ant.style.flex = ultimo ? "1" : "";
   }
   function ir(d) {
     var c = cronos[i]; if (c) { c.parar(); if (textos[i]) { c.fase.textContent = textos[i][0]; c.sub.textContent = textos[i][1]; } }
     i = Math.max(0, Math.min(n - 1, i + d)); mostrar();
+    if (i === n - 1) di("Has terminado todos los ejercicios. ¿Cómo te ha resultado la sesión? Toca la cara que mejor lo resume y pulsa terminar sesión.", { interrumpe: true });
+    else di("Ejercicio " + (i + 1) + " de " + (n - 1) + ": " + (pasos[i].dataset.nombre || "") + ". Pulsa iniciar cuando estés listo.", { interrumpe: true });
   }
   ant.onclick = function () { ir(-1); };
   sig.onclick = function () { ir(1); };
-  if (n) mostrar();
-  document.addEventListener(&quot;visibilitychange&quot;, function () {
-    if (!document.hidden &amp;&amp; cronos[i] &amp;&amp; cronos[i].estado === &quot;corre&quot;) pantallaEncendida(true);
+  if (n) {
+    mostrar();
+    var zona = (document.title || "").split(" · ")[0];     // al abrir la sesión (si el navegador deja hablar sin tocar antes)
+    if (n &gt; 1) di("Sesión de " + zona + ". Tienes " + (n - 1) + " ejercicios. Empezamos por " + (pasos[0].dataset.nombre || "el primero") + ". Pulsa iniciar cuando estés listo.");
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden &amp;&amp; cronos[i] &amp;&amp; cronos[i].estado === "corre") pantallaEncendida(true);
   });
 
   /* ---------- registro de dificultad ---------- */
-  var form = document.getElementById(&quot;registro&quot;);
+  var form = document.getElementById("registro");
   if (form) {
-    var btn = document.getElementById(&quot;terminar&quot;), txt = document.getElementById(&quot;eleccion&quot;);
-    form.addEventListener(&quot;change&quot;, function (e) {
-      if (e.target.name !== &quot;dificultad&quot;) return;
+    var btn = document.getElementById("terminar"), txt = document.getElementById("eleccion");
+    form.addEventListener("change", function (e) {
+      if (e.target.name !== "dificultad") return;
       btn.disabled = false;
-      txt.textContent = e.target.parentNode.querySelector(&quot;.txt&quot;).textContent + &quot; · ¡anotado!&quot;;
+      txt.textContent = e.target.parentNode.querySelector(".txt").textContent + " · ¡anotado!";
+      di("Anotado: " + e.target.parentNode.querySelector(".txt").textContent + ". Pulsa terminar sesión.", { interrumpe: true });
     });
   }
 })();
@@ -2956,17 +2977,11 @@ window.FlexiMedir = (function () {
   }
 
   /* ---------- voz y sonido ---------- */
-  var vozGen = 0, vozEs = null;
-  function elegirVoz() { try { var vs = speechSynthesis.getVoices() || []; vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] || vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null; } catch (e) {} }
-  try { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; } catch (e) {}
+  // La voz está en static/voz.js (cola: una frase no corta a la anterior). Los números de la cuenta atrás caducan si llegan tarde.
   function hablar(t) {
-    try {
-      var mia = ++vozGen, decir = function () {
-        if (mia !== vozGen) return;                      // ya hay una frase más nueva
-        var u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = 1.05; speechSynthesis.speak(u);
-      };
-      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(decir, 60); } else decir();   // un respiro tras cancelar evita que el móvil se trague la frase
-    } catch (e) {}
+    var V = window.FlexiVoz; if (!V || !t) return;
+    if (/^\d+$/.test(t)) V.decir(t, { grupo: "cuenta", ttl: 900, rapido: true });
+    else V.decir(t, { ttl: 8000 });
   }
   function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
@@ -2993,7 +3008,7 @@ window.FlexiMedir = (function () {
     var alturaIn = q(".m-altura");
     function ver(estado) { ov.dataset.estado = estado; var z = q(".m-zoom"); if (z) z.hidden = true; }
     function parar() { clearInterval(timer); bucle = false; fase = ""; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-    function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
+    function cerrar() { parar(); ov.hidden = true; if (window.FlexiVoz) FlexiVoz.callar(); }
     function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
     q(".m-pasos").innerHTML = T.pasos.split(/(?&lt;=\.)\s+/).filter(Boolean).map(function (s) { return "&lt;li&gt;" + esc(s) + "&lt;/li&gt;"; }).join(""); var LS = "flexi_altura", gu = null; cfg._ok = !!cfg.altura; try { gu = parseInt(localStorage.getItem(LS), 10); } catch (e) {} if (gu &gt;= 100 &amp;&amp; gu &lt;= 230 &amp;&amp; gu !== cfg.altura) { cfg.altura = gu; cfg._ok = false; } if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
     q(".m-cerrar").onclick = cerrar;
@@ -3186,6 +3201,7 @@ window.FlexiMedir = (function () {
       var ic = inclinacion_movil(); if (ic != null) R.incl.push(ic);
       if (d &amp;&amp; d.pose) d = R.suav.datos(d, t);
       var r = evaluar(cfg.tipo, d, f.width, f.height, cfg.altura);
+      if (!R.av15 &amp;&amp; seg &gt;= 15) { R.av15 = true; hablar("Quedan diez segundos."); }
       q(".m-rec b").textContent = Math.max(0, Math.ceil(25 - seg)) + " s"; q(".m-prog i").style.width = Math.min(100, seg / 25 * 100) + "%";
       if (!r.ok) {
         R.ultimoMotivo = r.motivo; R.sinVer++;
@@ -3222,7 +3238,7 @@ window.FlexiMedir = (function () {
     }
     function terminar(motivo) {
       if (fase !== "graba") return;
-      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true;
+      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true; hablar(motivo === "tiempo" ? "Tiempo. Calculando el resultado." : "Listo. Calculando el resultado.");
       var ven = R.mejor ? R.mejor.ven : R.anillo.slice(-8);
       if (!ven.length) { parar(); hablar("No he podido medir. Repite."); return error(R.ultimoMotivo || "No he conseguido medirte. Colócate de forma que se te vea el cuerpo y repite."); }
       var u = ven[Math.floor((ven.length - 1) / 2)].f;
@@ -3289,7 +3305,7 @@ window.FlexiMedir = (function () {
           src.toBlob(function (g) { try { Promise.resolve(cfg.guardar(g, datos)).then(fin, fin); } catch (e) { fin(); } }, "image/jpeg", 0.85);
         });
       };
-      hablar("Medido. " + (op ? op.texto : "")); ver("resultado");
+      hablar("Medido. " + (op ? op.texto + ". " : "") + (r.texto || "") + ". Puedes usar este resultado o repetir la medición."); ver("resultado");
     }
   }
 
@@ -3690,7 +3706,7 @@ window.FlexiTecnica = (function () {
   function cancelarGrab() { if (grab) { grab.cancel = true; grab.terminado = true; try { grab.rec.stop(); } catch (e) {} grab = null; } }
   function parar() { clearInterval(timer); bucle = false; cancelarGrab(); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   function liberarVideo() { if (urlVideo) { try { URL.revokeObjectURL(urlVideo); } catch (e) {} urlVideo = null; } var v = q(".t-video-r"); if (v) { try { v.pause(); } catch (e) {} v.removeAttribute("src"); } if (ov._sinc) { ov._sinc.parar(); ov._sinc = null; } }
-  function cerrar() { parar(); liberarVideo(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} var z = document.querySelector(".vz"); if (z) z.remove(); }
+  function cerrar() { parar(); liberarVideo(); ov.hidden = true; if (window.FlexiVoz) FlexiVoz.callar(); var z = document.querySelector(".vz"); if (z) z.remove(); }
   function error(msg, det) { parar(); q(".t-msg").textContent = msg; q(".t-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
   function aviso(t) { var a = document.getElementById("tec-aviso"); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
   var mediana = function (a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; };
@@ -3799,7 +3815,7 @@ window.FlexiTecnica = (function () {
       var f = foto(), t0 = (performance.now() - ini) / 1000, i = M.inclinacionMovil(); if (i != null) incl.push(i); if (luz == null) luz = M.brillo(f);
       M.leer(video, false).then(function (d) { marcos.push({ lm: d.pose, f: f, t: t0 }); })
         .catch(function (e) { if (!listo &amp;&amp; !marcos.length) { listo = true; error("No se ha podido analizar la imagen.", e &amp;&amp; (e.name + ": " + e.message)); } })
-        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver("analiza"); setTimeout(function () { resultado(marcos, "foto", null, null, { incl: mediana(incl), luz: luz }); }, 40); });
+        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver("analiza"); hablar("Foto hecha. Analizando tu técnica."); setTimeout(function () { resultado(marcos, "foto", null, null, { incl: mediana(incl), luz: luz }); }, 40); });
     })();
   }
 
@@ -3810,10 +3826,10 @@ window.FlexiTecnica = (function () {
     var G = grab = { rec: rec, cancel: false, terminado: false };
     rec.ondataavailable = function (e) { if (e.data &amp;&amp; e.data.size) trozos.push(e.data); };
     var marcos = [], miniatura = null, DUR = 8000, incl = [], luz = null, sg = new M.Suavizador();
-    q(".t-rec").hidden = false; q(".t-num").innerHTML = ""; hablar("Grabando"); rec.start(250);
+    q(".t-rec").hidden = false; q(".t-num").innerHTML = ""; hablar("Grabando. Haz el ejercicio con calma."); rec.start(250);
     var ini = performance.now();
     var fin = function () {
-      if (G.terminado) return; G.terminado = true; bucle = false; q(".t-rec").hidden = true;
+      if (G.terminado) return; G.terminado = true; bucle = false; q(".t-rec").hidden = true; if (!G.cancel) hablar("Fin de la grabación. Analizando tu técnica.");
       rec.onstop = function () {
         if (G.cancel) return;
         var blob = new Blob(trozos, { type: (rec.mimeType || mime || "video/webm").split(";")[0] });
@@ -3913,7 +3929,7 @@ window.FlexiTecnica = (function () {
     });
     pestana(r.corregir.length ? "err" : "cons");
     ver("resultado");
-    hablar(r.etiqueta + ". " + (r.corregir[0] ? "Lo principal: " + r.corregir[0].c : "Sigue así.") + (r.fiab.nivel === "Baja" ? " La toma es poco fiable, repítela." : ""));
+    hablar("Tu puntuación es " + (r.puntuacion == null ? "no disponible" : r.puntuacion + " sobre 100") + ". " + r.etiqueta + ". " + (r.corregir[0] ? "Lo principal: " + r.corregir[0].c : "Sigue así.") + (r.fiab.nivel === "Baja" ? " La toma es poco fiable, repítela." : ""));
     guardar(r, tipo, blob, repF, mini, sm, marcas, w, h);
   }
 
@@ -4443,7 +4459,99 @@ window.FlexiVisor = (function () {
   return { abrir: abrir, sincronizar: sincronizar, arreglarDuracion: arreglarDuracion, dibujar: dibujar, muestrear: muestrear, codificar: codificar, decodificar: decodificar, desdeMarcos: desdeMarcos };
 })();
 </code></pre></section>
-<section id="static-yt-js"><h2>static/yt.js</h2><pre><code>/* FLEXI · vídeos de YouTube: carga solo el paso visible (y precarga el anterior y el siguiente), repite en bucle el
+<section id="static-voz-js"><h2>static/voz.js</h2><pre><code>/* FLEXI · voz única para toda la app (sesión, test y revisión de técnica).
+   Problema que resuelve: antes cada frase nueva cancelaba la anterior y el móvil se la comía o la solapaba con la siguiente.
+   Ahora hay una cola: una frase no empieza hasta que acaba la anterior (con un respiro), las cuentas atrás y los números se
+   descartan si llegan tarde (así no se dicen «tres, dos, uno» fuera de tiempo) y solo se corta lo que se está diciendo
+   cuando el usuario pausa o cierra. */
+(function () {
+  "use strict";
+  var TTS = ("speechSynthesis" in window) &amp;&amp; !!window.SpeechSynthesisUtterance;
+  var vozEs = null, cola = [], actual = null, activa = true, ids = 0, reloj = null;
+  try { if (localStorage.getItem("flexi_voz") === "0") activa = false; } catch (e) {}
+
+  function elegirVoz() {
+    if (!TTS) return;
+    try {
+      var vs = speechSynthesis.getVoices() || [];
+      vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] || vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
+    } catch (e) {}
+  }
+  if (TTS) { elegirVoz(); try { speechSynthesis.onvoiceschanged = elegirVoz; } catch (e) {} }
+
+  var VEL = 1.02, VEL_RAPIDA = 1.25;
+  /* segundos que tarda en decirse un texto (≈ 2,6 palabras por segundo a velocidad normal) */
+  function estimar(texto, rapido) {
+    var pal = String(texto || "").trim().split(/\s+/).filter(Boolean).length, pausas = (String(texto).match(/[.,:;]/g) || []).length;
+    return pal / (2.6 * (rapido ? VEL_RAPIDA : VEL)) + pausas * 0.22 + 0.25;
+  }
+
+  function seguir(espera) {
+    clearTimeout(reloj);
+    reloj = setTimeout(siguiente, espera == null ? 90 : espera);
+  }
+  function siguiente() {
+    if (actual || !activa || !TTS) return;
+    var ahora = Date.now(), it;
+    while (cola.length) {
+      it = cola.shift();
+      if (it.ttl &amp;&amp; ahora - it.t0 &gt; it.ttl) continue;              // llegó tarde: ya no tiene sentido decirla
+      return hablar(it);
+    }
+  }
+  function hablar(it) {
+    var id = ++ids, u;
+    try {
+      u = new SpeechSynthesisUtterance(it.texto);
+      u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = it.rapido ? VEL_RAPIDA : VEL; u.volume = 1;
+    } catch (e) { return; }
+    actual = { id: id, it: it };
+    var fin = function () {
+      if (!actual || actual.id !== id) return;
+      clearTimeout(actual.vigilante); actual = null; seguir(it.pausa == null ? 90 : it.pausa);
+    };
+    u.onend = fin; u.onerror = fin;
+    // si el navegador no avisa del final (pasa con frases largas en algunos móviles), se sigue pasado el tiempo previsto
+    actual.vigilante = setTimeout(function () { try { speechSynthesis.cancel(); } catch (e) {} setTimeout(fin, 150); }, estimar(it.texto, it.rapido) * 1000 * 1.8 + 2000);
+    try { if (speechSynthesis.paused) speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) { fin(); }
+  }
+
+  /* opciones: grupo (una nueva frase del mismo grupo sustituye a la pendiente), ttl (ms máximos de espera en la cola),
+     rapido (velocidad alta, para contar), urgente (pasa delante de lo pendiente, sin cortar lo que suena),
+     interrumpe (corta lo que suena y vacía la cola: solo para pausas y cierres) */
+  function decir(texto, o) {
+    if (!TTS || !activa || !texto) return;
+    o = o || {};
+    var it = { texto: String(texto).replace(/ · /g, ", ").replace(/\s+/g, " ").trim(), grupo: o.grupo || null, ttl: o.ttl || 0, rapido: !!o.rapido, t0: Date.now(), pausa: o.pausa };
+    if (o.interrumpe) { cola = []; cortar(); }
+    if (it.grupo) cola = cola.filter(function (x) { return x.grupo !== it.grupo; });
+    if (o.urgente) cola.unshift(it); else cola.push(it);
+    if (!actual) seguir(o.interrumpe ? 160 : 0);
+  }
+  function cortar() {
+    if (actual) { clearTimeout(actual.vigilante); actual = null; }
+    try { speechSynthesis.cancel(); } catch (e) {}
+  }
+  function callar() { cola = []; cortar(); clearTimeout(reloj); }
+  function activar(si) {
+    activa = !!si; try { localStorage.setItem("flexi_voz", activa ? "1" : "0"); } catch (e) {}
+    if (!activa) callar();
+  }
+  /* iOS y Chrome solo dejan hablar tras un toque del usuario: se «desbloquea» con una frase vacía en el primer toque */
+  var desbloqueada = false;
+  function desbloquear() {
+    if (desbloqueada || !TTS) return; desbloqueada = true;
+    if (actual || cola.length) return;                 // si ya está hablando, ya está desbloqueada
+    try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+  }
+  document.addEventListener("pointerdown", desbloquear, { once: true, passive: true });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) callar(); });
+  window.addEventListener("pagehide", callar);
+
+  window.FlexiVoz = { decir: decir, callar: callar, activar: activar, activa: function () { return activa; }, disponible: TTS, estimar: estimar, desbloquear: desbloquear,
+    ocupada: function () { return !!actual || cola.length &gt; 0; } };
+})();
+</code></pre></section><section id="static-yt-js"><h2>static/yt.js</h2><pre><code>/* FLEXI · vídeos de YouTube: carga solo el paso visible (y precarga el anterior y el siguiente), repite en bucle el
    tramo indicado (inicio/fin en segundos) y tapa el reproductor con la miniatura siempre que no esté reproduciendo
    (así no se ven el botón de play, la pausa, la rueda de carga ni el icono de repetir de YouTube). */
 (function () {

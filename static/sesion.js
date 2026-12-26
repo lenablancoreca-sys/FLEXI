@@ -30,40 +30,19 @@
     fin: function () { pitido(660, 0.15, 0.4); setTimeout(function () { pitido(880, 0.15, 0.4); }, 160);
                        setTimeout(function () { pitido(1175, 0.3, 0.4); }, 320); }
   };
-  /* ---------- voz (síntesis del navegador) ---------- */
-  var voz = true, vozEs = null;
-  try { if (localStorage.getItem("flexi_voz") === "0") voz = false; } catch (e) {}
-  var TTS = ("speechSynthesis" in window) && window.SpeechSynthesisUtterance;
-  function elegirVoz() {
-    if (!TTS) return;
-    var vs = speechSynthesis.getVoices() || [];
-    vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] ||
-            vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
-  }
-  if (TTS) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
-  var gen = 0;           // al callar o cancelar, se descartan las frases que estaban a punto de decirse
-  function di(texto, urgente, rapido) {
-    if (!voz || !TTS) return;
-    try {
-      var mia = gen, decir = function () {
-        if (mia !== gen) return;
-        var u = new SpeechSynthesisUtterance(String(texto).replace(/ · /g, ", "));
-        u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = rapido ? 1.25 : 1.05; u.volume = 1;
-        speechSynthesis.speak(u);
-      };
-      // hablar justo después de cancelar hace que algunos móviles se traguen la frase: se deja un respiro
-      if (urgente !== false && (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); setTimeout(decir, 60); }
-      else decir();
-    } catch (e) {}
-  }
-  function callar() { gen++; if (TTS) try { speechSynthesis.cancel(); } catch (e) {} }
+  /* ---------- voz: módulo común static/voz.js (cola: nunca se pisan las frases) ---------- */
+  var V = window.FlexiVoz || { decir: function () {}, callar: function () {}, activar: function () {}, activa: function () { return false; }, disponible: false, estimar: function () { return 3; } };
+  var TTS = V.disponible, voz = V.activa();
+  function di(texto, o) { if (voz && TTS) V.decir(texto, o); }
+  function callar() { V.callar(); }
+  var leidas = {};         // ejercicios cuya descripción ya se ha leído en esta sesión
   var btnVoz = document.getElementById("voz");
   function pintarVoz() { if (btnVoz) { btnVoz.innerHTML = ico(voz ? "volumen" : "mudo") + " Voz"; btnVoz.setAttribute("aria-pressed", voz); } }
   if (btnVoz) {
     if (!TTS) btnVoz.hidden = true;
     btnVoz.onclick = function () {
-      voz = !voz; try { localStorage.setItem("flexi_voz", voz ? "1" : "0"); } catch (e) {}
-      pintarVoz(); if (voz) di("Voz activada"); else callar();
+      voz = !voz; V.activar(voz);
+      pintarVoz(); if (voz) di("Voz activada. Te iré guiando paso a paso.", { interrumpe: true });
     };
     pintarVoz();
   }
@@ -84,19 +63,24 @@
     var unidades = [];
     for (var s = 1; s <= series; s++) for (var l = 0; l < (lado ? 2 : 1); l++)
       unidades.push({ serie: s, lado: lado ? LADOS[l] : null });
-    f.push({ tipo: "prep", nombre: "Prepárate", dur: 8, sub: modo === "reps" ? series + " series de " + valor + " repeticiones" + (lado ? " por lado" : "") : "Colócate en la postura" });
+    var plan = modo === "reps" ? series + (series === 1 ? " serie" : " series") + " de " + valor + " repeticiones" + (lado ? " por lado" : "")
+             : modo === "pnf" ? series + (series === 1 ? " ronda" : " rondas") + " de " + valor + " segundos" + (lado ? " por lado" : "") + ", con estiramiento, contracción suave y profundización"
+             : series + (series === 1 ? " serie" : " series") + " de " + valor + " segundos" + (lado ? " por lado" : "");
+    f.push({ tipo: "prep", nombre: "Prepárate", dur: 8, dur0: 8, plan: plan, sub: modo === "reps" ? series + " series de " + valor + " repeticiones" + (lado ? " por lado" : "") : "Colócate en la postura" });
     unidades.forEach(function (u, k) {
       var et = "Serie " + u.serie + " de " + series + (u.lado ? " · " + u.lado : "");
-      if (modo === "tiempo") f.push({ tipo: "trabajo", nombre: "¡Mantén!", dur: valor, sub: et });
+      var vozSerie = "serie " + u.serie + " de " + series + (u.lado ? ", " + u.lado : "");
+      if (modo === "tiempo") f.push({ tipo: "trabajo", nombre: "¡Mantén!", dur: valor, sub: et, vs: vozSerie, ini: true });
       else if (modo === "pnf") {
         var prof = Math.max(valor - 15, 5);
-        f.push({ tipo: "trabajo", nombre: "Estira", dur: 10, sub: et });
-        f.push({ tipo: "contraccion", nombre: "Contrae suave", dur: 5, sub: et });
-        f.push({ tipo: "trabajo", nombre: "Profundiza", dur: prof, sub: et });
-      } else if (modo === "reps") f.push({ tipo: "trabajo", nombre: "Sigue el ritmo", dur: 4 + valor * ritmo, pre: 4, reps: valor, ritmo: ritmo, sub: et });
+        f.push({ tipo: "trabajo", nombre: "Estira", dur: 10, sub: et, vs: vozSerie, ini: true });
+        f.push({ tipo: "contraccion", nombre: "Contrae suave", dur: 5, sub: et, vs: vozSerie });
+        f.push({ tipo: "trabajo", nombre: "Profundiza", dur: prof, sub: et, vs: vozSerie });
+      } else if (modo === "reps") f.push({ tipo: "trabajo", nombre: "Sigue el ritmo", dur: 4 + valor * ritmo, pre: 4, pre0: 4, reps: valor, ritmo: ritmo, sub: et, vs: vozSerie, ini: true });
       if (k < unidades.length - 1) {
-        var cambia = u.serie === unidades[k + 1].serie;
-        f.push({ tipo: "descanso", nombre: cambia ? "Cambia de lado" : "Descansa", dur: cambia ? 6 : 9, sub: "Siguiente: " + (function () { var q = unidades[k + 1]; return "serie " + q.serie + (q.lado ? " · " + q.lado : ""); })() });
+        var cambia = u.serie === unidades[k + 1].serie, q = unidades[k + 1];
+        f.push({ tipo: "descanso", nombre: cambia ? "Cambia de lado" : "Descansa", dur: cambia ? 6 : 9, dur0: cambia ? 6 : 9, cambia: cambia,
+                 sub: "Siguiente: serie " + q.serie + (q.lado ? " · " + q.lado : ""), prox: "serie " + q.serie + " de " + series + (q.lado ? ", " + q.lado : "") });
       }
     });
     return f;
@@ -120,25 +104,51 @@
       this.acum = 0; this.ult = -1; this.arrancar(); if (!voz || !TTS) sonido.cambio();
     } else if (this.estado === "corre") {
       this.acum += (performance.now() - this.ini) / 1000; this.estado = "pausa";
-      clearInterval(this.timer); callar(); this.btn.textContent = "Continuar"; this.p.classList.remove("trabajo");
-    } else { audio(); this.arrancar(); }
+      clearInterval(this.timer); callar(); di("Pausa.", { interrumpe: true }); this.btn.textContent = "Continuar"; this.p.classList.remove("trabajo");
+    } else { audio(); this.arrancar(true); }
   };
-  Crono.prototype.arrancar = function () {
+  Crono.prototype.arrancar = function (reanuda) {
     var self = this; this.estado = "corre"; this.ini = performance.now();
-    this.btn.textContent = "Pausar"; this.pintarFase();
+    this.btn.textContent = "Pausar"; this.pintarFase(reanuda === true);
     clearInterval(this.timer); this.timer = setInterval(function () { self.tic(); }, 30);
   };
-  Crono.prototype.pintarFase = function () {
+  var UNI = function (x) { return x + (x === 1 ? " segundo" : " segundos"); };
+  /* Lo que se dice al empezar cada fase. Se alarga la fase si hace falta para que dé tiempo a decirlo entero. */
+  Crono.prototype.guion = function (f, prev) {
+    var nombre = this.p.dataset.nombre || "", d = [];
+    if (f.tipo === "prep") {
+      d.push("Ejercicio " + (i + 1) + " de " + (n - 1) + ". " + nombre + ".");
+      var desc = (this.p.dataset.desc || "").trim();
+      if (desc && !leidas[i]) { leidas[i] = true; d.push(/[.!?]$/.test(desc) ? desc : desc + "."); }
+      d.push("Vamos a hacer " + f.plan + ".", "Colócate. Empezamos en unos segundos.");
+    } else if (f.tipo === "descanso") {
+      d.push(f.cambia ? "Serie terminada. Cambia de lado. Tienes " + UNI(f.dur) + "." : "Serie terminada. Descansa " + UNI(f.dur) + ". Después: " + f.prox + ".");
+    } else if (f.tipo === "contraccion") {
+      d.push("Ahora contrae suave, " + UNI(f.dur) + ".");
+    } else if (f.reps) {
+      d.push((f.ini ? "Empieza la " : "") + f.vs + ". " + f.reps + " repeticiones, una cada " + UNI(f.ritmo) + ". Yo las cuento.");
+    } else if (f.nombre === "Profundiza") {
+      d.push("Ahora profundiza el estiramiento, " + UNI(f.dur) + ".");
+    } else if (f.nombre === "Estira") {
+      d.push("Empieza la " + f.vs + ". Estira suavemente, " + UNI(f.dur) + ".");
+    } else {
+      d.push("Empieza la " + f.vs + ". Mantén la postura " + UNI(f.dur) + ".");
+    }
+    return d.join(" ");
+  };
+  Crono.prototype.pintarFase = function (reanuda) {
     var f = this.fases[this.k]; if (!f) return;
     this.p.classList.remove("prep", "trabajo", "descanso", "contraccion", "hecho");
     this.p.classList.add(f.tipo);
     this.fase.textContent = f.nombre; this.sub.textContent = f.sub;
-    var dice = f.nombre;
-    if (f.tipo === "trabajo" || f.tipo === "contraccion") { if (!f.reps) dice += ". " + f.dur + " segundos"; }
-    if (f.reps) dice += ". " + f.reps + " repeticiones";
-    if (f.tipo !== "contraccion" && f.sub) dice += ". " + f.sub;
-    if (f.tipo === "prep" && this.p.dataset.nombre) dice = this.p.dataset.nombre + ". " + dice;
-    di(dice);
+    if (reanuda) return di("Continuamos.", { interrumpe: true });
+    var dice = this.guion(f, this.fases[this.k - 1]);
+    if (voz && TTS) {                    // da tiempo a decirlo entero antes de que empiece lo siguiente
+      var seg = Math.ceil(V.estimar(dice) + 1.5);
+      if (f.tipo === "prep" || f.tipo === "descanso") f.dur = Math.max(f.dur0, seg);
+      else if (f.reps) { f.pre = Math.max(f.pre0, seg); f.dur = f.pre + f.reps * f.ritmo; }
+    } else if (f.dur0) f.dur = f.dur0;
+    di(dice, f.tipo === "prep" ? { grupo: "fase", interrumpe: true } : { grupo: "fase" });
   };
   Crono.prototype.tic = function () {
     var f = this.fases[this.k], t = this.acum + (performance.now() - this.ini) / 1000;
@@ -162,7 +172,8 @@
         this.ult = proximo;
         var espera = Math.max(0, proximo * f.ritmo - tr);
         var num = proximo + 1;
-        if (voz && TTS) di(num === f.reps && f.reps > 1 ? num + ", última" : num, true, f.ritmo <= 3);
+        if (voz && TTS) di(num === f.reps && f.reps > 1 ? num + ", última" : (f.reps >= 6 && f.ritmo >= 3 && num === Math.ceil(f.reps / 2) ? num + ", mitad" : num),
+                           { grupo: "cuenta", ttl: Math.max(600, f.ritmo * 600), rapido: f.ritmo <= 3 });
         pitido(proximo === 0 ? 880 : 700, 0.07, voz && TTS ? 0.12 : 0.4, espera);
         if (f.ritmo >= 3) pitido(440, 0.05, 0.1, espera + f.ritmo / 2);  // mitad: cambio de sentido
       }
@@ -170,9 +181,10 @@
       this.num.textContent = restante;
       if (restante !== this.ult) {
         this.ult = restante;
-        if (restante > 0 && restante <= 3) { if (voz && TTS) di(restante); else sonido.cuenta(); }
-        else if (restante === 10 && f.dur >= 20 && f.tipo === "trabajo") di("Quedan diez segundos");
-        else if (restante === 20 && f.dur >= 40 && f.tipo === "trabajo") di("Veinte segundos");
+        var cuenta = f.tipo === "trabajo" ? 5 : 3;
+        if (restante > 0 && restante <= cuenta && f.dur >= 8 || (restante > 0 && restante <= 3)) { if (voz && TTS) di(restante, { grupo: "cuenta", ttl: 900, rapido: true }); else sonido.cuenta(); }
+        else if (f.tipo === "trabajo" && f.dur >= 20 && (restante === 30 || restante === 20 || restante === 10) && restante < f.dur - 4) di("Quedan " + restante + " segundos.", { ttl: 3000 });
+        else if (f.tipo === "trabajo" && f.dur >= 40 && restante === Math.round(f.dur / 2)) di("Vas por la mitad.", { ttl: 3000 });
       }
     }
     var fr = f.reps ? (Math.max(0, t - (f.pre || 0)) % f.ritmo) / f.ritmo : t / f.dur;
@@ -184,7 +196,7 @@
     this.fase.textContent = "¡Ejercicio completado!"; this.sub.textContent = "Pulsa Siguiente para continuar";
     this.num.innerHTML = ico("check"); this.aro.style.strokeDashoffset = "0";
     this.btn.textContent = "Repetir"; sonido.fin(); vibrar([120, 60, 120]);
-    setTimeout(function () { di("Ejercicio completado. Pulsa siguiente cuando quieras."); }, 700);
+    di("Última serie terminada. ¡Ejercicio completado, muy bien! Pulsa siguiente cuando estés listo.", { grupo: "fase", interrumpe: true });
   };
   Crono.prototype.parar = function () {
     clearInterval(this.timer); callar();
@@ -212,10 +224,16 @@
   function ir(d) {
     var c = cronos[i]; if (c) { c.parar(); if (textos[i]) { c.fase.textContent = textos[i][0]; c.sub.textContent = textos[i][1]; } }
     i = Math.max(0, Math.min(n - 1, i + d)); mostrar();
+    if (i === n - 1) di("Has terminado todos los ejercicios. ¿Cómo te ha resultado la sesión? Toca la cara que mejor lo resume y pulsa terminar sesión.", { interrumpe: true });
+    else di("Ejercicio " + (i + 1) + " de " + (n - 1) + ": " + (pasos[i].dataset.nombre || "") + ". Pulsa iniciar cuando estés listo.", { interrumpe: true });
   }
   ant.onclick = function () { ir(-1); };
   sig.onclick = function () { ir(1); };
-  if (n) mostrar();
+  if (n) {
+    mostrar();
+    var zona = (document.title || "").split(" · ")[0];     // al abrir la sesión (si el navegador deja hablar sin tocar antes)
+    if (n > 1) di("Sesión de " + zona + ". Tienes " + (n - 1) + " ejercicios. Empezamos por " + (pasos[0].dataset.nombre || "el primero") + ". Pulsa iniciar cuando estés listo.");
+  }
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && cronos[i] && cronos[i].estado === "corre") pantallaEncendida(true);
   });
@@ -228,6 +246,7 @@
       if (e.target.name !== "dificultad") return;
       btn.disabled = false;
       txt.textContent = e.target.parentNode.querySelector(".txt").textContent + " · ¡anotado!";
+      di("Anotado: " + e.target.parentNode.querySelector(".txt").textContent + ". Pulsa terminar sesión.", { interrumpe: true });
     });
   }
 })();

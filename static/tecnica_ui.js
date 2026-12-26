@@ -16,7 +16,7 @@
   function cancelarGrab() { if (grab) { grab.cancel = true; grab.terminado = true; try { grab.rec.stop(); } catch (e) {} grab = null; } }
   function parar() { clearInterval(timer); bucle = false; cancelarGrab(); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   function liberarVideo() { if (urlVideo) { try { URL.revokeObjectURL(urlVideo); } catch (e) {} urlVideo = null; } var v = q(".t-video-r"); if (v) { try { v.pause(); } catch (e) {} v.removeAttribute("src"); } if (ov._sinc) { ov._sinc.parar(); ov._sinc = null; } }
-  function cerrar() { parar(); liberarVideo(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} var z = document.querySelector(".vz"); if (z) z.remove(); }
+  function cerrar() { parar(); liberarVideo(); ov.hidden = true; if (window.FlexiVoz) FlexiVoz.callar(); var z = document.querySelector(".vz"); if (z) z.remove(); }
   function error(msg, det) { parar(); q(".t-msg").textContent = msg; q(".t-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
   function aviso(t) { var a = document.getElementById("tec-aviso"); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
   var mediana = function (a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; };
@@ -125,7 +125,7 @@
       var f = foto(), t0 = (performance.now() - ini) / 1000, i = M.inclinacionMovil(); if (i != null) incl.push(i); if (luz == null) luz = M.brillo(f);
       M.leer(video, false).then(function (d) { marcos.push({ lm: d.pose, f: f, t: t0 }); })
         .catch(function (e) { if (!listo && !marcos.length) { listo = true; error("No se ha podido analizar la imagen.", e && (e.name + ": " + e.message)); } })
-        .then(function () { if (listo) return; if (performance.now() < fin && marcos.length < 12) return otra(); listo = true; parar(); ver("analiza"); setTimeout(function () { resultado(marcos, "foto", null, null, { incl: mediana(incl), luz: luz }); }, 40); });
+        .then(function () { if (listo) return; if (performance.now() < fin && marcos.length < 12) return otra(); listo = true; parar(); ver("analiza"); hablar("Foto hecha. Analizando tu técnica."); setTimeout(function () { resultado(marcos, "foto", null, null, { incl: mediana(incl), luz: luz }); }, 40); });
     })();
   }
 
@@ -136,10 +136,10 @@
     var G = grab = { rec: rec, cancel: false, terminado: false };
     rec.ondataavailable = function (e) { if (e.data && e.data.size) trozos.push(e.data); };
     var marcos = [], miniatura = null, DUR = 8000, incl = [], luz = null, sg = new M.Suavizador();
-    q(".t-rec").hidden = false; q(".t-num").innerHTML = ""; hablar("Grabando"); rec.start(250);
+    q(".t-rec").hidden = false; q(".t-num").innerHTML = ""; hablar("Grabando. Haz el ejercicio con calma."); rec.start(250);
     var ini = performance.now();
     var fin = function () {
-      if (G.terminado) return; G.terminado = true; bucle = false; q(".t-rec").hidden = true;
+      if (G.terminado) return; G.terminado = true; bucle = false; q(".t-rec").hidden = true; if (!G.cancel) hablar("Fin de la grabación. Analizando tu técnica.");
       rec.onstop = function () {
         if (G.cancel) return;
         var blob = new Blob(trozos, { type: (rec.mimeType || mime || "video/webm").split(";")[0] });
@@ -239,7 +239,7 @@
     });
     pestana(r.corregir.length ? "err" : "cons");
     ver("resultado");
-    hablar(r.etiqueta + ". " + (r.corregir[0] ? "Lo principal: " + r.corregir[0].c : "Sigue así.") + (r.fiab.nivel === "Baja" ? " La toma es poco fiable, repítela." : ""));
+    hablar("Tu puntuación es " + (r.puntuacion == null ? "no disponible" : r.puntuacion + " sobre 100") + ". " + r.etiqueta + ". " + (r.corregir[0] ? "Lo principal: " + r.corregir[0].c : "Sigue así.") + (r.fiab.nivel === "Baja" ? " La toma es poco fiable, repítela." : ""));
     guardar(r, tipo, blob, repF, mini, sm, marcas, w, h);
   }
 

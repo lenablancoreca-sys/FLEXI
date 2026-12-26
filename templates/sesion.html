@@ -105,6 +105,7 @@
   #eleccion { text-align:center; margin:0; min-height:1.3em; }
   @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
 </style>
+<script src="{{ url_for('static', filename='voz.js') }}"></script>
 <script src="{{ url_for('static', filename='sesion.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}">
 <div id="tec" hidden data-estado="intro" data-guardar="{{ url_for('guardar_ejecucion') }}" data-lista="{{ url_for('galeria') }}">

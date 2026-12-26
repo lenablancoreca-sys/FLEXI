@@ -366,17 +366,11 @@ window.FlexiMedir = (function () {
   }
 
   /* ---------- voz y sonido ---------- */
-  var vozGen = 0, vozEs = null;
-  function elegirVoz() { try { var vs = speechSynthesis.getVoices() || []; vozEs = vs.filter(function (v) { return /^es[-_]ES/i.test(v.lang); })[0] || vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null; } catch (e) {} }
-  try { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; } catch (e) {}
+  // La voz está en static/voz.js (cola: una frase no corta a la anterior). Los números de la cuenta atrás caducan si llegan tarde.
   function hablar(t) {
-    try {
-      var mia = ++vozGen, decir = function () {
-        if (mia !== vozGen) return;                      // ya hay una frase más nueva
-        var u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; if (vozEs) u.voice = vozEs; u.rate = 1.05; speechSynthesis.speak(u);
-      };
-      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(decir, 60); } else decir();   // un respiro tras cancelar evita que el móvil se trague la frase
-    } catch (e) {}
+    var V = window.FlexiVoz; if (!V || !t) return;
+    if (/^\d+$/.test(t)) V.decir(t, { grupo: "cuenta", ttl: 900, rapido: true });
+    else V.decir(t, { ttl: 8000 });
   }
   function pitar(f) { try { var c = pitar.c || (pitar.c = new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .15); } catch (e) {} }
@@ -403,7 +397,7 @@ window.FlexiMedir = (function () {
     var alturaIn = q(".m-altura");
     function ver(estado) { ov.dataset.estado = estado; var z = q(".m-zoom"); if (z) z.hidden = true; }
     function parar() { clearInterval(timer); bucle = false; fase = ""; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-    function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
+    function cerrar() { parar(); ov.hidden = true; if (window.FlexiVoz) FlexiVoz.callar(); }
     function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
     q(".m-pasos").innerHTML = T.pasos.split(/(?<=\.)\s+/).filter(Boolean).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join(""); var LS = "flexi_altura", gu = null; cfg._ok = !!cfg.altura; try { gu = parseInt(localStorage.getItem(LS), 10); } catch (e) {} if (gu >= 100 && gu <= 230 && gu !== cfg.altura) { cfg.altura = gu; cfg._ok = false; } if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
     q(".m-cerrar").onclick = cerrar;
@@ -596,6 +590,7 @@ window.FlexiMedir = (function () {
       var ic = inclinacion_movil(); if (ic != null) R.incl.push(ic);
       if (d && d.pose) d = R.suav.datos(d, t);
       var r = evaluar(cfg.tipo, d, f.width, f.height, cfg.altura);
+      if (!R.av15 && seg >= 15) { R.av15 = true; hablar("Quedan diez segundos."); }
       q(".m-rec b").textContent = Math.max(0, Math.ceil(25 - seg)) + " s"; q(".m-prog i").style.width = Math.min(100, seg / 25 * 100) + "%";
       if (!r.ok) {
         R.ultimoMotivo = r.motivo; R.sinVer++;
@@ -632,7 +627,7 @@ window.FlexiMedir = (function () {
     }
     function terminar(motivo) {
       if (fase !== "graba") return;
-      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true;
+      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true; hablar(motivo === "tiempo" ? "Tiempo. Calculando el resultado." : "Listo. Calculando el resultado.");
       var ven = R.mejor ? R.mejor.ven : R.anillo.slice(-8);
       if (!ven.length) { parar(); hablar("No he podido medir. Repite."); return error(R.ultimoMotivo || "No he conseguido medirte. Colócate de forma que se te vea el cuerpo y repite."); }
       var u = ven[Math.floor((ven.length - 1) / 2)].f;
@@ -699,7 +694,7 @@ window.FlexiMedir = (function () {
           src.toBlob(function (g) { try { Promise.resolve(cfg.guardar(g, datos)).then(fin, fin); } catch (e) { fin(); } }, "image/jpeg", 0.85);
         });
       };
-      hablar("Medido. " + (op ? op.texto : "")); ver("resultado");
+      hablar("Medido. " + (op ? op.texto + ". " : "") + (r.texto || "") + ". Puedes usar este resultado o repetir la medición."); ver("resultado");
     }
   }
 
