@@ -29,7 +29,10 @@ window.FlexiTecnica = (function () {
     rodillaMax: function (c) { var a = c.pts(0), b = c.pts(1), r = []; if (ok(a.hip, a.kn, a.an)) r.push(ang(a.hip, a.kn, a.an)); if (ok(b.hip, b.kn, b.an)) r.push(ang(b.hip, b.kn, b.an)); return r.length ? Math.max.apply(0, r) : null; },
     talonLevantado: function (c) { var p = c.pts(); if (!ok(p.he, p.to)) return null; return (p.to.y - p.he.y) / (dist(p.he, p.to) || 1) * 100; },
     profundidad: function (c) { var p = c.pts(); if (!ok(p.hip, p.kn)) return null; return (p.hip.y - p.kn.y) / (dist(p.hip, p.kn) || 1) * 100; },
-    caderaTalon: function (c) { var p = c.pts(); if (!ok(p.hip, p.kn, p.an)) return null; var t = p.he.v >= 0.3 ? p.he : p.an; return dist(p.hip, t) / (dist(p.hip, p.kn) || 1); },
+    caderaTalon: function (c) {         // del punto más bajo del glúteo al punto más alto del talón, en longitudes de muslo (0 = sentado sobre los talones)
+      var p = c.pts(); if (!ok(p.hip, p.kn, p.an)) return null;
+      var mu = dist(p.hip, p.kn) || 1, atras = -(Math.sign(p.kn.x - p.hip.x) || 1), b = p.he.v >= 0.3 ? p.he : p.an;
+      return dist({ x: p.hip.x + atras * 0.10 * mu, y: p.hip.y + 0.24 * mu }, { x: b.x, y: b.y - 0.06 * mu }) / mu; },
     espalda: function (c) { var p = c.pts(); return ok(p.ear, p.sh, p.hip) ? ang(p.ear, p.sh, p.hip) : null; },
     flexCadera: function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? 180 - ang(p.sh, p.hip, p.kn) : null; },
     codo: function (c) { var p = c.pts(); return ok(p.sh, p.el, p.wr) ? ang(p.sh, p.el, p.wr) : null; },
@@ -37,7 +40,9 @@ window.FlexiTecnica = (function () {
     cuello: function (c) { var a = c.P(7), b = c.P(8); return ok(a, b) ? tilt(a, b) : null; },
     troncoLateral: function (c) { var a = mid(c.P(11), c.P(12)), b = mid(c.P(23), c.P(24)); return ok(a, b) ? leanV(a, b) : null; },
     manosHueco: function (c) { var a = c.P(19), b = c.P(20), s = dist(c.P(11), c.P(12)); return ok(a, b) && s > 0 ? dist(a, b) / s : null; },
-    rodillaAdelante: function (c) { var p = c.pts(); if (!ok(p.kn, p.an, p.to)) return null; var d = Math.sign(p.to.x - p.an.x) || 1; return (p.kn.x - p.to.x) * d / (dist(p.kn, p.an) || 1); },
+    rodillaAdelante: function (c) {     // punto más adelantado de la rodilla (rótula ≈ 5,5 cm por delante del centro) respecto a la punta del pie, en longitudes de tibia
+      var p = c.pts(); if (!ok(p.kn, p.an, p.to)) return null; var d = Math.sign(p.to.x - p.an.x) || 1, ti = dist(p.kn, p.an) || 1;
+      return (p.kn.x - p.to.x) * d / ti + 0.13; },
     tibia: function (c) { var p = c.pts(); if (!ok(p.kn, p.an)) return null; var d = Math.sign(p.to.x - p.an.x) || 1; return Math.atan2((p.kn.x - p.an.x) * d, p.an.y - p.kn.y) * 180 / Math.PI; },
     rodillaAltura: function (c) {        // % del muslo: rodilla más alta que la cadera = positivo
       var r = [0, 1].map(function (s) { var p = c.pts(s); return ok(p.hip, p.kn) ? (p.hip.y - p.kn.y) / (dist(p.hip, p.kn) || 1) * 100 : null; }).filter(function (v) { return v != null; });
@@ -65,7 +70,7 @@ window.FlexiTecnica = (function () {
       checks: [
         ck("rodDel", "Rodilla delantera", "°", [80, 115], 25, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) && ok(b.kn)) ? (a.kn.y < b.kn.y ? a : b) : null; return f && ok(f.hip, f.kn, f.an) ? ang(f.hip, f.kn, f.an) : null; }, "La rodilla delantera está en un ángulo seguro (≈90°).", "La rodilla delantera está muy flexionada: da un paso algo más largo.", "La rodilla delantera está muy estirada: baja un poco más la pelvis."),
         ck("tronco", "Tronco erguido", "°", [0, 20], 20, M_.tronco, "Mantienes el tronco erguido.", "", "Inclinas el tronco hacia delante: sube el pecho y aprieta el glúteo de atrás."),
-        ck("adel", "Rodilla sobre el pie", "", [-0.5, 0.35], 0.3, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) && ok(b.kn)) ? (a.kn.y < b.kn.y ? 0 : 1) : null; if (f == null) return null; return M_.rodillaAdelante({ pts: function () { return c.pts(f); } }); }, "La rodilla delantera queda sobre el pie.", "", "La rodilla pasa mucho los dedos del pie: da un paso más largo.") ] },
+        ck("adel", "Rodilla sobre el pie", "", [-0.4, 0.5], 0.3, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) && ok(b.kn)) ? (a.kn.y < b.kn.y ? 0 : 1) : null; if (f == null) return null; return M_.rodillaAdelante({ pts: function () { return c.pts(f); } }); }, "La rodilla delantera queda sobre el pie.", "", "La rodilla pasa mucho los dedos del pie: da un paso más largo.") ] },
     gemelo: { vista: "de perfil", consejo: "Talón pegado al suelo y pierna de atrás estirada: la tensión se nota en la pantorrilla, sin rebotes.",
       checks: [
         ck("talon", "Talón apoyado", "%", [-100, 15], 25, M_.talonLevantado, "El talón de atrás está apoyado.", "", "Se te levanta el talón: acorta el paso o inclínate menos hacia la pared."),
@@ -103,11 +108,11 @@ window.FlexiTecnica = (function () {
         ck("man", "Manos bajo los hombros", "", [0, 0.3], 0.3, function (c) { var p = c.pts(), t = torsoLen(c); return ok(p.wr, p.sh) && t ? Math.abs(p.wr.x - p.sh.x) / t : null; }, "Las manos están bajo los hombros.", "", "Coloca las manos justo debajo de los hombros.") ] },
     nino: { vista: "de perfil", consejo: "Respira hacia la espalda baja y las costillas; si no llegas con las caderas a los talones, pon un cojín.",
       checks: [
-        ck("cad", "Caderas hacia los talones", "", [0, 0.9], 0.6, M_.caderaTalon, "Las caderas están cerca de los talones.", "", "Lleva las caderas más hacia atrás o usa un cojín entre glúteos y talones."),
+        ck("cad", "Caderas hacia los talones", "", [0, 0.6], 0.45, M_.caderaTalon, "Las caderas están cerca de los talones.", "", "Lleva las caderas más hacia atrás o usa un cojín entre glúteos y talones."),
         ck("brazos", "Brazos extendidos", "°", [150, 185], 30, M_.codo, "Los brazos están estirados al frente.", "Estira más los brazos hacia delante.", "") ] },
     seiza: { vista: "de perfil", consejo: "Si notas molestia en rodillas o tobillos, usa un cojín y vete quitando altura con las semanas.",
       checks: [
-        ck("cad", "Sentado sobre los talones", "", [0, 0.75], 0.5, M_.caderaTalon, "Estás sentado sobre los talones.", "", "Baja un poco más la cadera hacia los talones (o usa un cojín si molesta)."),
+        ck("cad", "Sentado sobre los talones", "", [0, 0.45], 0.35, M_.caderaTalon, "Estás sentado sobre los talones.", "", "Baja un poco más la cadera hacia los talones (o usa un cojín si molesta)."),
         ck("tronco", "Tronco", "°", [0, 45], 25, M_.tronco, "El tronco está bien colocado.", "", "Inclinas mucho el tronco: sube el pecho, o apoya las manos detrás si es la variante con inclinación.") ] },
     prono_cuad: { vista: "de perfil", consejo: "Cadera pegada al suelo y rodillas juntas: lleva el talón al glúteo sin arquear la zona lumbar.",
       checks: [

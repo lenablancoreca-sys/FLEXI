@@ -78,21 +78,26 @@ window.FlexiMedir = (function () {
   var TESTS = {
     rodillas_talones: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición.",
-      req: [[23, 24], [25, 26], [27, 28]], sd: 0.06,
-      gauge: { min: 0, max: 1.4, cortes: [0.55, 0.9], mejorAlto: false, textos: ["Sobre los talones", "Cerca", "Lejos"] },
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición. Se mide desde el punto más bajo del glúteo hasta el punto más alto del talón.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 1.5,
+      gauge: { min: 0, max: 25, cortes: [2.5, 9], mejorAlto: false, textos: ["Sobre los talones", "A menos de un puño", "A más de un puño"] },
       ev: function (c) {
         var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), he = c.P(29 + s), to = c.P(31 + s);
         var muslo = dist(hip, kn); if (muslo < c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
-        var talon = he.v >= 0.3 ? he : an, r = dist(hip, talon) / muslo, cm = r * K.muslo * c.H, flex = ang(hip, kn, an);
-        return { puntos: r <= 0.55 ? 3 : (r <= 0.9 ? 2 : 1), valor: r, texto: F1(cm) + " cm de glúteo a talón", postura: flex <= 90,
-          extras: [["Glúteo–talón", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Tobillo (empeine)", Math.round(ang(kn, an, to)) + "°"]] };
+        var cmPx = K.muslo * c.H / muslo, flex = ang(hip, kn, an), atras = -sgn(kn.x - hip.x);
+        // Las referencias no son los centros de las articulaciones: el punto del glúteo es el más bajo (≈ 24 % del muslo por debajo
+        // de la cadera, algo hacia atrás) y el del talón es el más alto (≈ 6 % del muslo por encima del punto del talón).
+        var glu = { x: hip.x + atras * 0.10 * muslo, y: hip.y + 0.24 * muslo }, base = he.v >= 0.3 ? he : an, tal = { x: base.x, y: base.y - 0.06 * muslo };
+        var cm = Math.max(0, dist(glu, tal) * cmPx);
+        return { puntos: cm <= 2.5 ? 3 : (cm <= 9 ? 2 : 1), valor: cm, texto: cm <= 2.5 ? "glúteos sobre los talones" : F1(cm) + " cm del glúteo al talón",
+          postura: flex <= 110, refs: [glu, tal],
+          extras: [["Glúteo (punto más bajo) – talón (punto más alto)", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Tobillo (empeine)", Math.round(ang(kn, an, to)) + "°"]] };
       }
     },
     lunge: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén la mejor posición unos segundos.",
-      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén la mejor posición unos segundos. Se mide desde la punta del pie hasta el punto más adelantado de la rodilla.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 1.0,
       gauge: { min: -5, max: 18, cortes: [4, 10], mejorAlto: true, textos: ["Lejos", "Me aproximo", "Toco la pared"] },
       ev: function (c) {
         var mejor = null;
@@ -100,40 +105,40 @@ window.FlexiMedir = (function () {
           var kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
           if (kn.v < 0.3 || an.v < 0.3 || to.v < 0.3) return;
           var dir = sgn(to.x - an.x), sh = dist(kn, an); if (sh < c.alto * 0.04) return;
-          var cmPx = K.tibia * c.H / sh, adv = (kn.x - to.x) * dir * cmPx;
+          var cmPx = K.tibia * c.H / sh, adv = (kn.x - to.x) * dir * cmPx + 5.5;   // +5,5 cm: de la articulación al punto más adelantado de la rodilla (rótula)
           if (!mejor || adv > mejor.adv) mejor = { s: s, adv: adv, kn: kn, an: an, to: to, dir: dir, cmPx: cmPx };
         });
         if (!mejor) return { ok: false, motivo: "No veo bien tu pierna y tu pie. Colócate de perfil y que se vea el pie entero." };
         var he = c.P(29 + mejor.s), pie = dist(he, mejor.to) || 1, talonArriba = he.v >= 0.3 && (mejor.to.y - he.y) / pie > 0.25;
         var tibia = Math.atan2((mejor.kn.x - mejor.an.x) * mejor.dir, mejor.an.y - mejor.kn.y) * 180 / Math.PI;
-        return { puntos: mejor.adv >= 10 ? 3 : (mejor.adv >= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + " cm de rodilla pasada los dedos",
+        return { puntos: mejor.adv >= 10 ? 3 : (mejor.adv >= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + " cm de rodilla pasada los dedos", refs: [{ x: mejor.kn.x + mejor.dir * 5.5 / mejor.cmPx, y: mejor.kn.y }, mejor.to],
           postura: !talonArriba,
-          extras: [["Rodilla pasa los dedos", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado" : "apoyado"]] };
+          extras: [["Rótula – punta del pie", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado" : "apoyado"]] };
       }
     },
     sit_reach: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la mejor posición unos segundos.",
+      pasos: "Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la mejor posición unos segundos. Se mide desde la punta de tus dedos hasta la punta de tus pies.",
       req: [[11, 12], [23, 24], [25, 26], [27, 28]], sd: 0.08,
       gauge: { min: 0, max: 1.2, cortes: [0.2, 0.95], mejorAlto: true, textos: ["No paso rodillas", "Entre rodillas y pies", "Toco los pies"] },
       ev: function (c) {
         var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
         var largo = dist(hip, an); if (largo < c.alto * 0.08) return { ok: false, motivo: "Estás demasiado lejos o no veo tus piernas enteras." };
         var dir = sgn(to.x - kn.x), den = (to.x - kn.x) * dir || 1;
-        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v >= 0.3; });
+        var manos = [c.punta(0), c.punta(1)].filter(function (p) { return p.v >= 0.3; });      // punta de los dedos
         if (!manos.length) return { ok: false, motivo: "No veo tus manos. Que se vean durante todo el movimiento." };
         var m = manos.reduce(function (a, b) { return (b.x * dir > a.x * dir) ? b : a; });
         var t = (m.x - kn.x) * dir / den, cmPx = K.pierna * c.H / largo, hastaPies = (m.x - to.x) * dir * cmPx, flex = ang(hip, kn, an);
         return { puntos: t >= 0.95 ? 3 : (t >= 0.2 ? 2 : 1), valor: t, texto: (hastaPies >= 0 ? "pasas los pies " : "faltan ") + F1(Math.abs(hastaPies)) + " cm",
-          postura: flex >= 150,
+          postura: flex >= 150, refs: [m, to],
           extras: [[hastaPies >= 0 ? "Pasas la punta de los pies" : "Hasta la punta de los pies", F1(Math.abs(hastaPies)) + " cm"], ["Extensión de rodilla", Math.round(flex) + "°"]] };
       }
     },
     ely: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén la mejor posición unos segundos.",
-      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
-      gauge: { min: 0, max: 1.6, cortes: [0.6, 1.0], mejorAlto: false, textos: ["Toco el glúteo", "Cerca", "No llego"] },
+      pasos: "Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén la mejor posición unos segundos. Se mide desde el talón hasta la superficie del glúteo.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 2.5,
+      gauge: { min: 0, max: 45, cortes: [3, 12], mejorAlto: false, textos: ["Toco el glúteo", "Cerca", "No llego"] },
       ev: function (c) {
         var pierna = function (s) { return { hip: c.P(23 + s), kn: c.P(25 + s), an: c.P(27 + s), he: c.P(29 + s) }; };
         var a = pierna(0), b = pierna(1), ok = function (l) { return l.hip.v >= 0.3 && l.kn.v >= 0.3 && l.an.v >= 0.3; };
@@ -141,12 +146,13 @@ window.FlexiMedir = (function () {
         if (!cand.length) return { ok: false, motivo: "No veo bien tus piernas. Colócate de perfil y que se vean enteras." };
         var f = cand.reduce(function (x, y) { return ang(y.hip, y.kn, y.an) < ang(x.hip, x.kn, x.an) ? y : x; }), e = f === a ? b : a;
         var muslo = dist(f.hip, f.kn); if (muslo < c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
-        var talon = f.he.v >= 0.3 ? f.he : f.an, r = dist(f.hip, talon) / muslo, flex = ang(f.hip, f.kn, f.an);
+        var flex = ang(f.hip, f.kn, f.an), cmPx = K.muslo * c.H / muslo, base = f.he.v >= 0.3 ? f.he : f.an;
+        // Referencia del glúteo: su superficie (≈ 18 % del muslo por encima del centro de la cadera, tumbado boca abajo); la del talón, el propio talón.
+        var glu = { x: f.hip.x, y: f.hip.y - 0.18 * muslo }, cm = Math.max(0, dist(glu, base) * cmPx);
         var apoyo = e.kn.v >= 0.3 ? e.kn : f.kn, elevada = (apoyo.y - f.hip.y) / muslo > 0.4;
-        var cm = r * K.muslo * c.H;
-        return { puntos: r <= 0.6 ? (elevada ? 2 : 3) : 1, valor: r, texto: F1(cm) + " cm de talón a glúteo" + (elevada ? ", cadera levantada" : ""),
-          postura: flex < 130,
-          extras: [["Talón–glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada" : "apoyada"]] };
+        return { puntos: cm <= 3 ? (elevada ? 2 : 3) : (cm <= 12 ? 2 : 1), valor: cm, texto: F1(cm) + " cm de talón a glúteo" + (elevada ? ", cadera levantada" : ""),
+          postura: flex < 130, refs: [glu, base],
+          extras: [["Talón–superficie del glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada" : "apoyada"]] };
       }
     },
     thomas: {
@@ -167,19 +173,19 @@ window.FlexiMedir = (function () {
     },
     flexion_pie: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén la posición más baja unos segundos.",
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén la posición más baja unos segundos. Se mide con la punta de tus dedos respecto a la rodilla.",
       req: [[23, 24], [25, 26], [27, 28]], sd: 0.12,
       gauge: { min: -0.8, max: 1.0, cortes: [-0.15, 0.15], mejorAlto: true, textos: ["Sobre rodillas", "En rodillas", "Bajo rodillas"] },
       ev: function (c) {
         var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s);
         var sh = dist(kn, an); if (sh < c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
-        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v >= 0.3; });
+        var manos = [c.punta(0), c.punta(1)].filter(function (p) { return p.v >= 0.3; });      // punta de los dedos
         if (!manos.length) return { ok: false, motivo: "No veo tus manos. Que se vean durante todo el movimiento." };
         var m = manos.reduce(function (a, b) { return b.y > a.y ? b : a; });
         var t = (m.y - kn.y) / (an.y - kn.y), cm = (m.y - kn.y) * (K.tibia * c.H / sh), recta = ang(hip, kn, an);
         return { puntos: t >= 0.15 ? 3 : (t >= -0.15 ? 2 : 1), valor: t, texto: (cm >= 0 ? "manos " + F1(cm) + " cm bajo la rodilla" : "manos " + F1(-cm) + " cm sobre la rodilla"),
-          postura: recta >= 160,
-          extras: [["Manos respecto a la rodilla", (cm >= 0 ? "+" : "−") + F1(Math.abs(cm)) + " cm"], ["Extensión de rodilla", Math.round(recta) + "°"]] };
+          postura: recta >= 160, refs: [m, kn],
+          extras: [["Dedos respecto a la rodilla", (cm >= 0 ? "+" : "−") + F1(Math.abs(cm)) + " cm"], ["Extensión de rodilla", Math.round(recta) + "°"]] };
       }
     },
     manos_espalda: {
@@ -198,8 +204,8 @@ window.FlexiMedir = (function () {
           var up = (pm[0][0].y + pm[0][9].y) <= (pm[1][0].y + pm[1][9].y), pa = up ? pm[0] : pm[1], pb = up ? pm[1] : pm[0];
           cajas = [caja(pa), caja(pb)]; signed = huecoCajas(cajas[0], cajas[1]) * cmPx; fuente = "dedos de ambas manos"; A = pa[0]; B = pb[0];
         } else {
-          var di = c.P(19), dd = c.P(20); A = di.v >= 0.3 ? di : mi; B = dd.v >= 0.3 ? dd : md;
-          signed = dist(A, B) * cmPx - 6; fuente = "el cuerpo (estimado)";
+          var di = c.punta(0), dd = c.punta(1); A = di.v >= 0.3 ? di : mi; B = dd.v >= 0.3 ? dd : md;
+          signed = dist(A, B) * cmPx; fuente = "el cuerpo (estimado)";
         }
         var altoA = A.y < B.y, arriba = altoA ? A : B, codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
         return { puntos: signed <= -1.5 ? 3 : (signed <= 2.5 ? 2 : 1), valor: signed, estimado: !pm,
@@ -225,7 +231,14 @@ window.FlexiMedir = (function () {
       var vv = Math.max(P(T.req[g][0]).v, P(T.req[g][1]).v); visMin = Math.min(visMin, vv);
       if (vv < 0.3) return { ok: false, motivo: "No veo todo lo necesario (" + ["hombros", "caderas", "rodillas", "pies", "manos"][Math.min(g, 4)] + " incluidos). Aléjate un poco, colócate en el encuadre y busca más luz." };
     }
-    var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos });
+    // Punta de los dedos: el punto «índice» de la pose cae hacia los nudillos; se prolonga en la dirección muñeca→índice.
+    var punta = function (s) {
+      var w = P(15 + s), ix = P(19 + s);
+      if (ix.v < 0.3) return w;
+      if (w.v < 0.3) return ix;
+      return { x: ix.x + 0.75 * (ix.x - w.x), y: ix.y + 0.75 * (ix.y - w.y), v: Math.min(ix.v, w.v) };
+    };
+    var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos, punta: punta });
     if (r.ok === false) return r;
     r.ok = true; r.vis = visMin; r.sd = T.sd; r.gauge = T.gauge;
     // Giro del cuerpo respecto a la cámara: en un perfil perfecto los hombros se superponen (≈0); de frente, su separación es ≈0,8 del torso.
@@ -620,14 +633,15 @@ window.FlexiMedir = (function () {
         // ¿terminamos?
         if (R.mejor) {
           var desde = t - R.mejor.t;
-          if ((R.movimiento && desde >= 2500) || desde >= 6000) return terminar("auto");
+          // postura correcta y estable (sin mejorar) durante 1,6 s tras moverte, o 3,5 s si ya estabas en la postura: se para sola
+          if (desde >= (R.movimiento ? 1600 : 3500)) return terminar("auto");
         }
       }
       if (seg >= 25) terminar("tiempo");
     }
     function terminar(motivo) {
       if (fase !== "graba") return;
-      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true; hablar(motivo === "tiempo" ? "Tiempo. Calculando el resultado." : "Listo. Calculando el resultado.");
+      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true; hablar(motivo === "tiempo" ? "Tiempo. Calculando el resultado." : (motivo === "auto" ? "Postura correcta, ya lo tengo. Calculando el resultado." : "Listo. Calculando el resultado."));
       var ven = R.mejor ? R.mejor.ven : R.anillo.slice(-8);
       if (!ven.length) { parar(); hablar("No he podido medir. Repite."); return error(R.ultimoMotivo || "No he conseguido medirte. Colócate de forma que se te vea el cuerpo y repite."); }
       var u = ven[Math.floor((ven.length - 1) / 2)].f;
@@ -713,6 +727,11 @@ window.FlexiMedir = (function () {
     c.lineWidth = s; c.strokeStyle = "rgba(14,124,134,.95)"; c.fillStyle = "#ffb627";
     UNIONES.forEach(function (a) { if (pts[a[0]] && pts[a[1]]) { c.beginPath(); c.moveTo(pts[a[0]].x, pts[a[0]].y); c.lineTo(pts[a[1]].x, pts[a[1]].y); c.stroke(); } });
     Object.keys(pts).forEach(function (k) { c.beginPath(); c.arc(pts[k].x, pts[k].y, s * 1.6, 0, 7); c.fill(); });
+    if (r.refs && r.refs.length === 2) {             // los dos puntos entre los que se ha medido, unidos por una línea
+      c.save(); c.setLineDash([s * 2, s * 1.4]); c.strokeStyle = "#fff"; c.lineWidth = s * 0.8;
+      c.beginPath(); c.moveTo(r.refs[0].x, r.refs[0].y); c.lineTo(r.refs[1].x, r.refs[1].y); c.stroke(); c.restore();
+      r.refs.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * 2.3, 0, 7); c.fillStyle = "#fff"; c.fill(); c.beginPath(); c.arc(p.x, p.y, s * 1.3, 0, 7); c.fillStyle = "#e0342a"; c.fill(); });
+    }
     c.fillStyle = "#ff6b57"; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * .9, 0, 7); c.fill(); }); });
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }

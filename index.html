@@ -2689,21 +2689,26 @@ window.FlexiMedir = (function () {
   var TESTS = {
     rodillas_talones: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición.",
-      req: [[23, 24], [25, 26], [27, 28]], sd: 0.06,
-      gauge: { min: 0, max: 1.4, cortes: [0.55, 0.9], mejorAlto: false, textos: ["Sobre los talones", "Cerca", "Lejos"] },
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil. Ponte de rodillas con los empeines apoyados y siéntate sobre los talones, sin apoyar las manos. Mantén la posición. Se mide desde el punto más bajo del glúteo hasta el punto más alto del talón.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 1.5,
+      gauge: { min: 0, max: 25, cortes: [2.5, 9], mejorAlto: false, textos: ["Sobre los talones", "A menos de un puño", "A más de un puño"] },
       ev: function (c) {
         var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), he = c.P(29 + s), to = c.P(31 + s);
         var muslo = dist(hip, kn); if (muslo &lt; c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
-        var talon = he.v &gt;= 0.3 ? he : an, r = dist(hip, talon) / muslo, cm = r * K.muslo * c.H, flex = ang(hip, kn, an);
-        return { puntos: r &lt;= 0.55 ? 3 : (r &lt;= 0.9 ? 2 : 1), valor: r, texto: F1(cm) + " cm de glúteo a talón", postura: flex &lt;= 90,
-          extras: [["Glúteo–talón", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Tobillo (empeine)", Math.round(ang(kn, an, to)) + "°"]] };
+        var cmPx = K.muslo * c.H / muslo, flex = ang(hip, kn, an), atras = -sgn(kn.x - hip.x);
+        // Las referencias no son los centros de las articulaciones: el punto del glúteo es el más bajo (≈ 24 % del muslo por debajo
+        // de la cadera, algo hacia atrás) y el del talón es el más alto (≈ 6 % del muslo por encima del punto del talón).
+        var glu = { x: hip.x + atras * 0.10 * muslo, y: hip.y + 0.24 * muslo }, base = he.v &gt;= 0.3 ? he : an, tal = { x: base.x, y: base.y - 0.06 * muslo };
+        var cm = Math.max(0, dist(glu, tal) * cmPx);
+        return { puntos: cm &lt;= 2.5 ? 3 : (cm &lt;= 9 ? 2 : 1), valor: cm, texto: cm &lt;= 2.5 ? "glúteos sobre los talones" : F1(cm) + " cm del glúteo al talón",
+          postura: flex &lt;= 110, refs: [glu, tal],
+          extras: [["Glúteo (punto más bajo) – talón (punto más alto)", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Tobillo (empeine)", Math.round(ang(kn, an, to)) + "°"]] };
       }
     },
     lunge: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén la mejor posición unos segundos.",
-      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, con los pies a 10 cm de una pared. Lleva la rodilla hacia la pared sin levantar el talón. Mantén la mejor posición unos segundos. Se mide desde la punta del pie hasta el punto más adelantado de la rodilla.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 1.0,
       gauge: { min: -5, max: 18, cortes: [4, 10], mejorAlto: true, textos: ["Lejos", "Me aproximo", "Toco la pared"] },
       ev: function (c) {
         var mejor = null;
@@ -2711,40 +2716,40 @@ window.FlexiMedir = (function () {
           var kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
           if (kn.v &lt; 0.3 || an.v &lt; 0.3 || to.v &lt; 0.3) return;
           var dir = sgn(to.x - an.x), sh = dist(kn, an); if (sh &lt; c.alto * 0.04) return;
-          var cmPx = K.tibia * c.H / sh, adv = (kn.x - to.x) * dir * cmPx;
+          var cmPx = K.tibia * c.H / sh, adv = (kn.x - to.x) * dir * cmPx + 5.5;   // +5,5 cm: de la articulación al punto más adelantado de la rodilla (rótula)
           if (!mejor || adv &gt; mejor.adv) mejor = { s: s, adv: adv, kn: kn, an: an, to: to, dir: dir, cmPx: cmPx };
         });
         if (!mejor) return { ok: false, motivo: "No veo bien tu pierna y tu pie. Colócate de perfil y que se vea el pie entero." };
         var he = c.P(29 + mejor.s), pie = dist(he, mejor.to) || 1, talonArriba = he.v &gt;= 0.3 &amp;&amp; (mejor.to.y - he.y) / pie &gt; 0.25;
         var tibia = Math.atan2((mejor.kn.x - mejor.an.x) * mejor.dir, mejor.an.y - mejor.kn.y) * 180 / Math.PI;
-        return { puntos: mejor.adv &gt;= 10 ? 3 : (mejor.adv &gt;= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + " cm de rodilla pasada los dedos",
+        return { puntos: mejor.adv &gt;= 10 ? 3 : (mejor.adv &gt;= 4 ? 2 : 1), valor: mejor.adv, texto: F1(mejor.adv) + " cm de rodilla pasada los dedos", refs: [{ x: mejor.kn.x + mejor.dir * 5.5 / mejor.cmPx, y: mejor.kn.y }, mejor.to],
           postura: !talonArriba,
-          extras: [["Rodilla pasa los dedos", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado" : "apoyado"]] };
+          extras: [["Rótula – punta del pie", F1(mejor.adv) + " cm"], ["Inclinación de la tibia", Math.round(tibia) + "°"], ["Talón", talonArriba ? "levantado" : "apoyado"]] };
       }
     },
     sit_reach: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la mejor posición unos segundos.",
+      pasos: "Apoya el móvil a unos 2 m, en horizontal, y colócate de perfil. Siéntate con las piernas extendidas y llega con las manos hacia la punta de los pies. Mantén la mejor posición unos segundos. Se mide desde la punta de tus dedos hasta la punta de tus pies.",
       req: [[11, 12], [23, 24], [25, 26], [27, 28]], sd: 0.08,
       gauge: { min: 0, max: 1.2, cortes: [0.2, 0.95], mejorAlto: true, textos: ["No paso rodillas", "Entre rodillas y pies", "Toco los pies"] },
       ev: function (c) {
         var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s), to = c.P(31 + s);
         var largo = dist(hip, an); if (largo &lt; c.alto * 0.08) return { ok: false, motivo: "Estás demasiado lejos o no veo tus piernas enteras." };
         var dir = sgn(to.x - kn.x), den = (to.x - kn.x) * dir || 1;
-        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v &gt;= 0.3; });
+        var manos = [c.punta(0), c.punta(1)].filter(function (p) { return p.v &gt;= 0.3; });      // punta de los dedos
         if (!manos.length) return { ok: false, motivo: "No veo tus manos. Que se vean durante todo el movimiento." };
         var m = manos.reduce(function (a, b) { return (b.x * dir &gt; a.x * dir) ? b : a; });
         var t = (m.x - kn.x) * dir / den, cmPx = K.pierna * c.H / largo, hastaPies = (m.x - to.x) * dir * cmPx, flex = ang(hip, kn, an);
         return { puntos: t &gt;= 0.95 ? 3 : (t &gt;= 0.2 ? 2 : 1), valor: t, texto: (hastaPies &gt;= 0 ? "pasas los pies " : "faltan ") + F1(Math.abs(hastaPies)) + " cm",
-          postura: flex &gt;= 150,
+          postura: flex &gt;= 150, refs: [m, to],
           extras: [[hastaPies &gt;= 0 ? "Pasas la punta de los pies" : "Hasta la punta de los pies", F1(Math.abs(hastaPies)) + " cm"], ["Extensión de rodilla", Math.round(flex) + "°"]] };
       }
     },
     ely: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén la mejor posición unos segundos.",
-      req: [[23, 24], [25, 26], [27, 28]], sd: 0.08,
-      gauge: { min: 0, max: 1.6, cortes: [0.6, 1.0], mejorAlto: false, textos: ["Toco el glúteo", "Cerca", "No llego"] },
+      pasos: "Apoya el móvil a unos 2 m, en horizontal, y túmbate boca abajo de perfil. Con las piernas extendidas, dobla una rodilla y lleva el talón hacia el glúteo, ayudándote con los brazos. Mantén la mejor posición unos segundos. Se mide desde el talón hasta la superficie del glúteo.",
+      req: [[23, 24], [25, 26], [27, 28]], sd: 2.5,
+      gauge: { min: 0, max: 45, cortes: [3, 12], mejorAlto: false, textos: ["Toco el glúteo", "Cerca", "No llego"] },
       ev: function (c) {
         var pierna = function (s) { return { hip: c.P(23 + s), kn: c.P(25 + s), an: c.P(27 + s), he: c.P(29 + s) }; };
         var a = pierna(0), b = pierna(1), ok = function (l) { return l.hip.v &gt;= 0.3 &amp;&amp; l.kn.v &gt;= 0.3 &amp;&amp; l.an.v &gt;= 0.3; };
@@ -2752,12 +2757,13 @@ window.FlexiMedir = (function () {
         if (!cand.length) return { ok: false, motivo: "No veo bien tus piernas. Colócate de perfil y que se vean enteras." };
         var f = cand.reduce(function (x, y) { return ang(y.hip, y.kn, y.an) &lt; ang(x.hip, x.kn, x.an) ? y : x; }), e = f === a ? b : a;
         var muslo = dist(f.hip, f.kn); if (muslo &lt; c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
-        var talon = f.he.v &gt;= 0.3 ? f.he : f.an, r = dist(f.hip, talon) / muslo, flex = ang(f.hip, f.kn, f.an);
+        var flex = ang(f.hip, f.kn, f.an), cmPx = K.muslo * c.H / muslo, base = f.he.v &gt;= 0.3 ? f.he : f.an;
+        // Referencia del glúteo: su superficie (≈ 18 % del muslo por encima del centro de la cadera, tumbado boca abajo); la del talón, el propio talón.
+        var glu = { x: f.hip.x, y: f.hip.y - 0.18 * muslo }, cm = Math.max(0, dist(glu, base) * cmPx);
         var apoyo = e.kn.v &gt;= 0.3 ? e.kn : f.kn, elevada = (apoyo.y - f.hip.y) / muslo &gt; 0.4;
-        var cm = r * K.muslo * c.H;
-        return { puntos: r &lt;= 0.6 ? (elevada ? 2 : 3) : 1, valor: r, texto: F1(cm) + " cm de talón a glúteo" + (elevada ? ", cadera levantada" : ""),
-          postura: flex &lt; 130,
-          extras: [["Talón–glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada" : "apoyada"]] };
+        return { puntos: cm &lt;= 3 ? (elevada ? 2 : 3) : (cm &lt;= 12 ? 2 : 1), valor: cm, texto: F1(cm) + " cm de talón a glúteo" + (elevada ? ", cadera levantada" : ""),
+          postura: flex &lt; 130, refs: [glu, base],
+          extras: [["Talón–superficie del glúteo", F1(cm) + " cm"], ["Flexión de rodilla", Math.round(flex) + "°"], ["Cadera", elevada ? "levantada" : "apoyada"]] };
       }
     },
     thomas: {
@@ -2778,19 +2784,19 @@ window.FlexiMedir = (function () {
     },
     flexion_pie: {
       perfil: true,
-      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén la posición más baja unos segundos.",
+      pasos: "Apoya el móvil a unos 2 m y colócate de perfil, de pie. Con las manos por la parte de atrás de las piernas, baja las manos todo lo que puedas arqueando la espalda. Mantén la posición más baja unos segundos. Se mide con la punta de tus dedos respecto a la rodilla.",
       req: [[23, 24], [25, 26], [27, 28]], sd: 0.12,
       gauge: { min: -0.8, max: 1.0, cortes: [-0.15, 0.15], mejorAlto: true, textos: ["Sobre rodillas", "En rodillas", "Bajo rodillas"] },
       ev: function (c) {
         var s = c.lado([23, 25, 27]), hip = c.P(23 + s), kn = c.P(25 + s), an = c.P(27 + s);
         var sh = dist(kn, an); if (sh &lt; c.alto * 0.04) return { ok: false, motivo: "Estás demasiado lejos. Acércate un poco al móvil." };
-        var manos = [15, 16, 19, 20].map(function (i) { return c.P(i); }).filter(function (p) { return p.v &gt;= 0.3; });
+        var manos = [c.punta(0), c.punta(1)].filter(function (p) { return p.v &gt;= 0.3; });      // punta de los dedos
         if (!manos.length) return { ok: false, motivo: "No veo tus manos. Que se vean durante todo el movimiento." };
         var m = manos.reduce(function (a, b) { return b.y &gt; a.y ? b : a; });
         var t = (m.y - kn.y) / (an.y - kn.y), cm = (m.y - kn.y) * (K.tibia * c.H / sh), recta = ang(hip, kn, an);
         return { puntos: t &gt;= 0.15 ? 3 : (t &gt;= -0.15 ? 2 : 1), valor: t, texto: (cm &gt;= 0 ? "manos " + F1(cm) + " cm bajo la rodilla" : "manos " + F1(-cm) + " cm sobre la rodilla"),
-          postura: recta &gt;= 160,
-          extras: [["Manos respecto a la rodilla", (cm &gt;= 0 ? "+" : "−") + F1(Math.abs(cm)) + " cm"], ["Extensión de rodilla", Math.round(recta) + "°"]] };
+          postura: recta &gt;= 160, refs: [m, kn],
+          extras: [["Dedos respecto a la rodilla", (cm &gt;= 0 ? "+" : "−") + F1(Math.abs(cm)) + " cm"], ["Extensión de rodilla", Math.round(recta) + "°"]] };
       }
     },
     manos_espalda: {
@@ -2809,8 +2815,8 @@ window.FlexiMedir = (function () {
           var up = (pm[0][0].y + pm[0][9].y) &lt;= (pm[1][0].y + pm[1][9].y), pa = up ? pm[0] : pm[1], pb = up ? pm[1] : pm[0];
           cajas = [caja(pa), caja(pb)]; signed = huecoCajas(cajas[0], cajas[1]) * cmPx; fuente = "dedos de ambas manos"; A = pa[0]; B = pb[0];
         } else {
-          var di = c.P(19), dd = c.P(20); A = di.v &gt;= 0.3 ? di : mi; B = dd.v &gt;= 0.3 ? dd : md;
-          signed = dist(A, B) * cmPx - 6; fuente = "el cuerpo (estimado)";
+          var di = c.punta(0), dd = c.punta(1); A = di.v &gt;= 0.3 ? di : mi; B = dd.v &gt;= 0.3 ? dd : md;
+          signed = dist(A, B) * cmPx; fuente = "el cuerpo (estimado)";
         }
         var altoA = A.y &lt; B.y, arriba = altoA ? A : B, codoI = ang(hi, ei, mi), codoD = ang(hd, ed, md);
         return { puntos: signed &lt;= -1.5 ? 3 : (signed &lt;= 2.5 ? 2 : 1), valor: signed, estimado: !pm,
@@ -2836,7 +2842,14 @@ window.FlexiMedir = (function () {
       var vv = Math.max(P(T.req[g][0]).v, P(T.req[g][1]).v); visMin = Math.min(visMin, vv);
       if (vv &lt; 0.3) return { ok: false, motivo: "No veo todo lo necesario (" + ["hombros", "caderas", "rodillas", "pies", "manos"][Math.min(g, 4)] + " incluidos). Aléjate un poco, colócate en el encuadre y busca más luz." };
     }
-    var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos });
+    // Punta de los dedos: el punto «índice» de la pose cae hacia los nudillos; se prolonga en la dirección muñeca→índice.
+    var punta = function (s) {
+      var w = P(15 + s), ix = P(19 + s);
+      if (ix.v &lt; 0.3) return w;
+      if (w.v &lt; 0.3) return ix;
+      return { x: ix.x + 0.75 * (ix.x - w.x), y: ix.y + 0.75 * (ix.y - w.y), v: Math.min(ix.v, w.v) };
+    };
+    var r = T.ev({ P: P, lado: lado, alto: alto, ancho: ancho, H: alturaCm, datos: datos, punta: punta });
     if (r.ok === false) return r;
     r.ok = true; r.vis = visMin; r.sd = T.sd; r.gauge = T.gauge;
     // Giro del cuerpo respecto a la cámara: en un perfil perfecto los hombros se superponen (≈0); de frente, su separación es ≈0,8 del torso.
@@ -3231,14 +3244,15 @@ window.FlexiMedir = (function () {
         // ¿terminamos?
         if (R.mejor) {
           var desde = t - R.mejor.t;
-          if ((R.movimiento &amp;&amp; desde &gt;= 2500) || desde &gt;= 6000) return terminar("auto");
+          // postura correcta y estable (sin mejorar) durante 1,6 s tras moverte, o 3,5 s si ya estabas en la postura: se para sola
+          if (desde &gt;= (R.movimiento ? 1600 : 3500)) return terminar("auto");
         }
       }
       if (seg &gt;= 25) terminar("tiempo");
     }
     function terminar(motivo) {
       if (fase !== "graba") return;
-      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true; hablar(motivo === "tiempo" ? "Tiempo. Calculando el resultado." : "Listo. Calculando el resultado.");
+      var R = REC; fase = "fin"; bucle = false; q(".m-rec").hidden = true; hablar(motivo === "tiempo" ? "Tiempo. Calculando el resultado." : (motivo === "auto" ? "Postura correcta, ya lo tengo. Calculando el resultado." : "Listo. Calculando el resultado."));
       var ven = R.mejor ? R.mejor.ven : R.anillo.slice(-8);
       if (!ven.length) { parar(); hablar("No he podido medir. Repite."); return error(R.ultimoMotivo || "No he conseguido medirte. Colócate de forma que se te vea el cuerpo y repite."); }
       var u = ven[Math.floor((ven.length - 1) / 2)].f;
@@ -3324,6 +3338,11 @@ window.FlexiMedir = (function () {
     c.lineWidth = s; c.strokeStyle = "rgba(14,124,134,.95)"; c.fillStyle = "#ffb627";
     UNIONES.forEach(function (a) { if (pts[a[0]] &amp;&amp; pts[a[1]]) { c.beginPath(); c.moveTo(pts[a[0]].x, pts[a[0]].y); c.lineTo(pts[a[1]].x, pts[a[1]].y); c.stroke(); } });
     Object.keys(pts).forEach(function (k) { c.beginPath(); c.arc(pts[k].x, pts[k].y, s * 1.6, 0, 7); c.fill(); });
+    if (r.refs &amp;&amp; r.refs.length === 2) {             // los dos puntos entre los que se ha medido, unidos por una línea
+      c.save(); c.setLineDash([s * 2, s * 1.4]); c.strokeStyle = "#fff"; c.lineWidth = s * 0.8;
+      c.beginPath(); c.moveTo(r.refs[0].x, r.refs[0].y); c.lineTo(r.refs[1].x, r.refs[1].y); c.stroke(); c.restore();
+      r.refs.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * 2.3, 0, 7); c.fillStyle = "#fff"; c.fill(); c.beginPath(); c.arc(p.x, p.y, s * 1.3, 0, 7); c.fillStyle = "#e0342a"; c.fill(); });
+    }
     c.fillStyle = "#ff6b57"; r.manosPts.forEach(function (m) { m.forEach(function (p) { c.beginPath(); c.arc(p.x, p.y, s * .9, 0, 7); c.fill(); }); });
     if (r.cajas) { c.strokeStyle = "#ff6b57"; r.cajas.forEach(function (b) { c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }); }
   }
@@ -3336,7 +3355,7 @@ window.FlexiMedir = (function () {
    Es una ayuda orientativa: no sustituye a un profesional. */
 window.FlexiTecnica = (function () {
   var M = window.FlexiMedir.util, dist = M.dist, ang = M.ang;
-  var norm = function (s) { return (s || &quot;&quot;).toLowerCase().normalize(&quot;NFD&quot;).replace(/[̀-ͯ]/g, &quot;&quot;); };
+  var norm = function (s) { return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); };
   var F0 = function (v) { return Math.round(v); };
 
   /* ---------- contexto de un fotograma ---------- */
@@ -3362,7 +3381,10 @@ window.FlexiTecnica = (function () {
     rodillaMax: function (c) { var a = c.pts(0), b = c.pts(1), r = []; if (ok(a.hip, a.kn, a.an)) r.push(ang(a.hip, a.kn, a.an)); if (ok(b.hip, b.kn, b.an)) r.push(ang(b.hip, b.kn, b.an)); return r.length ? Math.max.apply(0, r) : null; },
     talonLevantado: function (c) { var p = c.pts(); if (!ok(p.he, p.to)) return null; return (p.to.y - p.he.y) / (dist(p.he, p.to) || 1) * 100; },
     profundidad: function (c) { var p = c.pts(); if (!ok(p.hip, p.kn)) return null; return (p.hip.y - p.kn.y) / (dist(p.hip, p.kn) || 1) * 100; },
-    caderaTalon: function (c) { var p = c.pts(); if (!ok(p.hip, p.kn, p.an)) return null; var t = p.he.v &gt;= 0.3 ? p.he : p.an; return dist(p.hip, t) / (dist(p.hip, p.kn) || 1); },
+    caderaTalon: function (c) {         // del punto más bajo del glúteo al punto más alto del talón, en longitudes de muslo (0 = sentado sobre los talones)
+      var p = c.pts(); if (!ok(p.hip, p.kn, p.an)) return null;
+      var mu = dist(p.hip, p.kn) || 1, atras = -(Math.sign(p.kn.x - p.hip.x) || 1), b = p.he.v &gt;= 0.3 ? p.he : p.an;
+      return dist({ x: p.hip.x + atras * 0.10 * mu, y: p.hip.y + 0.24 * mu }, { x: b.x, y: b.y - 0.06 * mu }) / mu; },
     espalda: function (c) { var p = c.pts(); return ok(p.ear, p.sh, p.hip) ? ang(p.ear, p.sh, p.hip) : null; },
     flexCadera: function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? 180 - ang(p.sh, p.hip, p.kn) : null; },
     codo: function (c) { var p = c.pts(); return ok(p.sh, p.el, p.wr) ? ang(p.sh, p.el, p.wr) : null; },
@@ -3370,7 +3392,9 @@ window.FlexiTecnica = (function () {
     cuello: function (c) { var a = c.P(7), b = c.P(8); return ok(a, b) ? tilt(a, b) : null; },
     troncoLateral: function (c) { var a = mid(c.P(11), c.P(12)), b = mid(c.P(23), c.P(24)); return ok(a, b) ? leanV(a, b) : null; },
     manosHueco: function (c) { var a = c.P(19), b = c.P(20), s = dist(c.P(11), c.P(12)); return ok(a, b) &amp;&amp; s &gt; 0 ? dist(a, b) / s : null; },
-    rodillaAdelante: function (c) { var p = c.pts(); if (!ok(p.kn, p.an, p.to)) return null; var d = Math.sign(p.to.x - p.an.x) || 1; return (p.kn.x - p.to.x) * d / (dist(p.kn, p.an) || 1); },
+    rodillaAdelante: function (c) {     // punto más adelantado de la rodilla (rótula ≈ 5,5 cm por delante del centro) respecto a la punta del pie, en longitudes de tibia
+      var p = c.pts(); if (!ok(p.kn, p.an, p.to)) return null; var d = Math.sign(p.to.x - p.an.x) || 1, ti = dist(p.kn, p.an) || 1;
+      return (p.kn.x - p.to.x) * d / ti + 0.13; },
     tibia: function (c) { var p = c.pts(); if (!ok(p.kn, p.an)) return null; var d = Math.sign(p.to.x - p.an.x) || 1; return Math.atan2((p.kn.x - p.an.x) * d, p.an.y - p.kn.y) * 180 / Math.PI; },
     rodillaAltura: function (c) {        // % del muslo: rodilla más alta que la cadera = positivo
       var r = [0, 1].map(function (s) { var p = c.pts(s); return ok(p.hip, p.kn) ? (p.hip.y - p.kn.y) / (dist(p.hip, p.kn) || 1) * 100 : null; }).filter(function (v) { return v != null; });
@@ -3382,165 +3406,165 @@ window.FlexiTecnica = (function () {
   function ck(id, n, u, ideal, tol, fn, bien, bajo, alto, o) { return Object.assign({ id: id, n: n, u: u, ideal: ideal, tol: tol, fn: fn, bien: bien, bajo: bajo, alto: alto }, o || {}); }
 
   var FAM = {
-    sentadilla: { vista: &quot;de perfil&quot;, consejo: &quot;Piensa en «pecho alto, talones pesados»: la cadera baja entre las rodillas, no hacia atrás.&quot;, din: true,
+    sentadilla: { vista: "de perfil", consejo: "Piensa en «pecho alto, talones pesados»: la cadera baja entre las rodillas, no hacia atrás.", din: true,
       serie: function (c) { return M_.profundidad(c); },
       checks: [
-        ck(&quot;prof&quot;, &quot;Profundidad&quot;, &quot;%&quot;, [-15, 200], 40, M_.profundidad, &quot;Bajas lo suficiente: la cadera llega a la altura de las rodillas o más.&quot;, &quot;Puedes bajar algo más la cadera, hasta donde controles con la espalda recta.&quot;, &quot;&quot;, { modo: &quot;max&quot; }),
-        ck(&quot;talon&quot;, &quot;Talones apoyados&quot;, &quot;%&quot;, [-100, 20], 30, M_.talonLevantado, &quot;Los talones se mantienen apoyados.&quot;, &quot;&quot;, &quot;Se te levantan los talones: separa un poco más los pies o apoya los talones sobre una toalla enrollada.&quot;),
-        ck(&quot;tronco&quot;, &quot;Inclinación del tronco&quot;, &quot;°&quot;, [0, 50], 25, M_.tronco, &quot;El tronco se mantiene bastante erguido.&quot;, &quot;&quot;, &quot;Inclinas mucho el tronco hacia delante: saca el pecho, mira al frente y lleva los codos hacia fuera.&quot;) ] },
-    bisagra: { vista: &quot;de perfil&quot;, consejo: &quot;Empuja la cadera hacia atrás como si cerraras una puerta con ella; las rodillas casi no se doblan.&quot;, din: true,
+        ck("prof", "Profundidad", "%", [-15, 200], 40, M_.profundidad, "Bajas lo suficiente: la cadera llega a la altura de las rodillas o más.", "Puedes bajar algo más la cadera, hasta donde controles con la espalda recta.", "", { modo: "max" }),
+        ck("talon", "Talones apoyados", "%", [-100, 20], 30, M_.talonLevantado, "Los talones se mantienen apoyados.", "", "Se te levantan los talones: separa un poco más los pies o apoya los talones sobre una toalla enrollada."),
+        ck("tronco", "Inclinación del tronco", "°", [0, 50], 25, M_.tronco, "El tronco se mantiene bastante erguido.", "", "Inclinas mucho el tronco hacia delante: saca el pecho, mira al frente y lleva los codos hacia fuera.") ] },
+    bisagra: { vista: "de perfil", consejo: "Empuja la cadera hacia atrás como si cerraras una puerta con ella; las rodillas casi no se doblan.", din: true,
       serie: function (c) { return M_.tronco(c); },
       checks: [
-        ck(&quot;rod&quot;, &quot;Rodillas&quot;, &quot;°&quot;, [145, 180], 30, M_.rodilla, &quot;Las rodillas apenas se flexionan: es una bisagra de cadera.&quot;, &quot;Doblas demasiado las rodillas. Lleva la cadera atrás y deja las rodillas casi estiradas.&quot;, &quot;&quot;),
-        ck(&quot;tronco&quot;, &quot;Inclinación desde la cadera&quot;, &quot;°&quot;, [35, 140], 30, M_.tronco, &quot;Te inclinas bien desde la cadera.&quot;, &quot;Inclínate más desde la cadera, no desde la espalda.&quot;, &quot;&quot;, { modo: &quot;max&quot; }),
-        ck(&quot;esp&quot;, &quot;Espalda larga&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Espalda y cuello alineados.&quot;, &quot;La espalda se redondea: imagina que alargas la cabeza lejos de la cadera.&quot;, &quot;&quot;) ] },
-    zancada: { vista: &quot;de perfil&quot;, consejo: &quot;Cadera al frente, glúteo de atrás apretado y tronco alto: el estiramiento se nota delante de la cadera de la pierna trasera.&quot;,
+        ck("rod", "Rodillas", "°", [145, 180], 30, M_.rodilla, "Las rodillas apenas se flexionan: es una bisagra de cadera.", "Doblas demasiado las rodillas. Lleva la cadera atrás y deja las rodillas casi estiradas.", ""),
+        ck("tronco", "Inclinación desde la cadera", "°", [35, 140], 30, M_.tronco, "Te inclinas bien desde la cadera.", "Inclínate más desde la cadera, no desde la espalda.", "", { modo: "max" }),
+        ck("esp", "Espalda larga", "°", [140, 185], 30, M_.espalda, "Espalda y cuello alineados.", "La espalda se redondea: imagina que alargas la cabeza lejos de la cadera.", "") ] },
+    zancada: { vista: "de perfil", consejo: "Cadera al frente, glúteo de atrás apretado y tronco alto: el estiramiento se nota delante de la cadera de la pierna trasera.",
       checks: [
-        ck(&quot;rodDel&quot;, &quot;Rodilla delantera&quot;, &quot;°&quot;, [80, 115], 25, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) &amp;&amp; ok(b.kn)) ? (a.kn.y &lt; b.kn.y ? a : b) : null; return f &amp;&amp; ok(f.hip, f.kn, f.an) ? ang(f.hip, f.kn, f.an) : null; }, &quot;La rodilla delantera está en un ángulo seguro (≈90°).&quot;, &quot;La rodilla delantera está muy flexionada: da un paso algo más largo.&quot;, &quot;La rodilla delantera está muy estirada: baja un poco más la pelvis.&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 20], 20, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;Inclinas el tronco hacia delante: sube el pecho y aprieta el glúteo de atrás.&quot;),
-        ck(&quot;adel&quot;, &quot;Rodilla sobre el pie&quot;, &quot;&quot;, [-0.5, 0.35], 0.3, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) &amp;&amp; ok(b.kn)) ? (a.kn.y &lt; b.kn.y ? 0 : 1) : null; if (f == null) return null; return M_.rodillaAdelante({ pts: function () { return c.pts(f); } }); }, &quot;La rodilla delantera queda sobre el pie.&quot;, &quot;&quot;, &quot;La rodilla pasa mucho los dedos del pie: da un paso más largo.&quot;) ] },
-    gemelo: { vista: &quot;de perfil&quot;, consejo: &quot;Talón pegado al suelo y pierna de atrás estirada: la tensión se nota en la pantorrilla, sin rebotes.&quot;,
+        ck("rodDel", "Rodilla delantera", "°", [80, 115], 25, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) &amp;&amp; ok(b.kn)) ? (a.kn.y &lt; b.kn.y ? a : b) : null; return f &amp;&amp; ok(f.hip, f.kn, f.an) ? ang(f.hip, f.kn, f.an) : null; }, "La rodilla delantera está en un ángulo seguro (≈90°).", "La rodilla delantera está muy flexionada: da un paso algo más largo.", "La rodilla delantera está muy estirada: baja un poco más la pelvis."),
+        ck("tronco", "Tronco erguido", "°", [0, 20], 20, M_.tronco, "Mantienes el tronco erguido.", "", "Inclinas el tronco hacia delante: sube el pecho y aprieta el glúteo de atrás."),
+        ck("adel", "Rodilla sobre el pie", "", [-0.4, 0.5], 0.3, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn) &amp;&amp; ok(b.kn)) ? (a.kn.y &lt; b.kn.y ? 0 : 1) : null; if (f == null) return null; return M_.rodillaAdelante({ pts: function () { return c.pts(f); } }); }, "La rodilla delantera queda sobre el pie.", "", "La rodilla pasa mucho los dedos del pie: da un paso más largo.") ] },
+    gemelo: { vista: "de perfil", consejo: "Talón pegado al suelo y pierna de atrás estirada: la tensión se nota en la pantorrilla, sin rebotes.",
       checks: [
-        ck(&quot;talon&quot;, &quot;Talón apoyado&quot;, &quot;%&quot;, [-100, 15], 25, M_.talonLevantado, &quot;El talón de atrás está apoyado.&quot;, &quot;&quot;, &quot;Se te levanta el talón: acorta el paso o inclínate menos hacia la pared.&quot;),
-        ck(&quot;rod&quot;, &quot;Rodilla de atrás extendida&quot;, &quot;°&quot;, [160, 185], 20, M_.rodillaMax, &quot;La pierna de atrás está estirada.&quot;, &quot;La rodilla de atrás está doblada: estírala para estirar el gemelo.&quot;, &quot;&quot;) ] },
-    soleo: { vista: &quot;de perfil&quot;, consejo: &quot;Rodilla de atrás flexionada y talón en el suelo: lleva la rodilla hacia delante sin levantar el talón.&quot;,
+        ck("talon", "Talón apoyado", "%", [-100, 15], 25, M_.talonLevantado, "El talón de atrás está apoyado.", "", "Se te levanta el talón: acorta el paso o inclínate menos hacia la pared."),
+        ck("rod", "Rodilla de atrás extendida", "°", [160, 185], 20, M_.rodillaMax, "La pierna de atrás está estirada.", "La rodilla de atrás está doblada: estírala para estirar el gemelo.", "") ] },
+    soleo: { vista: "de perfil", consejo: "Rodilla de atrás flexionada y talón en el suelo: lleva la rodilla hacia delante sin levantar el talón.",
       checks: [
-        ck(&quot;talon&quot;, &quot;Talón apoyado&quot;, &quot;%&quot;, [-100, 15], 25, M_.talonLevantado, &quot;El talón de atrás está apoyado.&quot;, &quot;&quot;, &quot;Se te levanta el talón: mantenlo pegado al suelo.&quot;),
-        ck(&quot;rod&quot;, &quot;Rodilla de atrás flexionada&quot;, &quot;°&quot;, [105, 160], 25, M_.rodillaMin, &quot;La rodilla de atrás está flexionada, como pide el ejercicio.&quot;, &quot;Flexiona más la rodilla de atrás para estirar el sóleo.&quot;, &quot;Doblas demasiado la rodilla: con una flexión suave basta.&quot;) ] },
-    rodpared: { vista: &quot;de perfil&quot;, consejo: &quot;Rodilla alineada con el segundo dedo del pie y talón siempre apoyado; mantén 2 s al final.&quot;, din: true,
+        ck("talon", "Talón apoyado", "%", [-100, 15], 25, M_.talonLevantado, "El talón de atrás está apoyado.", "", "Se te levanta el talón: mantenlo pegado al suelo."),
+        ck("rod", "Rodilla de atrás flexionada", "°", [105, 160], 25, M_.rodillaMin, "La rodilla de atrás está flexionada, como pide el ejercicio.", "Flexiona más la rodilla de atrás para estirar el sóleo.", "Doblas demasiado la rodilla: con una flexión suave basta.") ] },
+    rodpared: { vista: "de perfil", consejo: "Rodilla alineada con el segundo dedo del pie y talón siempre apoyado; mantén 2 s al final.", din: true,
       serie: function (c) { return M_.tibia(c); },
       checks: [
-        ck(&quot;talon&quot;, &quot;Talón apoyado&quot;, &quot;%&quot;, [-100, 15], 25, M_.talonLevantado, &quot;El talón se queda en el suelo.&quot;, &quot;&quot;, &quot;Se te levanta el talón: aleja el pie de la pared unos centímetros.&quot;),
-        ck(&quot;tibia&quot;, &quot;Inclinación de la tibia&quot;, &quot;°&quot;, [30, 80], 20, M_.tibia, &quot;Buen avance de la rodilla sobre el pie.&quot;, &quot;Lleva la rodilla algo más hacia la pared (sin levantar el talón).&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
-    isquio_supino: { vista: &quot;de perfil&quot;, consejo: &quot;Pierna recta y pelvis quieta: sube solo hasta donde notes tensión, sin doblar la rodilla.&quot;,
+        ck("talon", "Talón apoyado", "%", [-100, 15], 25, M_.talonLevantado, "El talón se queda en el suelo.", "", "Se te levanta el talón: aleja el pie de la pared unos centímetros."),
+        ck("tibia", "Inclinación de la tibia", "°", [30, 80], 20, M_.tibia, "Buen avance de la rodilla sobre el pie.", "Lleva la rodilla algo más hacia la pared (sin levantar el talón).", "", { modo: "max" }) ] },
+    isquio_supino: { vista: "de perfil", consejo: "Pierna recta y pelvis quieta: sube solo hasta donde notes tensión, sin doblar la rodilla.",
       checks: [
-        ck(&quot;rod&quot;, &quot;Rodilla de la pierna elevada&quot;, &quot;°&quot;, [160, 185], 20, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn, p.an)) r.push({ cad: ang(p.sh, p.hip, p.kn), rod: ang(p.hip, p.kn, p.an) }); }); if (!r.length) return null; r.sort(function (x, y) { return x.cad - y.cad; }); return r[0].rod; }, &quot;La pierna elevada está recta.&quot;, &quot;Estás doblando la rodilla: estira la pierna aunque suba menos.&quot;, &quot;&quot;),
-        ck(&quot;rango&quot;, &quot;Elevación de la pierna&quot;, &quot;°&quot;, [60, 140], 30, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn)) r.push(180 - ang(p.sh, p.hip, p.kn)); }); return r.length ? Math.max.apply(0, r) : null; }, &quot;Buen rango de elevación.&quot;, &quot;Puedes elevar algo más la pierna sin doblar la rodilla ni despegar la pelvis.&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
-    sentado_flex: { vista: &quot;de perfil&quot;, consejo: &quot;Dobla desde la cadera con el pecho largo: es mejor llegar menos con la espalda recta que más con ella redondeada.&quot;,
+        ck("rod", "Rodilla de la pierna elevada", "°", [160, 185], 20, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn, p.an)) r.push({ cad: ang(p.sh, p.hip, p.kn), rod: ang(p.hip, p.kn, p.an) }); }); if (!r.length) return null; r.sort(function (x, y) { return x.cad - y.cad; }); return r[0].rod; }, "La pierna elevada está recta.", "Estás doblando la rodilla: estira la pierna aunque suba menos.", ""),
+        ck("rango", "Elevación de la pierna", "°", [60, 140], 30, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn)) r.push(180 - ang(p.sh, p.hip, p.kn)); }); return r.length ? Math.max.apply(0, r) : null; }, "Buen rango de elevación.", "Puedes elevar algo más la pierna sin doblar la rodilla ni despegar la pelvis.", "", { modo: "max" }) ] },
+    sentado_flex: { vista: "de perfil", consejo: "Dobla desde la cadera con el pecho largo: es mejor llegar menos con la espalda recta que más con ella redondeada.",
       checks: [
-        ck(&quot;rod&quot;, &quot;Pierna extendida&quot;, &quot;°&quot;, [155, 185], 25, M_.rodillaMax, &quot;La pierna está extendida.&quot;, &quot;Estira más la rodilla; apóyate en una toalla bajo ella si hace falta.&quot;, &quot;&quot;),
-        ck(&quot;esp&quot;, &quot;Espalda larga&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Mantienes la espalda larga.&quot;, &quot;La espalda se redondea: sube el pecho y dobla desde la cadera.&quot;, &quot;&quot;),
-        ck(&quot;flex&quot;, &quot;Inclinación desde la cadera&quot;, &quot;°&quot;, [20, 120], 25, M_.flexCadera, &quot;Te inclinas desde la cadera.&quot;, &quot;Inclínate un poco más hacia delante desde la cadera.&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
-    mariposa: { vista: &quot;de perfil&quot;, consejo: &quot;Siéntate sobre un cojín si las rodillas quedan altas, y alarga la espalda antes de inclinarte.&quot;,
+        ck("rod", "Pierna extendida", "°", [155, 185], 25, M_.rodillaMax, "La pierna está extendida.", "Estira más la rodilla; apóyate en una toalla bajo ella si hace falta.", ""),
+        ck("esp", "Espalda larga", "°", [140, 185], 30, M_.espalda, "Mantienes la espalda larga.", "La espalda se redondea: sube el pecho y dobla desde la cadera.", ""),
+        ck("flex", "Inclinación desde la cadera", "°", [20, 120], 25, M_.flexCadera, "Te inclinas desde la cadera.", "Inclínate un poco más hacia delante desde la cadera.", "", { modo: "max" }) ] },
+    mariposa: { vista: "de perfil", consejo: "Siéntate sobre un cojín si las rodillas quedan altas, y alarga la espalda antes de inclinarte.",
       checks: [
-        ck(&quot;esp&quot;, &quot;Espalda larga&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Mantienes la espalda larga.&quot;, &quot;La espalda se redondea: siéntate sobre un cojín y sube el pecho.&quot;, &quot;&quot;),
-        ck(&quot;flex&quot;, &quot;Inclinación desde la cadera&quot;, &quot;°&quot;, [10, 120], 25, M_.flexCadera, &quot;Te inclinas desde la cadera.&quot;, &quot;Inclínate un poco más hacia los pies, sin redondear.&quot;, &quot;&quot;, { modo: &quot;max&quot; }) ] },
-    figura4: { vista: &quot;de perfil&quot;, consejo: &quot;Mantén la cabeza y los hombros apoyados y abraza la pierna de abajo sin tirar del cuello.&quot;,
+        ck("esp", "Espalda larga", "°", [140, 185], 30, M_.espalda, "Mantienes la espalda larga.", "La espalda se redondea: siéntate sobre un cojín y sube el pecho.", ""),
+        ck("flex", "Inclinación desde la cadera", "°", [10, 120], 25, M_.flexCadera, "Te inclinas desde la cadera.", "Inclínate un poco más hacia los pies, sin redondear.", "", { modo: "max" }) ] },
+    figura4: { vista: "de perfil", consejo: "Mantén la cabeza y los hombros apoyados y abraza la pierna de abajo sin tirar del cuello.",
       checks: [
-        ck(&quot;cruce&quot;, &quot;Pierna cruzada&quot;, &quot;&quot;, [0, 0.7], 0.5, function (c) { var a = c.pts(0), b = c.pts(1); if (!ok(a.hip, a.kn, a.an, b.kn, b.an)) return null; var t = dist(a.hip, a.kn) || 1; return Math.min(dist(a.an, b.kn), dist(b.an, a.kn)) / t; }, &quot;El tobillo queda sobre la rodilla contraria.&quot;, &quot;&quot;, &quot;Cruza el tobillo sobre el muslo, cerca de la rodilla contraria.&quot;),
-        ck(&quot;flex&quot;, &quot;Rodilla de apoyo hacia el pecho&quot;, &quot;°&quot;, [40, 140], 30, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn)) r.push(180 - ang(p.sh, p.hip, p.kn)); }); return r.length ? Math.max.apply(0, r) : null; }, &quot;Llevas la pierna de apoyo hacia el pecho.&quot;, &quot;Acerca más el muslo de abajo hacia el pecho para notar el glúteo.&quot;, &quot;&quot;) ] },
-    cuadrupedia: { vista: &quot;de perfil&quot;, consejo: &quot;Manos bajo los hombros, rodillas bajo la cadera, y mueve la columna despacio, vértebra a vértebra.&quot;, din: true,
+        ck("cruce", "Pierna cruzada", "", [0, 0.7], 0.5, function (c) { var a = c.pts(0), b = c.pts(1); if (!ok(a.hip, a.kn, a.an, b.kn, b.an)) return null; var t = dist(a.hip, a.kn) || 1; return Math.min(dist(a.an, b.kn), dist(b.an, a.kn)) / t; }, "El tobillo queda sobre la rodilla contraria.", "", "Cruza el tobillo sobre el muslo, cerca de la rodilla contraria."),
+        ck("flex", "Rodilla de apoyo hacia el pecho", "°", [40, 140], 30, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.sh, p.hip, p.kn)) r.push(180 - ang(p.sh, p.hip, p.kn)); }); return r.length ? Math.max.apply(0, r) : null; }, "Llevas la pierna de apoyo hacia el pecho.", "Acerca más el muslo de abajo hacia el pecho para notar el glúteo.", "") ] },
+    cuadrupedia: { vista: "de perfil", consejo: "Manos bajo los hombros, rodillas bajo la cadera, y mueve la columna despacio, vértebra a vértebra.", din: true,
       serie: function (c) { return M_.espalda(c); },
       checks: [
-        ck(&quot;cad&quot;, &quot;Cadera sobre las rodillas&quot;, &quot;&quot;, [0, 0.4], 0.4, function (c) { var p = c.pts(); return ok(p.hip, p.kn) ? Math.abs(p.hip.x - p.kn.x) / (dist(p.hip, p.kn) || 1) : null; }, &quot;La cadera está sobre las rodillas.&quot;, &quot;&quot;, &quot;Coloca la cadera justo encima de las rodillas.&quot;),
-        ck(&quot;man&quot;, &quot;Manos bajo los hombros&quot;, &quot;&quot;, [0, 0.3], 0.3, function (c) { var p = c.pts(), t = torsoLen(c); return ok(p.wr, p.sh) &amp;&amp; t ? Math.abs(p.wr.x - p.sh.x) / t : null; }, &quot;Las manos están bajo los hombros.&quot;, &quot;&quot;, &quot;Coloca las manos justo debajo de los hombros.&quot;) ] },
-    nino: { vista: &quot;de perfil&quot;, consejo: &quot;Respira hacia la espalda baja y las costillas; si no llegas con las caderas a los talones, pon un cojín.&quot;,
+        ck("cad", "Cadera sobre las rodillas", "", [0, 0.4], 0.4, function (c) { var p = c.pts(); return ok(p.hip, p.kn) ? Math.abs(p.hip.x - p.kn.x) / (dist(p.hip, p.kn) || 1) : null; }, "La cadera está sobre las rodillas.", "", "Coloca la cadera justo encima de las rodillas."),
+        ck("man", "Manos bajo los hombros", "", [0, 0.3], 0.3, function (c) { var p = c.pts(), t = torsoLen(c); return ok(p.wr, p.sh) &amp;&amp; t ? Math.abs(p.wr.x - p.sh.x) / t : null; }, "Las manos están bajo los hombros.", "", "Coloca las manos justo debajo de los hombros.") ] },
+    nino: { vista: "de perfil", consejo: "Respira hacia la espalda baja y las costillas; si no llegas con las caderas a los talones, pon un cojín.",
       checks: [
-        ck(&quot;cad&quot;, &quot;Caderas hacia los talones&quot;, &quot;&quot;, [0, 0.9], 0.6, M_.caderaTalon, &quot;Las caderas están cerca de los talones.&quot;, &quot;&quot;, &quot;Lleva las caderas más hacia atrás o usa un cojín entre glúteos y talones.&quot;),
-        ck(&quot;brazos&quot;, &quot;Brazos extendidos&quot;, &quot;°&quot;, [150, 185], 30, M_.codo, &quot;Los brazos están estirados al frente.&quot;, &quot;Estira más los brazos hacia delante.&quot;, &quot;&quot;) ] },
-    seiza: { vista: &quot;de perfil&quot;, consejo: &quot;Si notas molestia en rodillas o tobillos, usa un cojín y vete quitando altura con las semanas.&quot;,
+        ck("cad", "Caderas hacia los talones", "", [0, 0.6], 0.45, M_.caderaTalon, "Las caderas están cerca de los talones.", "", "Lleva las caderas más hacia atrás o usa un cojín entre glúteos y talones."),
+        ck("brazos", "Brazos extendidos", "°", [150, 185], 30, M_.codo, "Los brazos están estirados al frente.", "Estira más los brazos hacia delante.", "") ] },
+    seiza: { vista: "de perfil", consejo: "Si notas molestia en rodillas o tobillos, usa un cojín y vete quitando altura con las semanas.",
       checks: [
-        ck(&quot;cad&quot;, &quot;Sentado sobre los talones&quot;, &quot;&quot;, [0, 0.75], 0.5, M_.caderaTalon, &quot;Estás sentado sobre los talones.&quot;, &quot;&quot;, &quot;Baja un poco más la cadera hacia los talones (o usa un cojín si molesta).&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco&quot;, &quot;°&quot;, [0, 45], 25, M_.tronco, &quot;El tronco está bien colocado.&quot;, &quot;&quot;, &quot;Inclinas mucho el tronco: sube el pecho, o apoya las manos detrás si es la variante con inclinación.&quot;) ] },
-    prono_cuad: { vista: &quot;de perfil&quot;, consejo: &quot;Cadera pegada al suelo y rodillas juntas: lleva el talón al glúteo sin arquear la zona lumbar.&quot;,
+        ck("cad", "Sentado sobre los talones", "", [0, 0.45], 0.35, M_.caderaTalon, "Estás sentado sobre los talones.", "", "Baja un poco más la cadera hacia los talones (o usa un cojín si molesta)."),
+        ck("tronco", "Tronco", "°", [0, 45], 25, M_.tronco, "El tronco está bien colocado.", "", "Inclinas mucho el tronco: sube el pecho, o apoya las manos detrás si es la variante con inclinación.") ] },
+    prono_cuad: { vista: "de perfil", consejo: "Cadera pegada al suelo y rodillas juntas: lleva el talón al glúteo sin arquear la zona lumbar.",
       checks: [
-        ck(&quot;tal&quot;, &quot;Talón hacia el glúteo&quot;, &quot;&quot;, [0, 0.8], 0.6, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.hip, p.kn, p.an)) r.push(dist(p.hip, p.he.v &gt;= 0.3 ? p.he : p.an) / (dist(p.hip, p.kn) || 1)); }); return r.length ? Math.min.apply(0, r) : null; }, &quot;El talón se acerca bien al glúteo.&quot;, &quot;&quot;, &quot;Acerca más el talón al glúteo, ayudándote con la toalla.&quot;),
-        ck(&quot;cad&quot;, &quot;Cadera pegada al suelo&quot;, &quot;%&quot;, [-100, 40], 30, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn, a.hip) &amp;&amp; ok(b.kn, b.hip)) ? (a.kn.y &gt; b.kn.y ? b : a) : null; if (!f) return null; var apoyo = (a === f ? b : a); return (apoyo.kn.y - f.hip.y) / (dist(f.hip, f.kn) || 1) * 100; }, &quot;La cadera se queda pegada al suelo.&quot;, &quot;&quot;, &quot;Se te levanta la cadera: tira menos del pie y aprieta el abdomen.&quot;) ] },
-    esfinge: { vista: &quot;de perfil&quot;, consejo: &quot;Codos bajo los hombros, glúteos relajados y mirada al frente. Sin dolor en la zona lumbar.&quot;,
+        ck("tal", "Talón hacia el glúteo", "", [0, 0.8], 0.6, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.hip, p.kn, p.an)) r.push(dist(p.hip, p.he.v &gt;= 0.3 ? p.he : p.an) / (dist(p.hip, p.kn) || 1)); }); return r.length ? Math.min.apply(0, r) : null; }, "El talón se acerca bien al glúteo.", "", "Acerca más el talón al glúteo, ayudándote con la toalla."),
+        ck("cad", "Cadera pegada al suelo", "%", [-100, 40], 30, function (c) { var a = c.pts(0), b = c.pts(1); var f = (ok(a.kn, a.hip) &amp;&amp; ok(b.kn, b.hip)) ? (a.kn.y &gt; b.kn.y ? b : a) : null; if (!f) return null; var apoyo = (a === f ? b : a); return (apoyo.kn.y - f.hip.y) / (dist(f.hip, f.kn) || 1) * 100; }, "La cadera se queda pegada al suelo.", "", "Se te levanta la cadera: tira menos del pie y aprieta el abdomen.") ] },
+    esfinge: { vista: "de perfil", consejo: "Codos bajo los hombros, glúteos relajados y mirada al frente. Sin dolor en la zona lumbar.",
       checks: [
-        ck(&quot;codos&quot;, &quot;Codos bajo los hombros&quot;, &quot;&quot;, [0, 0.25], 0.3, function (c) { var p = c.pts(), t = torsoLen(c) || dist(p.sh, p.hip); return ok(p.el, p.sh) &amp;&amp; t ? Math.abs(p.el.x - p.sh.x) / t : null; }, &quot;Los codos están bajo los hombros.&quot;, &quot;&quot;, &quot;Coloca los codos justo debajo de los hombros.&quot;),
-        ck(&quot;pecho&quot;, &quot;Altura del pecho&quot;, &quot;°&quot;, [20, 55], 20, function (c) { var p = c.pts(); return ok(p.sh, p.hip) ? tilt(p.hip, p.sh) : null; }, &quot;El pecho está a buena altura.&quot;, &quot;Eleva más el pecho empujando con los antebrazos.&quot;, &quot;Subes demasiado: baja el pecho para no comprimir la zona lumbar.&quot;),
-        ck(&quot;cuello&quot;, &quot;Cuello alineado&quot;, &quot;°&quot;, [140, 185], 30, M_.espalda, &quot;Cuello neutro.&quot;, &quot;&quot;, &quot;&quot;) ] },
-    cuad_pie: { vista: &quot;de perfil&quot;, consejo: &quot;Rodillas juntas y pelvis neutra: lleva el talón al glúteo sin echar el tronco hacia delante.&quot;,
+        ck("codos", "Codos bajo los hombros", "", [0, 0.25], 0.3, function (c) { var p = c.pts(), t = torsoLen(c) || dist(p.sh, p.hip); return ok(p.el, p.sh) &amp;&amp; t ? Math.abs(p.el.x - p.sh.x) / t : null; }, "Los codos están bajo los hombros.", "", "Coloca los codos justo debajo de los hombros."),
+        ck("pecho", "Altura del pecho", "°", [20, 55], 20, function (c) { var p = c.pts(); return ok(p.sh, p.hip) ? tilt(p.hip, p.sh) : null; }, "El pecho está a buena altura.", "Eleva más el pecho empujando con los antebrazos.", "Subes demasiado: baja el pecho para no comprimir la zona lumbar."),
+        ck("cuello", "Cuello alineado", "°", [140, 185], 30, M_.espalda, "Cuello neutro.", "", "") ] },
+    cuad_pie: { vista: "de perfil", consejo: "Rodillas juntas y pelvis neutra: lleva el talón al glúteo sin echar el tronco hacia delante.",
       checks: [
-        ck(&quot;tal&quot;, &quot;Talón al glúteo&quot;, &quot;&quot;, [0, 0.9], 0.6, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.hip, p.kn, p.an)) r.push(dist(p.hip, p.he.v &gt;= 0.3 ? p.he : p.an) / (dist(p.hip, p.kn) || 1)); }); return r.length ? Math.min.apply(0, r) : null; }, &quot;El talón sube bien hacia el glúteo.&quot;, &quot;&quot;, &quot;Sube más el talón hacia el glúteo.&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 12], 15, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;Inclinas el tronco: mantén el pecho alto y la pelvis neutra.&quot;),
-        ck(&quot;apoyo&quot;, &quot;Pierna de apoyo recta&quot;, &quot;°&quot;, [160, 185], 20, M_.rodillaMax, &quot;La pierna de apoyo está estirada.&quot;, &quot;Estira la rodilla de la pierna de apoyo.&quot;, &quot;&quot;) ] },
-    hombro_circ: { vista: &quot;de frente&quot;, consejo: &quot;Brazo recto, puño cerrado y tronco quieto: el círculo sale solo del hombro, con tensión.&quot;, din: true,
+        ck("tal", "Talón al glúteo", "", [0, 0.9], 0.6, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { if (ok(p.hip, p.kn, p.an)) r.push(dist(p.hip, p.he.v &gt;= 0.3 ? p.he : p.an) / (dist(p.hip, p.kn) || 1)); }); return r.length ? Math.min.apply(0, r) : null; }, "El talón sube bien hacia el glúteo.", "", "Sube más el talón hacia el glúteo."),
+        ck("tronco", "Tronco erguido", "°", [0, 12], 15, M_.tronco, "Mantienes el tronco erguido.", "", "Inclinas el tronco: mantén el pecho alto y la pelvis neutra."),
+        ck("apoyo", "Pierna de apoyo recta", "°", [160, 185], 20, M_.rodillaMax, "La pierna de apoyo está estirada.", "Estira la rodilla de la pierna de apoyo.", "") ] },
+    hombro_circ: { vista: "de frente", consejo: "Brazo recto, puño cerrado y tronco quieto: el círculo sale solo del hombro, con tensión.", din: true,
       serie: function (c) { var p = c.pts(); return ok(p.sh, p.wr) ? (p.wr.y - p.sh.y) / (dist(p.sh, p.wr) || 1) : null; },
       checks: [
-        ck(&quot;codo&quot;, &quot;Brazo extendido&quot;, &quot;°&quot;, [160, 185], 25, M_.codo, &quot;El brazo está recto.&quot;, &quot;Mantén el brazo recto, sin doblar el codo.&quot;, &quot;&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco quieto&quot;, &quot;°&quot;, [0, 12], 12, M_.troncoLateral, &quot;El tronco se queda quieto.&quot;, &quot;&quot;, &quot;Inclinas el tronco: mantén las costillas quietas y mueve solo el hombro.&quot;) ] },
-    hombro_cruz: { vista: &quot;de frente&quot;, consejo: &quot;Brazo estirado a través del pecho y hombro bajo, lejos de la oreja.&quot;,
+        ck("codo", "Brazo extendido", "°", [160, 185], 25, M_.codo, "El brazo está recto.", "Mantén el brazo recto, sin doblar el codo.", ""),
+        ck("tronco", "Tronco quieto", "°", [0, 12], 12, M_.troncoLateral, "El tronco se queda quieto.", "", "Inclinas el tronco: mantén las costillas quietas y mueve solo el hombro.") ] },
+    hombro_cruz: { vista: "de frente", consejo: "Brazo estirado a través del pecho y hombro bajo, lejos de la oreja.",
       checks: [
-        ck(&quot;codo&quot;, &quot;Brazo estirado&quot;, &quot;°&quot;, [150, 185], 30, function (c) { var a = M_.codo({ pts: function () { return c.pts(0); } }), b = M_.codo({ pts: function () { return c.pts(1); } }); var r = [a, b].filter(function (v) { return v != null; }); return r.length ? Math.max.apply(0, r) : null; }, &quot;El brazo está estirado.&quot;, &quot;Estira más el brazo que cruzas.&quot;, &quot;&quot;),
-        ck(&quot;hom&quot;, &quot;Hombros nivelados&quot;, &quot;°&quot;, [0, 8], 10, M_.hombros, &quot;Los hombros están nivelados.&quot;, &quot;&quot;, &quot;Un hombro sube: relájalo y mantenlo lejos de la oreja.&quot;) ] },
-    pectoral: { vista: &quot;de perfil&quot;, consejo: &quot;Codo a la altura del hombro, antebrazo apoyado y paso corto hacia delante hasta notar el pecho.&quot;,
+        ck("codo", "Brazo estirado", "°", [150, 185], 30, function (c) { var a = M_.codo({ pts: function () { return c.pts(0); } }), b = M_.codo({ pts: function () { return c.pts(1); } }); var r = [a, b].filter(function (v) { return v != null; }); return r.length ? Math.max.apply(0, r) : null; }, "El brazo está estirado.", "Estira más el brazo que cruzas.", ""),
+        ck("hom", "Hombros nivelados", "°", [0, 8], 10, M_.hombros, "Los hombros están nivelados.", "", "Un hombro sube: relájalo y mantenlo lejos de la oreja.") ] },
+    pectoral: { vista: "de perfil", consejo: "Codo a la altura del hombro, antebrazo apoyado y paso corto hacia delante hasta notar el pecho.",
       checks: [
-        ck(&quot;codo&quot;, &quot;Codo a 90°&quot;, &quot;°&quot;, [70, 110], 25, M_.codo, &quot;El codo está a unos 90°.&quot;, &quot;Flexiona más el codo hasta unos 90°.&quot;, &quot;Abre el codo hasta unos 90°.&quot;),
-        ck(&quot;alt&quot;, &quot;Codo a la altura del hombro&quot;, &quot;&quot;, [0, 0.25], 0.3, function (c) { var p = c.pts(), t = torsoLen(c) || dist(p.sh, p.hip); return ok(p.el, p.sh) &amp;&amp; t ? Math.abs(p.el.y - p.sh.y) / t : null; }, &quot;El codo está a la altura del hombro.&quot;, &quot;&quot;, &quot;Sube o baja el codo hasta la altura del hombro.&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 15], 15, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;No arquees la espalda: aprieta ligeramente el abdomen.&quot;) ] },
-    triceps: { vista: &quot;de frente&quot;, consejo: &quot;Costillas hacia dentro para no arquear la espalda, y presiona el codo con suavidad.&quot;,
+        ck("codo", "Codo a 90°", "°", [70, 110], 25, M_.codo, "El codo está a unos 90°.", "Flexiona más el codo hasta unos 90°.", "Abre el codo hasta unos 90°."),
+        ck("alt", "Codo a la altura del hombro", "", [0, 0.25], 0.3, function (c) { var p = c.pts(), t = torsoLen(c) || dist(p.sh, p.hip); return ok(p.el, p.sh) &amp;&amp; t ? Math.abs(p.el.y - p.sh.y) / t : null; }, "El codo está a la altura del hombro.", "", "Sube o baja el codo hasta la altura del hombro."),
+        ck("tronco", "Tronco erguido", "°", [0, 15], 15, M_.tronco, "Mantienes el tronco erguido.", "", "No arquees la espalda: aprieta ligeramente el abdomen.") ] },
+    triceps: { vista: "de frente", consejo: "Costillas hacia dentro para no arquear la espalda, y presiona el codo con suavidad.",
       checks: [
-        ck(&quot;codo&quot;, &quot;Codo por encima de la cabeza&quot;, &quot;&quot;, [0, 5], 0.4, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { var t = torsoLen(c); if (ok(p.el, p.ear) &amp;&amp; t) r.push((p.ear.y - p.el.y) / t); }); return r.length ? Math.max.apply(0, r) : null; }, &quot;El codo está por encima de la cabeza.&quot;, &quot;Sube más el codo, por encima de la cabeza.&quot;, &quot;&quot;),
-        ck(&quot;hom&quot;, &quot;Hombros nivelados&quot;, &quot;°&quot;, [0, 10], 12, M_.hombros, &quot;Los hombros están nivelados.&quot;, &quot;&quot;, &quot;Evita encoger el hombro.&quot;) ] },
-    sleeper: { vista: &quot;de frente&quot;, consejo: &quot;Presión leve: si notas un pinchazo en el hombro, para.&quot;,
+        ck("codo", "Codo por encima de la cabeza", "", [0, 5], 0.4, function (c) { var a = c.pts(0), b = c.pts(1), r = []; [a, b].forEach(function (p) { var t = torsoLen(c); if (ok(p.el, p.ear) &amp;&amp; t) r.push((p.ear.y - p.el.y) / t); }); return r.length ? Math.max.apply(0, r) : null; }, "El codo está por encima de la cabeza.", "Sube más el codo, por encima de la cabeza.", ""),
+        ck("hom", "Hombros nivelados", "°", [0, 10], 12, M_.hombros, "Los hombros están nivelados.", "", "Evita encoger el hombro.") ] },
+    sleeper: { vista: "de frente", consejo: "Presión leve: si notas un pinchazo en el hombro, para.",
       checks: [
-        ck(&quot;codo&quot;, &quot;Codo a 90°&quot;, &quot;°&quot;, [70, 110], 25, M_.codo, &quot;El codo está a unos 90°.&quot;, &quot;Flexiona el codo hasta unos 90°.&quot;, &quot;Baja el brazo hasta que el codo quede a 90°.&quot;) ] },
-    manos_espalda: { vista: &quot;de espaldas&quot;, consejo: &quot;Mantén la espalda erguida, respira y no tires con fuerza: la toalla ayuda a acercar las manos poco a poco.&quot;,
+        ck("codo", "Codo a 90°", "°", [70, 110], 25, M_.codo, "El codo está a unos 90°.", "Flexiona el codo hasta unos 90°.", "Baja el brazo hasta que el codo quede a 90°.") ] },
+    manos_espalda: { vista: "de espaldas", consejo: "Mantén la espalda erguida, respira y no tires con fuerza: la toalla ayuda a acercar las manos poco a poco.",
       checks: [
-        ck(&quot;man&quot;, &quot;Distancia entre las manos&quot;, &quot;&quot;, [0, 0.35], 0.6, M_.manosHueco, &quot;Las manos están cerca o juntas.&quot;, &quot;&quot;, &quot;Las manos están lejos: usa una toalla y ve acercándolas poco a poco.&quot;),
-        ck(&quot;hom&quot;, &quot;Hombros nivelados&quot;, &quot;°&quot;, [0, 8], 10, M_.hombros, &quot;Los hombros están nivelados.&quot;, &quot;&quot;, &quot;Un hombro se descoloca: relaja los hombros.&quot;),
-        ck(&quot;tronco&quot;, &quot;Espalda erguida&quot;, &quot;°&quot;, [0, 10], 12, M_.troncoLateral, &quot;La espalda está erguida.&quot;, &quot;&quot;, &quot;Te inclinas hacia un lado: mantén la espalda recta.&quot;) ] },
-    deslizamientos: { vista: &quot;de frente&quot;, consejo: &quot;Espalda, glúteos y cabeza apoyados en la pared; sube sin arquear la zona lumbar.&quot;, din: true,
+        ck("man", "Distancia entre las manos", "", [0, 0.35], 0.6, M_.manosHueco, "Las manos están cerca o juntas.", "", "Las manos están lejos: usa una toalla y ve acercándolas poco a poco."),
+        ck("hom", "Hombros nivelados", "°", [0, 8], 10, M_.hombros, "Los hombros están nivelados.", "", "Un hombro se descoloca: relaja los hombros."),
+        ck("tronco", "Espalda erguida", "°", [0, 10], 12, M_.troncoLateral, "La espalda está erguida.", "", "Te inclinas hacia un lado: mantén la espalda recta.") ] },
+    deslizamientos: { vista: "de frente", consejo: "Espalda, glúteos y cabeza apoyados en la pared; sube sin arquear la zona lumbar.", din: true,
       serie: function (c) { var p = c.pts(); return ok(p.wr, p.sh) ? (p.sh.y - p.wr.y) / (torsoLen(c) || 1) : null; },
-      checks: [ck(&quot;tronco&quot;, &quot;Espalda pegada&quot;, &quot;°&quot;, [0, 10], 12, M_.troncoLateral, &quot;La espalda está recta contra la pared.&quot;, &quot;&quot;, &quot;Despegas el cuerpo de la pared: acércate más y baja las costillas.&quot;) ] },
-    cuello_inc: { vista: &quot;de frente&quot;, consejo: &quot;Deja que el peso de la cabeza haga el estiramiento; no tires de ella.&quot;,
+      checks: [ck("tronco", "Espalda pegada", "°", [0, 10], 12, M_.troncoLateral, "La espalda está recta contra la pared.", "", "Despegas el cuerpo de la pared: acércate más y baja las costillas.") ] },
+    cuello_inc: { vista: "de frente", consejo: "Deja que el peso de la cabeza haga el estiramiento; no tires de ella.",
       checks: [
-        ck(&quot;inc&quot;, &quot;Inclinación de la cabeza&quot;, &quot;°&quot;, [15, 50], 20, M_.cuello, &quot;Inclinas bien la cabeza.&quot;, &quot;Inclina algo más la oreja hacia el hombro.&quot;, &quot;Inclinas demasiado: con un poco basta.&quot;),
-        ck(&quot;hom&quot;, &quot;Hombros bajos&quot;, &quot;°&quot;, [0, 6], 8, M_.hombros, &quot;Los hombros están bajos y nivelados.&quot;, &quot;&quot;, &quot;Sube el hombro: mantenlo bajo y relajado.&quot;) ] },
-    cuello_circ: { vista: &quot;de frente&quot;, consejo: &quot;Círculo amplio y lento con la nariz, sin elevar los hombros ni forzar el final.&quot;, din: true,
+        ck("inc", "Inclinación de la cabeza", "°", [15, 50], 20, M_.cuello, "Inclinas bien la cabeza.", "Inclina algo más la oreja hacia el hombro.", "Inclinas demasiado: con un poco basta."),
+        ck("hom", "Hombros bajos", "°", [0, 6], 8, M_.hombros, "Los hombros están bajos y nivelados.", "", "Sube el hombro: mantenlo bajo y relajado.") ] },
+    cuello_circ: { vista: "de frente", consejo: "Círculo amplio y lento con la nariz, sin elevar los hombros ni forzar el final.", din: true,
       serie: function (c) { var n = c.P(0), a = c.P(11), b = c.P(12); return ok(n, a, b) ? (n.x - mid(a, b).x) / (dist(a, b) || 1) : null; },
-      checks: [ck(&quot;hom&quot;, &quot;Hombros quietos&quot;, &quot;°&quot;, [0, 6], 8, M_.hombros, &quot;Los hombros se mantienen quietos.&quot;, &quot;&quot;, &quot;Los hombros suben: relájalos mientras giras el cuello.&quot;)] },
-    rot_sentado: { vista: &quot;de frente&quot;, consejo: &quot;La pelvis queda fija: el giro sale del tronco, un poco más en cada espiración.&quot;, din: true,
+      checks: [ck("hom", "Hombros quietos", "°", [0, 6], 8, M_.hombros, "Los hombros se mantienen quietos.", "", "Los hombros suben: relájalos mientras giras el cuello.")] },
+    rot_sentado: { vista: "de frente", consejo: "La pelvis queda fija: el giro sale del tronco, un poco más en cada espiración.", din: true,
       serie: function (c) { return M_.rotacion(c); },
-      checks: [ck(&quot;rot&quot;, &quot;Giro del tronco&quot;, &quot;&quot;, [0.2, 0.9], 0.4, M_.rotacion, &quot;Giras el tronco con la pelvis fija.&quot;, &quot;&quot;, &quot;Gira un poco más el tronco, sin mover la pelvis.&quot;, { modo: &quot;min&quot; })] },
-    flex_lat: { vista: &quot;de frente&quot;, consejo: &quot;Alarga el brazo hacia arriba y hacia el lado, sin girar el tronco ni inclinarte hacia delante.&quot;,
+      checks: [ck("rot", "Giro del tronco", "", [0.2, 0.9], 0.4, M_.rotacion, "Giras el tronco con la pelvis fija.", "", "Gira un poco más el tronco, sin mover la pelvis.", { modo: "min" })] },
+    flex_lat: { vista: "de frente", consejo: "Alarga el brazo hacia arriba y hacia el lado, sin girar el tronco ni inclinarte hacia delante.",
       checks: [
-        ck(&quot;lat&quot;, &quot;Inclinación lateral&quot;, &quot;°&quot;, [12, 45], 20, M_.troncoLateral, &quot;Inclinas bien el tronco hacia el lado.&quot;, &quot;Inclínate algo más hacia el lado.&quot;, &quot;Te inclinas demasiado: baja con control.&quot;),
-        ck(&quot;rot&quot;, &quot;Sin girar el tronco&quot;, &quot;&quot;, [0.9, 3], 0.4, M_.rotacion, &quot;El tronco no gira.&quot;, &quot;&quot;, &quot;&quot;) ] },
-    puente: { vista: &quot;de perfil&quot;, consejo: &quot;Empuja con los talones, aprieta los glúteos 2 s arriba y baja vértebra a vértebra.&quot;, din: true,
+        ck("lat", "Inclinación lateral", "°", [12, 45], 20, M_.troncoLateral, "Inclinas bien el tronco hacia el lado.", "Inclínate algo más hacia el lado.", "Te inclinas demasiado: baja con control."),
+        ck("rot", "Sin girar el tronco", "", [0.9, 3], 0.4, M_.rotacion, "El tronco no gira.", "", "") ] },
+    puente: { vista: "de perfil", consejo: "Empuja con los talones, aprieta los glúteos 2 s arriba y baja vértebra a vértebra.", din: true,
       serie: function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? ang(p.sh, p.hip, p.kn) : null; },
       checks: [
-        ck(&quot;alin&quot;, &quot;Hombros, cadera y rodillas alineados&quot;, &quot;°&quot;, [160, 185], 30, function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? ang(p.sh, p.hip, p.kn) : null; }, &quot;Hombros, cadera y rodillas quedan alineados.&quot;, &quot;Sube más la cadera hasta alinear hombros, cadera y rodillas.&quot;, &quot;Subes demasiado y arqueas la lumbar: baja un poco y aprieta glúteos y abdomen.&quot;, { modo: &quot;max&quot; }),
-        ck(&quot;rod&quot;, &quot;Rodillas flexionadas&quot;, &quot;°&quot;, [70, 120], 25, M_.rodilla, &quot;Las rodillas están a un ángulo adecuado.&quot;, &quot;Acerca los pies a los glúteos.&quot;, &quot;Acerca los pies a los glúteos: están muy lejos.&quot;) ] },
-    marcha: { vista: &quot;de perfil&quot;, consejo: &quot;Rodillas a la altura de la cadera y braceo amplio; sube el ritmo poco a poco.&quot;, din: true,
+        ck("alin", "Hombros, cadera y rodillas alineados", "°", [160, 185], 30, function (c) { var p = c.pts(); return ok(p.sh, p.hip, p.kn) ? ang(p.sh, p.hip, p.kn) : null; }, "Hombros, cadera y rodillas quedan alineados.", "Sube más la cadera hasta alinear hombros, cadera y rodillas.", "Subes demasiado y arqueas la lumbar: baja un poco y aprieta glúteos y abdomen.", { modo: "max" }),
+        ck("rod", "Rodillas flexionadas", "°", [70, 120], 25, M_.rodilla, "Las rodillas están a un ángulo adecuado.", "Acerca los pies a los glúteos.", "Acerca los pies a los glúteos: están muy lejos.") ] },
+    marcha: { vista: "de perfil", consejo: "Rodillas a la altura de la cadera y braceo amplio; sube el ritmo poco a poco.", din: true,
       serie: function (c) { return M_.rodillaAltura(c); },
       checks: [
-        ck(&quot;alt&quot;, &quot;Altura de la rodilla&quot;, &quot;%&quot;, [-15, 200], 40, M_.rodillaAltura, &quot;Subes las rodillas a la altura de la cadera.&quot;, &quot;Sube más las rodillas, hasta la altura de la cadera.&quot;, &quot;&quot;, { modo: &quot;max&quot; }),
-        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 12], 15, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;No te inclines hacia atrás ni hacia delante: mantén el pecho alto.&quot;) ] },
-    balanceo: { vista: &quot;de perfil&quot;, consejo: &quot;Pelvis estable y tronco erguido; aumenta la amplitud poco a poco, sin llegar al límite.&quot;, din: true,
+        ck("alt", "Altura de la rodilla", "%", [-15, 200], 40, M_.rodillaAltura, "Subes las rodillas a la altura de la cadera.", "Sube más las rodillas, hasta la altura de la cadera.", "", { modo: "max" }),
+        ck("tronco", "Tronco erguido", "°", [0, 12], 15, M_.tronco, "Mantienes el tronco erguido.", "", "No te inclines hacia atrás ni hacia delante: mantén el pecho alto.") ] },
+    balanceo: { vista: "de perfil", consejo: "Pelvis estable y tronco erguido; aumenta la amplitud poco a poco, sin llegar al límite.", din: true,
       serie: function (c) { var a = c.pts(0), b = c.pts(1), r = [a, b].filter(function (p) { return ok(p.hip, p.kn); }).map(function (p) { return Math.atan2(p.kn.x - p.hip.x, p.kn.y - p.hip.y) * 180 / Math.PI; }); return r.length ? r.reduce(function (x, y) { return Math.abs(y) &gt; Math.abs(x) ? y : x; }) : null; },
       checks: [
-        ck(&quot;rod&quot;, &quot;Rodilla extendida&quot;, &quot;°&quot;, [155, 185], 25, M_.rodillaMax, &quot;Mantienes la pierna estirada.&quot;, &quot;Estira la rodilla de la pierna que balanceas.&quot;, &quot;&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco quieto&quot;, &quot;°&quot;, [0, 12], 15, M_.tronco, &quot;El tronco se queda erguido.&quot;, &quot;&quot;, &quot;El tronco se mueve con la pierna: apóyate en la pared y mantén la pelvis estable.&quot;) ] },
-    balanceo_lat: { vista: &quot;de frente&quot;, consejo: &quot;Tronco erguido; cruza por delante del cuerpo y aumenta la amplitud poco a poco.&quot;, din: true,
+        ck("rod", "Rodilla extendida", "°", [155, 185], 25, M_.rodillaMax, "Mantienes la pierna estirada.", "Estira la rodilla de la pierna que balanceas.", ""),
+        ck("tronco", "Tronco quieto", "°", [0, 12], 15, M_.tronco, "El tronco se queda erguido.", "", "El tronco se mueve con la pierna: apóyate en la pared y mantén la pelvis estable.") ] },
+    balanceo_lat: { vista: "de frente", consejo: "Tronco erguido; cruza por delante del cuerpo y aumenta la amplitud poco a poco.", din: true,
       serie: function (c) { var r = [0, 1].map(function (s) { var p = c.pts(s); return ok(p.hip, p.an) ? (p.an.x - p.hip.x) / (dist(p.hip, p.an) || 1) : null; }).filter(function (v) { return v != null; }); return r.length ? r.reduce(function (x, y) { return Math.abs(y) &gt; Math.abs(x) ? y : x; }) : null; },
-      checks: [ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 10], 12, M_.troncoLateral, &quot;El tronco se queda erguido.&quot;, &quot;&quot;, &quot;Te inclinas con la pierna: mantén el tronco recto.&quot;)] },
-    n9090: { vista: &quot;de perfil&quot;, consejo: &quot;Cambia de lado girando las piernas, con el tronco erguido y sin apoyar las manos si puedes.&quot;, din: true,
+      checks: [ck("tronco", "Tronco erguido", "°", [0, 10], 12, M_.troncoLateral, "El tronco se queda erguido.", "", "Te inclinas con la pierna: mantén el tronco recto.")] },
+    n9090: { vista: "de perfil", consejo: "Cambia de lado girando las piernas, con el tronco erguido y sin apoyar las manos si puedes.", din: true,
       serie: function (c) { return M_.rodillaMin(c); },
       checks: [
-        ck(&quot;rod&quot;, &quot;Rodilla a 90°&quot;, &quot;°&quot;, [70, 115], 25, M_.rodillaMin, &quot;La rodilla queda a unos 90°.&quot;, &quot;Flexiona más la rodilla hasta unos 90°.&quot;, &quot;Abre algo más la rodilla hasta unos 90°.&quot;),
-        ck(&quot;tronco&quot;, &quot;Tronco erguido&quot;, &quot;°&quot;, [0, 20], 20, M_.tronco, &quot;Mantienes el tronco erguido.&quot;, &quot;&quot;, &quot;Sube el pecho y mantén el tronco erguido.&quot;) ] },
-    suelo_flex: { vista: &quot;de perfil&quot;, consejo: &quot;Respira lento y sin prisa; la posición debe ser cómoda y estable.&quot;,
-      checks: [ck(&quot;rod&quot;, &quot;Rodillas flexionadas&quot;, &quot;°&quot;, [65, 125], 30, M_.rodillaMin, &quot;Las rodillas están flexionadas como pide el ejercicio.&quot;, &quot;Flexiona algo más las rodillas.&quot;, &quot;Acerca los pies a los glúteos.&quot;)] },
-    general: { vista: &quot;de perfil o de frente&quot;, consejo: &quot;&quot;, checks: [] }
+        ck("rod", "Rodilla a 90°", "°", [70, 115], 25, M_.rodillaMin, "La rodilla queda a unos 90°.", "Flexiona más la rodilla hasta unos 90°.", "Abre algo más la rodilla hasta unos 90°."),
+        ck("tronco", "Tronco erguido", "°", [0, 20], 20, M_.tronco, "Mantienes el tronco erguido.", "", "Sube el pecho y mantén el tronco erguido.") ] },
+    suelo_flex: { vista: "de perfil", consejo: "Respira lento y sin prisa; la posición debe ser cómoda y estable.",
+      checks: [ck("rod", "Rodillas flexionadas", "°", [65, 125], 30, M_.rodillaMin, "Las rodillas están flexionadas como pide el ejercicio.", "Flexiona algo más las rodillas.", "Acerca los pies a los glúteos.")] },
+    general: { vista: "de perfil o de frente", consejo: "", checks: [] }
   };
 
   var MAPA = [
-    [/sentadilla|malasana|cossack/, &quot;sentadilla&quot;], [/bisagra|flexion adelante de pie|gusano/, &quot;bisagra&quot;],
-    [/zancada|flexor de cadera|couch/, &quot;zancada&quot;], [/gemelo/, &quot;gemelo&quot;], [/soleo/, &quot;soleo&quot;], [/rodilla a la pared/, &quot;rodpared&quot;],
-    [/isquiotibiales tumbado|isometrico de isquiotibiales|isquiotibiales.*contraccion|mantenimiento activo|elevacion activa/, &quot;isquio_supino&quot;],
-    [/isquiotibiales|sit-and-reach|straddle|apertura de piernas|flexion adelante sentado/, &quot;sentado_flex&quot;], [/mariposa/, &quot;mariposa&quot;],
-    [/figura 4/, &quot;figura4&quot;], [/gato-vaca|cuadrupedia/, &quot;cuadrupedia&quot;], [/nino/, &quot;nino&quot;], [/seiza|sentado sobre los talones/, &quot;seiza&quot;],
-    [/cuadriceps boca abajo|pnf de cuadriceps/, &quot;prono_cuad&quot;], [/esfinge/, &quot;esfinge&quot;], [/cuadriceps de pie/, &quot;cuad_pie&quot;],
-    [/circulos articulares de hombro/, &quot;hombro_circ&quot;], [/hombro posterior/, &quot;hombro_cruz&quot;], [/pectoral/, &quot;pectoral&quot;], [/triceps/, &quot;triceps&quot;],
-    [/sleeper/, &quot;sleeper&quot;], [/agarre de manos|mano a mano/, &quot;manos_espalda&quot;], [/deslizamientos/, &quot;deslizamientos&quot;],
-    [/inclinacion lateral de cuello/, &quot;cuello_inc&quot;], [/circulos lentos de cuello/, &quot;cuello_circ&quot;], [/rotacion toracica sentado/, &quot;rot_sentado&quot;],
-    [/flexion lateral de tronco/, &quot;flex_lat&quot;], [/puente de gluteo/, &quot;puente&quot;], [/marcha/, &quot;marcha&quot;],
-    [/balanceo lateral/, &quot;balanceo_lat&quot;], [/balanceo de pierna/, &quot;balanceo&quot;], [/transiciones 90/, &quot;n9090&quot;], [/respiracion/, &quot;suelo_flex&quot;]
+    [/sentadilla|malasana|cossack/, "sentadilla"], [/bisagra|flexion adelante de pie|gusano/, "bisagra"],
+    [/zancada|flexor de cadera|couch/, "zancada"], [/gemelo/, "gemelo"], [/soleo/, "soleo"], [/rodilla a la pared/, "rodpared"],
+    [/isquiotibiales tumbado|isometrico de isquiotibiales|isquiotibiales.*contraccion|mantenimiento activo|elevacion activa/, "isquio_supino"],
+    [/isquiotibiales|sit-and-reach|straddle|apertura de piernas|flexion adelante sentado/, "sentado_flex"], [/mariposa/, "mariposa"],
+    [/figura 4/, "figura4"], [/gato-vaca|cuadrupedia/, "cuadrupedia"], [/nino/, "nino"], [/seiza|sentado sobre los talones/, "seiza"],
+    [/cuadriceps boca abajo|pnf de cuadriceps/, "prono_cuad"], [/esfinge/, "esfinge"], [/cuadriceps de pie/, "cuad_pie"],
+    [/circulos articulares de hombro/, "hombro_circ"], [/hombro posterior/, "hombro_cruz"], [/pectoral/, "pectoral"], [/triceps/, "triceps"],
+    [/sleeper/, "sleeper"], [/agarre de manos|mano a mano/, "manos_espalda"], [/deslizamientos/, "deslizamientos"],
+    [/inclinacion lateral de cuello/, "cuello_inc"], [/circulos lentos de cuello/, "cuello_circ"], [/rotacion toracica sentado/, "rot_sentado"],
+    [/flexion lateral de tronco/, "flex_lat"], [/puente de gluteo/, "puente"], [/marcha/, "marcha"],
+    [/balanceo lateral/, "balanceo_lat"], [/balanceo de pierna/, "balanceo"], [/transiciones 90/, "n9090"], [/respiracion/, "suelo_flex"]
   ];
-  function perfilDe(nombre) { var n = norm(nombre); for (var i = 0; i &lt; MAPA.length; i++) if (MAPA[i][0].test(n)) return MAPA[i][1]; return &quot;general&quot;; }
+  function perfilDe(nombre) { var n = norm(nombre); for (var i = 0; i &lt; MAPA.length; i++) if (MAPA[i][0].test(n)) return MAPA[i][1]; return "general"; }
 
   /* ---------- evaluación ---------- */
   function puntuar(ch, v) {                  // 1 si está en el rango ideal; baja linealmente fuera de él
@@ -3551,8 +3575,8 @@ window.FlexiTecnica = (function () {
   function mediana(a) { var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; }
   function desv(a) { var m = a.reduce(function (x, y) { return x + y; }, 0) / a.length; return Math.sqrt(a.reduce(function (x, y) { return x + Math.pow(y - m, 2); }, 0) / a.length); }
   function valorCheck(ch, vals) {            // vals: valores del check en todos los fotogramas válidos
-    if (ch.modo === &quot;max&quot;) return Math.max.apply(0, vals);
-    if (ch.modo === &quot;min&quot;) return Math.min.apply(0, vals);
+    if (ch.modo === "max") return Math.max.apply(0, vals);
+    if (ch.modo === "min") return Math.min.apply(0, vals);
     return mediana(vals);
   }
 
@@ -3580,17 +3604,17 @@ window.FlexiTecnica = (function () {
     });
   }
 
-  var fmt = function (ch, v) { return ch.u === &quot;°&quot; ? F0(v) + &quot;°&quot; : ch.u === &quot;%&quot; ? F0(v) + &quot; %&quot; : (Math.round(v * 100) / 100) + &quot;&quot;; };
+  var fmt = function (ch, v) { return ch.u === "°" ? F0(v) + "°" : ch.u === "%" ? F0(v) + " %" : (Math.round(v * 100) / 100) + ""; };
   function idealTxt(ch) {
-    var a = ch.ideal[0], b = ch.ideal[1], u = ch.u === &quot;°&quot; ? &quot;°&quot; : ch.u === &quot;%&quot; ? &quot; %&quot; : &quot;&quot;, r = function (x) { return ch.u ? F0(x) : Math.round(x * 100) / 100; };
-    if (a &lt;= -90) return &quot;hasta &quot; + r(b) + u;
-    if ((ch.u === &quot;°&quot; &amp;&amp; b &gt;= 175) || (ch.u === &quot;%&quot; &amp;&amp; b &gt;= 150) || b &gt;= 999) return &quot;desde &quot; + r(a) + u;
-    return r(a) + &quot;–&quot; + r(b) + u;
+    var a = ch.ideal[0], b = ch.ideal[1], u = ch.u === "°" ? "°" : ch.u === "%" ? " %" : "", r = function (x) { return ch.u ? F0(x) : Math.round(x * 100) / 100; };
+    if (a &lt;= -90) return "hasta " + r(b) + u;
+    if ((ch.u === "°" &amp;&amp; b &gt;= 175) || (ch.u === "%" &amp;&amp; b &gt;= 150) || b &gt;= 999) return "desde " + r(a) + u;
+    return r(a) + "–" + r(b) + u;
   }
   function momentoPeor(ch, vals) {            // índice del fotograma donde peor se ve el fallo
     var bi = 0, bd = -1;
     vals.forEach(function (x, i) {
-      var d = ch.modo === &quot;max&quot; ? x : ch.modo === &quot;min&quot; ? -x : (x &lt; ch.ideal[0] ? ch.ideal[0] - x : (x &gt; ch.ideal[1] ? x - ch.ideal[1] : 0));
+      var d = ch.modo === "max" ? x : ch.modo === "min" ? -x : (x &lt; ch.ideal[0] ? ch.ideal[0] - x : (x &gt; ch.ideal[1] ? x - ch.ideal[1] : 0));
       if (d &gt; bd) { bd = d; bi = i; }
     });
     return bi;
@@ -3609,12 +3633,12 @@ window.FlexiTecnica = (function () {
       if (fam.serie) { var s = fam.serie(c); if (s != null &amp;&amp; isFinite(s)) serie.push(s); }
       var mh = mid(c.P(23), c.P(24)); if (ok(mh) &amp;&amp; t) cen.push({ x: mh.x / t, y: mh.y / t });
     });
-    if (!validos) return { ok: false, motivo: &quot;No te he visto bien. Colócate en el encuadre, &quot; + fam.vista + &quot;, y que se vea el cuerpo entero.&quot; };
+    if (!validos) return { ok: false, motivo: "No te he visto bien. Colócate en el encuadre, " + fam.vista + ", y que se vea el cuerpo entero." };
     var bien = [], corregir = [], datos = [], detalle = [], suma = 0, pesos = 0;
     fam.checks.forEach(function (ch) {
       var vals = porCk[ch.id]; if (!vals || vals.length &lt; Math.max(1, Math.floor(validos / 3))) return;
       var v = valorCheck(ch, vals), s = puntuar(ch, v); suma += s; pesos++;
-      var txt = fmt(ch, v), est = s &gt;= 0.85 ? &quot;ok&quot; : (s &gt;= 0.5 ? &quot;cerca&quot; : &quot;mal&quot;);
+      var txt = fmt(ch, v), est = s &gt;= 0.85 ? "ok" : (s &gt;= 0.5 ? "cerca" : "mal");
       datos.push([ch.n, txt]);
       var det = { n: ch.n, v: txt, ideal: idealTxt(ch), est: est };
       if (s &gt;= 0.85) bien.push(ch.bien);
@@ -3622,68 +3646,68 @@ window.FlexiTecnica = (function () {
         var low = v &lt; ch.ideal[0], como = low ? ch.bajo : ch.alto;
         if (como) {
           var k = momentoPeor(ch, vals), tm = porT[ch.id][k];
-          det.tm = tm; corregir.push({ t: ch.n, v: txt, c: como, ideal: idealTxt(ch), est: est, s: s, tm: tm, sentido: low ? &quot;bajo&quot; : &quot;alto&quot; });
-        } else { bien.push(ch.bien); det.est = &quot;ok&quot;; }
+          det.tm = tm; corregir.push({ t: ch.n, v: txt, c: como, ideal: idealTxt(ch), est: est, s: s, tm: tm, sentido: low ? "bajo" : "alto" });
+        } else { bien.push(ch.bien); det.est = "ok"; }
       }
       detalle.push(det);
     });
     var extra = [];
     // Vídeo: estabilidad, repeticiones y ritmo
-    if (o.tipo === &quot;video&quot;) {
+    if (o.tipo === "video") {
       if (fam.din &amp;&amp; serie.length &gt; 6) {
         var mn = Math.min.apply(0, serie), mx = Math.max.apply(0, serie), rango = mx - mn;
         var sm = serie.map(function (_, i) { var a = serie.slice(Math.max(0, i - 1), i + 2); return a.reduce(function (x, y) { return x + y; }, 0) / a.length; });
         var umb = mn + 0.5 * rango, reps = 0, arriba = sm[0] &gt; umb;
         sm.forEach(function (x) { if (!arriba &amp;&amp; x &gt; mn + 0.65 * rango) { arriba = true; reps++; } else if (arriba &amp;&amp; x &lt; mn + 0.35 * rango) arriba = false; });
         if (reps &gt;= 1) {
-          datos.push([&quot;Repeticiones detectadas&quot;, String(reps)]);
-          detalle.push({ n: &quot;Repeticiones detectadas&quot;, v: String(reps), ideal: &quot;&quot;, est: &quot;ok&quot; });
+          datos.push(["Repeticiones detectadas", String(reps)]);
+          detalle.push({ n: "Repeticiones detectadas", v: String(reps), ideal: "", est: "ok" });
           if (o.ritmo &amp;&amp; o.duracion) {
-            var per = o.duracion / reps, pt = (Math.round(per * 10) / 10) + &quot; s/rep&quot;, it = &quot;unos &quot; + o.ritmo + &quot; s/rep&quot;;
-            if (per &lt; o.ritmo * 0.6) { corregir.push({ t: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot;, s: 0.4, tm: null, sentido: &quot;alto&quot;, c: &quot;Vas demasiado rápido: el ejercicio pide unos &quot; + o.ritmo + &quot; s por repetición. Baja y sube con control.&quot; }); detalle.push({ n: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot; }); }
-            else if (per &gt; o.ritmo * 1.8) { corregir.push({ t: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot;, s: 0.4, tm: null, sentido: &quot;bajo&quot;, c: &quot;Vas muy lento para el ritmo indicado (unos &quot; + o.ritmo + &quot; s por repetición). Intenta seguir los toques del cronómetro.&quot; }); detalle.push({ n: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;mal&quot; }); }
-            else { bien.push(&quot;Buen ritmo: vas acorde con el cronómetro.&quot;); detalle.push({ n: &quot;Ritmo&quot;, v: pt, ideal: it, est: &quot;ok&quot; }); }
+            var per = o.duracion / reps, pt = (Math.round(per * 10) / 10) + " s/rep", it = "unos " + o.ritmo + " s/rep";
+            if (per &lt; o.ritmo * 0.6) { corregir.push({ t: "Ritmo", v: pt, ideal: it, est: "mal", s: 0.4, tm: null, sentido: "alto", c: "Vas demasiado rápido: el ejercicio pide unos " + o.ritmo + " s por repetición. Baja y sube con control." }); detalle.push({ n: "Ritmo", v: pt, ideal: it, est: "mal" }); }
+            else if (per &gt; o.ritmo * 1.8) { corregir.push({ t: "Ritmo", v: pt, ideal: it, est: "mal", s: 0.4, tm: null, sentido: "bajo", c: "Vas muy lento para el ritmo indicado (unos " + o.ritmo + " s por repetición). Intenta seguir los toques del cronómetro." }); detalle.push({ n: "Ritmo", v: pt, ideal: it, est: "mal" }); }
+            else { bien.push("Buen ritmo: vas acorde con el cronómetro."); detalle.push({ n: "Ritmo", v: pt, ideal: it, est: "ok" }); }
           }
-        } else if (rango &gt; 0) { extra.push(&quot;No he detectado repeticiones completas: haz el movimiento con más amplitud.&quot;); }
+        } else if (rango &gt; 0) { extra.push("No he detectado repeticiones completas: haz el movimiento con más amplitud."); }
       } else if (!fam.din &amp;&amp; cen.length &gt; 6) {
-        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; }))), mt = (Math.round(mov * 100) / 100) + &quot;&quot;;
-        datos.push([&quot;Movimiento durante la postura&quot;, mt]);
-        if (mov &gt; 0.08) { corregir.push({ t: &quot;Estabilidad&quot;, v: &quot;se mueve&quot;, ideal: &quot;casi quieto&quot;, est: &quot;mal&quot;, s: 0.4, tm: null, sentido: &quot;alto&quot;, c: &quot;Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento.&quot; }); detalle.push({ n: &quot;Movimiento durante la postura&quot;, v: mt, ideal: &quot;menos de 0,08&quot;, est: &quot;mal&quot; }); }
-        else { bien.push(&quot;Mantienes la postura estable, sin rebotes.&quot;); detalle.push({ n: &quot;Movimiento durante la postura&quot;, v: mt, ideal: &quot;menos de 0,08&quot;, est: &quot;ok&quot; }); }
+        var mov = Math.max(desv(cen.map(function (p) { return p.x; })), desv(cen.map(function (p) { return p.y; }))), mt = (Math.round(mov * 100) / 100) + "";
+        datos.push(["Movimiento durante la postura", mt]);
+        if (mov &gt; 0.08) { corregir.push({ t: "Estabilidad", v: "se mueve", ideal: "casi quieto", est: "mal", s: 0.4, tm: null, sentido: "alto", c: "Te mueves bastante durante la postura: mantén la posición quieta, sin rebotes, respirando lento." }); detalle.push({ n: "Movimiento durante la postura", v: mt, ideal: "menos de 0,08", est: "mal" }); }
+        else { bien.push("Mantienes la postura estable, sin rebotes."); detalle.push({ n: "Movimiento durante la postura", v: mt, ideal: "menos de 0,08", est: "ok" }); }
       }
     }
     corregir.sort(function (a, b) { return a.s - b.s; });             // lo más importante primero
     var punt = pesos ? Math.round(suma / pesos * 100) : null;      // sin reglas específicas no hay puntuación
-    if (punt != null &amp;&amp; o.tipo === &quot;video&quot; &amp;&amp; corregir.some(function (x) { return x.t === &quot;Estabilidad&quot; || x.t === &quot;Ritmo&quot;; })) punt = Math.max(0, punt - 10);
+    if (punt != null &amp;&amp; o.tipo === "video" &amp;&amp; corregir.some(function (x) { return x.t === "Estabilidad" || x.t === "Ritmo"; })) punt = Math.max(0, punt - 10);
 
     /* fiabilidad de la toma: luz, visibilidad, inclinación del móvil y colocación respecto a la cámara */
     var visMin = vis.length ? mediana(vis) : 0, pen = 0, aviso = [], toma = o.toma || {}, giro = giros.length ? mediana(giros) : null;
-    if (visMin &lt; 0.5) { pen += 1; aviso.push(&quot;Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero.&quot;); }
-    if (toma.luz != null &amp;&amp; toma.luz &lt; 45) { pen += 1; aviso.push(&quot;Había poca luz: sitúate frente a una ventana o enciende una luz.&quot;); }
+    if (visMin &lt; 0.5) { pen += 1; aviso.push("Te veo con poca seguridad: mejora la luz y aléjate un poco para que se vea el cuerpo entero."); }
+    if (toma.luz != null &amp;&amp; toma.luz &lt; 45) { pen += 1; aviso.push("Había poca luz: sitúate frente a una ventana o enciende una luz."); }
     if (toma.incl != null) {
-      if (toma.incl &gt; 15) { pen += 2; aviso.push(&quot;El móvil estaba muy inclinado (&quot; + Math.round(toma.incl) + &quot;°): apóyalo recto, a la altura de la cadera.&quot;); }
-      else if (toma.incl &gt; 8) { pen += 1; aviso.push(&quot;El móvil estaba algo inclinado (&quot; + Math.round(toma.incl) + &quot;°): apóyalo más recto.&quot;); }
+      if (toma.incl &gt; 15) { pen += 2; aviso.push("El móvil estaba muy inclinado (" + Math.round(toma.incl) + "°): apóyalo recto, a la altura de la cadera."); }
+      else if (toma.incl &gt; 8) { pen += 1; aviso.push("El móvil estaba algo inclinado (" + Math.round(toma.incl) + "°): apóyalo más recto."); }
     }
     if (giro != null) {
       if (/perfil/.test(fam.vista) &amp;&amp; !/frente/.test(fam.vista)) {
-        if (giro &gt; 0.65) { pen += 2; aviso.push(&quot;Estabas casi de frente a la cámara: este ejercicio se revisa de perfil.&quot;); }
-        else if (giro &gt; 0.45) { pen += 1; aviso.push(&quot;Gírate un poco más de perfil para que las medidas sean más fiables.&quot;); }
-      } else if (/frente|espaldas/.test(fam.vista) &amp;&amp; giro &lt; 0.45) { pen += 1; aviso.push(&quot;Colócate más de frente a la cámara para medir bien este ejercicio.&quot;); }
+        if (giro &gt; 0.65) { pen += 2; aviso.push("Estabas casi de frente a la cámara: este ejercicio se revisa de perfil."); }
+        else if (giro &gt; 0.45) { pen += 1; aviso.push("Gírate un poco más de perfil para que las medidas sean más fiables."); }
+      } else if (/frente|espaldas/.test(fam.vista) &amp;&amp; giro &lt; 0.45) { pen += 1; aviso.push("Colócate más de frente a la cámara para medir bien este ejercicio."); }
     }
-    if (marcos.length &gt; 5 &amp;&amp; validos / marcos.length &lt; 0.6) { pen += 1; aviso.push(&quot;Solo me has salido bien en &quot; + Math.round(validos / marcos.length * 100) + &quot; % de la toma: que se te vea el cuerpo entero todo el rato.&quot;); }
-    var fiab = { nivel: pen === 0 ? &quot;Alta&quot; : (pen &lt;= 2 ? &quot;Media&quot; : &quot;Baja&quot;), pen: pen, avisos: aviso.slice(), incl: toma.incl };
-    if (!pesos) aviso.push(&quot;Para este ejercicio la app solo comprueba que se te vea y la estabilidad. Sigue las pistas del ejercicio y compara con el vídeo de ejemplo.&quot;);
-    if (fiab.nivel === &quot;Baja&quot; &amp;&amp; punt != null) aviso.push(&quot;La toma es poco fiable: repítela antes de fiarte de la puntuación.&quot;);
+    if (marcos.length &gt; 5 &amp;&amp; validos / marcos.length &lt; 0.6) { pen += 1; aviso.push("Solo me has salido bien en " + Math.round(validos / marcos.length * 100) + " % de la toma: que se te vea el cuerpo entero todo el rato."); }
+    var fiab = { nivel: pen === 0 ? "Alta" : (pen &lt;= 2 ? "Media" : "Baja"), pen: pen, avisos: aviso.slice(), incl: toma.incl };
+    if (!pesos) aviso.push("Para este ejercicio la app solo comprueba que se te vea y la estabilidad. Sigue las pistas del ejercicio y compara con el vídeo de ejemplo.");
+    if (fiab.nivel === "Baja" &amp;&amp; punt != null) aviso.push("La toma es poco fiable: repítela antes de fiarte de la puntuación.");
 
     /* consejos */
-    var consejo = fam.consejo || (o.descripcion || &quot;&quot;).split(/(?&lt;=\.)\s/).slice(1, 3).join(&quot; &quot;);
-    var generales = [&quot;Estira hasta notar tensión, nunca dolor: si algo pincha, afloja.&quot;];
-    if (o.tipo === &quot;video&quot; &amp;&amp; fam.din) generales.push(&quot;Sigue el ritmo del cronómetro y respira con el movimiento: espira al ir más profundo.&quot;);
-    else generales.push(&quot;Mantén la posición quieta y respira lento; con cada espiración puedes ceder un poco más.&quot;);
-    generales.push(&quot;Corrige un punto cada vez y repite la revisión: así ves si mejora.&quot;);
-    var etiqueta = punt == null ? &quot;Revisión general&quot; : punt &gt;= 85 ? &quot;¡Muy buena técnica!&quot; : (punt &gt;= 65 ? &quot;Buena, con detalles que pulir&quot; : (punt &gt;= 40 ? &quot;Mejorable: revisa los puntos&quot; : &quot;Revisa la postura con calma&quot;));
+    var consejo = fam.consejo || (o.descripcion || "").split(/(?&lt;=\.)\s/).slice(1, 3).join(" ");
+    var generales = ["Estira hasta notar tensión, nunca dolor: si algo pincha, afloja."];
+    if (o.tipo === "video" &amp;&amp; fam.din) generales.push("Sigue el ritmo del cronómetro y respira con el movimiento: espira al ir más profundo.");
+    else generales.push("Mantén la posición quieta y respira lento; con cada espiración puedes ceder un poco más.");
+    generales.push("Corrige un punto cada vez y repite la revisión: así ves si mejora.");
+    var etiqueta = punt == null ? "Revisión general" : punt &gt;= 85 ? "¡Muy buena técnica!" : (punt &gt;= 65 ? "Buena, con detalles que pulir" : (punt &gt;= 40 ? "Mejorable: revisa los puntos" : "Revisa la postura con calma"));
     return { ok: true, puntuacion: punt, etiqueta: etiqueta, bien: bien, corregir: corregir, consejo: consejo, datos: datos, detalle: detalle, avisos: aviso.concat(extra),
-             fiab: fiab, generales: generales, perfil: o.perfil, vista: fam.vista, fotogramas: validos + &quot;/&quot; + marcos.length };
+             fiab: fiab, generales: generales, perfil: o.perfil, vista: fam.vista, fotogramas: validos + "/" + marcos.length };
   }
 
   return { analizar: analizar, suavizar: suavizar, perfilDe: perfilDe, FAM: FAM, mk: mk, fotoVista: function (p) { return (FAM[p] || FAM.general).vista; } };
