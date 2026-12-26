@@ -405,7 +405,7 @@ window.FlexiMedir = (function () {
     function parar() { clearInterval(timer); bucle = false; fase = ""; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     function cerrar() { parar(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} }
     function error(msg, det) { parar(); q(".m-msg").textContent = msg; q(".m-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
-    q(".m-pasos").innerHTML = T.pasos.split(/(?<=\.)\s+/).filter(Boolean).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join(""); var LS = "flexi_altura", gu = null; cfg._ok = !!cfg.altura; try { gu = parseInt(localStorage.getItem(LS), 10); } catch (e) {} if (!cfg.altura && gu >= 100 && gu <= 230) cfg.altura = gu; if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
+    q(".m-pasos").innerHTML = T.pasos.split(/(?<=\.)\s+/).filter(Boolean).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join(""); var LS = "flexi_altura", gu = null; cfg._ok = !!cfg.altura; try { gu = parseInt(localStorage.getItem(LS), 10); } catch (e) {} if (gu >= 100 && gu <= 230 && gu !== cfg.altura) { cfg.altura = gu; cfg._ok = false; } if (cfg.altura) alturaIn.value = cfg.altura; ver("intro"); ov.hidden = false;
     q(".m-cerrar").onclick = cerrar;
     Array.prototype.forEach.call(ov.querySelectorAll(".m-mano"), function (b) { b.onclick = cerrar; });
     Array.prototype.forEach.call(ov.querySelectorAll(".m-repetir"), function (b) { b.onclick = empezar; });
@@ -507,12 +507,12 @@ window.FlexiMedir = (function () {
 
     function altura() { var a = parseInt(alturaIn.value, 10); return a >= 100 && a <= 230 ? a : null; }
     function recordar() {          // guarda la altura en cuanto es válida: en la cuenta y en este móvil
-      var h = altura(); if (!h || h === cfg.altura && cfg._ok) return;
+      var h = altura(); if (!h || h === cfg.altura && cfg._ok) return;  // la última altura escrita manda: se guarda en este móvil y se manda a la cuenta
       cfg.altura = h; cfg._ok = true;
       try { localStorage.setItem(LS, h); } catch (e) {}
       try { cfg.guardarAltura(h); } catch (e) {}
     }
-    alturaIn.addEventListener("change", recordar); alturaIn.addEventListener("blur", recordar);
+    alturaIn.addEventListener("change", recordar); alturaIn.addEventListener("blur", recordar); alturaIn.addEventListener("input", function () { if (altura()) { try { localStorage.setItem(LS, altura()); } catch (e) {} } });
 
     function empezar() {
       activarInclinacion();
