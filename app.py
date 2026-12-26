@@ -671,18 +671,50 @@ def guardar_ejecucion():
     return {"ok": True, "id": nueva[0]["id"] if nueva else None}
 
 
-@app.route("/ejecuciones")
+def _fecha_corta(v):
+    try:
+        f = parse_fecha(v)
+        return "%d %s %d" % (f.day, MESES[f.month - 1], f.year)
+    except Exception:
+        return ""
+
+
+@app.route("/galeria")
 @login_required
-def ejecuciones():
-    filas = (db().table("ejecuciones").select("*").order("fecha", desc=True).limit(24).execute().data)
+def galeria():
+    """Fotos y vídeos del usuario en un solo sitio: técnica por ejercicio y fotos de los tests por pregunta,
+    ordenados del más antiguo al más reciente para ver el progreso de un vistazo."""
+    c = db()
+    filas = c.table("ejecuciones").select("*").order("fecha").limit(300).execute().data
+    ejs = {}
     for f in filas:
         f["url"] = _firmar(f["archivo"])
         f["url_mini"] = _firmar(f["miniatura"]) if f["tipo"] == "video" else f["url"]
-        try:
-            f["fecha_txt"] = parse_fecha(f["fecha"]).strftime("%d/%m/%Y")
-        except Exception:
-            f["fecha_txt"] = ""
-    return render_template("ejecuciones.html", filas=filas)
+        f["fecha_txt"] = _fecha_corta(f["fecha"])
+        f["corta"] = f["fecha_txt"].rsplit(" ", 1)[0]
+        ejs.setdefault(f["ejercicio"], []).append(f)
+    tecnica = []
+    for nombre, fs in ejs.items():
+        pts = [x["puntuacion"] for x in fs if x["puntuacion"] is not None]
+        tecnica.append({"nombre": nombre, "ejs": fs, "n": len(fs), "ultima": pts[-1] if pts else None,
+                        "cambio": (pts[-1] - pts[0]) if len(pts) > 1 else None, "reciente": fs[-1]["fecha"]})
+    tecnica.sort(key=lambda g: g["reciente"], reverse=True)
+    meds = c.table("mediciones_test").select("*").not_.is_("evaluacion_id", "null").order("fecha").execute().data
+    preg = {p["id"]: p["cuerpo"] for p in c.table("preguntas").select("id, cuerpo").execute().data}
+    grupos = {}
+    for f in meds:
+        f["url"] = _firmar(f["archivo"])
+        f["fecha_txt"] = _fecha_corta(f["fecha"])
+        grupos.setdefault(f["pregunta_id"], []).append(f)
+    tests = [{"pregunta": preg.get(pid, "Pregunta %s" % pid), "fotos": fs} for pid, fs in sorted(grupos.items())]
+    return render_template("galeria.html", tecnica=tecnica, tests=tests,
+                           total=len(filas), total_tests=len(meds), tab=request.args.get("t", "tecnica"))
+
+
+@app.route("/ejecuciones")
+@login_required
+def ejecuciones():
+    return redirect(url_for("galeria"))
 
 
 @app.route("/ejecucion/<int:eid>/pose")
@@ -706,27 +738,13 @@ def borrar_ejecucion(eid):
                 pass
         db().table("ejecuciones").delete().eq("id", eid).execute()
         flash("Ejecución borrada.")
-    return redirect(url_for("ejecuciones"))
+    return redirect(url_for("galeria"))
 
 
 @app.route("/fotos-test")
 @login_required
 def fotos_test():
-    """Fotos de los tests agrupadas por pregunta, para comparar la evolución."""
-    c = db()
-    filas = (c.table("mediciones_test").select("*").not_.is_("evaluacion_id", "null")
-             .order("fecha").execute().data)
-    preg = {p["id"]: p["cuerpo"] for p in c.table("preguntas").select("id, cuerpo").execute().data}
-    grupos = {}
-    for f in filas:
-        f["url"] = _firmar(f["archivo"])
-        try:
-            f["fecha_txt"] = parse_fecha(f["fecha"]).strftime("%d/%m/%Y")
-        except Exception:
-            f["fecha_txt"] = ""
-        grupos.setdefault(f["pregunta_id"], []).append(f)
-    lista = [{"pregunta": preg.get(pid, "Pregunta %s" % pid), "fotos": fs} for pid, fs in sorted(grupos.items())]
-    return render_template("fotos_test.html", grupos=lista)
+    return redirect(url_for("galeria", t="tests"))
 
 
 @app.route("/fotos-test/<int:mid>/borrar", methods=["POST"])
@@ -741,7 +759,7 @@ def borrar_foto_test(mid):
                 pass
         db().table("mediciones_test").delete().eq("id", mid).execute()
         flash("Foto borrada.")
-    return redirect(url_for("fotos_test"))
+    return redirect(url_for("galeria", t="tests"))
 
 
 @app.route("/progreso")

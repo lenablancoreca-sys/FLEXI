@@ -18,7 +18,8 @@
   <div id="g2" class="grafica" role="img" aria-label="Evolución de tu puntuación y planes" hidden></div>
 </div>
 
-<h2 class="reg-tit">Registro de sesiones <a class="reg-link" href="{{ url_for('ejecuciones') }}">{{ ico("foco") }} Mis ejecuciones</a> <a class="reg-link" href="{{ url_for('fotos_test') }}">{{ ico("imagen") }} Fotos de tests</a></h2>
+<a class="galeria-cta" href="{{ url_for('galeria') }}">{{ ico("imagen") }}<span><b>Mis fotos y vídeos</b><small>Mira cómo mejora tu técnica y tus tests</small></span><i aria-hidden="true">›</i></a>
+<h2 class="reg-tit">Registro de sesiones</h2>
 <ol class="registro" id="registro">
   {% for s in sesiones|reverse %}
   <li data-n="{{ s.n }}" class="d{{ s.dificultad }}">
@@ -35,7 +36,8 @@
 <script src="{{ url_for('static', filename='progreso.js') }}"></script>
 
 <style>
-  .reg-link { float:right; font-size:.8rem; font-weight:600; text-decoration:none; color:var(--acento); }
+  .galeria-cta { display:flex; align-items:center; gap:10px; margin:10px 0 0; padding:10px 12px; border-radius:14px; background:var(--acento-claro); color:var(--acento-osc); text-decoration:none; border:2px solid var(--acento); }
+  .galeria-cta span { display:flex; flex-direction:column; flex:1; } .galeria-cta small { opacity:.8; font-weight:600; } .galeria-cta i { font-style:normal; font-size:1.6rem; line-height:1; }
   body.fijo { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
   body.fijo main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:84px; }
   .resumen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }

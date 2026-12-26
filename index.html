@@ -35,34 +35,34 @@ from supabase import create_client
 load_dotenv()
 
 app = Flask(__name__)
-app.config[&quot;SEND_FILE_MAX_AGE_DEFAULT&quot;] = 31536000          # estáticos en caché un año (la URL lleva versión, ver abajo)
-VERSION = (os.environ.get(&quot;RENDER_GIT_COMMIT&quot;) or str(int(time.time())))[:10]
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000          # estáticos en caché un año (la URL lleva versión, ver abajo)
+VERSION = (os.environ.get("RENDER_GIT_COMMIT") or str(int(time.time())))[:10]
 
 
 @app.url_defaults
 def _version_estaticos(endpoint, values):
-    &quot;&quot;&quot;Añade ?v=&lt;versión&gt; a los archivos estáticos: se guardan en el móvil y solo se descargan de nuevo al desplegar.&quot;&quot;&quot;
-    if endpoint == &quot;static&quot;:
-        values.setdefault(&quot;v&quot;, VERSION)
+    """Añade ?v=&lt;versión&gt; a los archivos estáticos: se guardan en el móvil y solo se descargan de nuevo al desplegar."""
+    if endpoint == "static":
+        values.setdefault("v", VERSION)
 
 
-_TIPOS_COMPRIMIBLES = (&quot;text/html&quot;, &quot;text/css&quot;, &quot;text/javascript&quot;, &quot;application/javascript&quot;, &quot;application/json&quot;, &quot;image/svg+xml&quot;)
+_TIPOS_COMPRIMIBLES = ("text/html", "text/css", "text/javascript", "application/javascript", "application/json", "image/svg+xml")
 
 
 @app.after_request
 def _comprimir(resp):
-    &quot;&quot;&quot;Comprime con gzip las respuestas de texto: las páginas y los scripts pesan 3-5 veces menos.&quot;&quot;&quot;
+    """Comprime con gzip las respuestas de texto: las páginas y los scripts pesan 3-5 veces menos."""
     try:
-        if (resp.status_code != 200 or &quot;gzip&quot; not in request.headers.get(&quot;Accept-Encoding&quot;, &quot;&quot;)
-                or &quot;Content-Encoding&quot; in resp.headers or (resp.mimetype or &quot;&quot;) not in _TIPOS_COMPRIMIBLES):
+        if (resp.status_code != 200 or "gzip" not in request.headers.get("Accept-Encoding", "")
+                or "Content-Encoding" in resp.headers or (resp.mimetype or "") not in _TIPOS_COMPRIMIBLES):
             return resp
         resp.direct_passthrough = False
         datos = resp.get_data()
         if len(datos) &lt; 600:
             return resp
         resp.set_data(gzip.compress(datos, 5))
-        resp.headers[&quot;Content-Encoding&quot;] = &quot;gzip&quot;
-        resp.headers.add(&quot;Vary&quot;, &quot;Accept-Encoding&quot;)
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers.add("Vary", "Accept-Encoding")
     except Exception:
         pass
     return resp
@@ -72,47 +72,47 @@ _POOL = ThreadPoolExecutor(max_workers=8)
 
 
 def en_paralelo(*funciones):
-    &quot;&quot;&quot;Lanza varias consultas independientes a la vez y devuelve sus resultados en orden.&quot;&quot;&quot;
+    """Lanza varias consultas independientes a la vez y devuelve sus resultados en orden."""
     futuros = [_POOL.submit(f) for f in funciones]
     return [f.result() for f in futuros]
 
 
-@app.template_filter(&quot;yt_id&quot;)
+@app.template_filter("yt_id")
 def yt_id(url):
-    m = re.search(r&quot;(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})&quot;, url or &quot;&quot;)
+    m = re.search(r"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})", url or "")
     return m.group(1) if m else None
 
 
-@app.template_filter(&quot;yt_embed&quot;)
+@app.template_filter("yt_embed")
 def yt_embed(url, inicio=None, fin=None):
-    &quot;&quot;&quot;Convierte un enlace de YouTube en la URL para incrustarlo, con inicio/fin en segundos.&quot;&quot;&quot;
+    """Convierte un enlace de YouTube en la URL para incrustarlo, con inicio/fin en segundos."""
     if not url:
         return None
-    m = re.search(r&quot;(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})&quot;, url)
+    m = re.search(r"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})", url)
     if not m:
         return None
     # Reproducción automática (sin sonido, así lo permiten los navegadores) y en bucle del tramo.
-    q = [&quot;rel=0&quot;, &quot;modestbranding=1&quot;, &quot;autoplay=1&quot;, &quot;mute=1&quot;, &quot;playsinline=1&quot;,
-         &quot;controls=0&quot;, &quot;disablekb=1&quot;, &quot;iv_load_policy=3&quot;, &quot;fs=0&quot;, &quot;enablejsapi=1&quot;, &quot;cc_load_policy=0&quot;]
+    q = ["rel=0", "modestbranding=1", "autoplay=1", "mute=1", "playsinline=1",
+         "controls=0", "disablekb=1", "iv_load_policy=3", "fs=0", "enablejsapi=1", "cc_load_policy=0"]
     if inicio is not None:
-        q.append(&quot;start=%d&quot; % int(inicio))
+        q.append("start=%d" % int(inicio))
     # Sin «loop», «playlist» ni «end»: con lista de reproducción el móvil muestra los botones de anterior/siguiente/pausa
     # encima del vídeo. El bucle del tramo lo hace static/yt.js con la API.
-    return &quot;https://www.youtube-nocookie.com/embed/%s?%s&quot; % (m.group(1), &quot;&amp;&quot;.join(q))
-app.secret_key = os.environ[&quot;FLASK_SECRET_KEY&quot;]
-app.config[&quot;MAX_CONTENT_LENGTH&quot;] = 25 * 1024 * 1024   # fotos y vídeos cortos de la ejecución
+    return "https://www.youtube-nocookie.com/embed/%s?%s" % (m.group(1), "&amp;".join(q))
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024   # fotos y vídeos cortos de la ejecución
 
-SUPABASE_URL = os.environ[&quot;SUPABASE_URL&quot;]
-SUPABASE_KEY = os.environ[&quot;SUPABASE_PUBLISHABLE_KEY&quot;]
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_KEY = os.environ["SUPABASE_PUBLISHABLE_KEY"]
 
 # Pregunta 8 del cuestionario: objetivo que elige el usuario (no puntúa).
 OBJETIVOS = [
-    &quot;Mantenimiento de movilidad&quot;,
-    &quot;Rendimiento&quot;,
+    "Mantenimiento de movilidad",
+    "Rendimiento",
 ]
 
 # Niveles según la puntuación total (7 preguntas de 1 a 3 puntos = 7-21).
-# Los planes de la base de datos deben usar estos nombres en la columna &quot;nivel&quot;.
+# Los planes de la base de datos deben usar estos nombres en la columna "nivel".
 NIVEL_ALTO_MIN = 17   # alto: 17-21
 NIVEL_MEDIO_MIN = 12  # medio: 12-16, bajo: 7-11
 
@@ -123,22 +123,22 @@ def anon_client():
 
 
 def guardar_sesion(auth_session, user):
-    session[&quot;access_token&quot;] = auth_session.access_token
-    session[&quot;refresh_token&quot;] = auth_session.refresh_token
-    session[&quot;expires_at&quot;] = auth_session.expires_at
-    session[&quot;user_id&quot;] = str(user.id)
-    session[&quot;nombre&quot;] = (user.user_metadata or {}).get(&quot;nombre_usuario&quot;, user.email)
+    session["access_token"] = auth_session.access_token
+    session["refresh_token"] = auth_session.refresh_token
+    session["expires_at"] = auth_session.expires_at
+    session["user_id"] = str(user.id)
+    session["nombre"] = (user.user_metadata or {}).get("nombre_usuario", user.email)
 
 
 _CLIENTES = {}
 
 
 def db():
-    &quot;&quot;&quot;Cliente de Supabase que actúa como el usuario conectado (así se aplica RLS).&quot;&quot;&quot;
-    if time.time() &gt; (session.get(&quot;expires_at&quot;) or 0) - 60:
-        nueva = anon_client().auth.refresh_session(session[&quot;refresh_token&quot;])
+    """Cliente de Supabase que actúa como el usuario conectado (así se aplica RLS)."""
+    if time.time() &gt; (session.get("expires_at") or 0) - 60:
+        nueva = anon_client().auth.refresh_session(session["refresh_token"])
         guardar_sesion(nueva.session, nueva.user)
-    token = session[&quot;access_token&quot;]
+    token = session["access_token"]
     client = _CLIENTES.get(token)
     if client is None:                      # crear el cliente cuesta; se reutiliza mientras el token sea el mismo
         if len(_CLIENTES) &gt; 64:
@@ -152,92 +152,92 @@ def db():
 def login_required(vista):
     @wraps(vista)
     def envoltorio(*args, **kwargs):
-        if &quot;access_token&quot; not in session:
-            return redirect(url_for(&quot;login&quot;))
+        if "access_token" not in session:
+            return redirect(url_for("login"))
         try:
             return vista(*args, **kwargs)
         except Exception as e:  # sesión caducada y no renovable
-            if &quot;JWT&quot; in str(e) or &quot;refresh&quot; in str(e).lower():
+            if "JWT" in str(e) or "refresh" in str(e).lower():
                 session.clear()
-                flash(&quot;Tu sesión ha caducado. Vuelve a entrar.&quot;)
-                return redirect(url_for(&quot;login&quot;))
+                flash("Tu sesión ha caducado. Vuelve a entrar.")
+                return redirect(url_for("login"))
             raise
     return envoltorio
 
 
 def primero(valor):
-    &quot;&quot;&quot;PostgREST devuelve un objeto o una lista según la relación; unifícalo.&quot;&quot;&quot;
+    """PostgREST devuelve un objeto o una lista según la relación; unifícalo."""
     if isinstance(valor, list):
         return valor[0] if valor else None
     return valor
 
 
 # ---------------------------------------------------------------- Plan y calendario
-DIAS_CORTOS = [&quot;lun&quot;, &quot;mar&quot;, &quot;mié&quot;, &quot;jue&quot;, &quot;vie&quot;, &quot;sáb&quot;, &quot;dom&quot;]
-DIAS_LARGOS = [&quot;lunes&quot;, &quot;martes&quot;, &quot;miércoles&quot;, &quot;jueves&quot;, &quot;viernes&quot;, &quot;sábado&quot;, &quot;domingo&quot;]
-MESES = [&quot;ene&quot;, &quot;feb&quot;, &quot;mar&quot;, &quot;abr&quot;, &quot;may&quot;, &quot;jun&quot;, &quot;jul&quot;, &quot;ago&quot;, &quot;sep&quot;, &quot;oct&quot;, &quot;nov&quot;, &quot;dic&quot;]
+DIAS_CORTOS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 DIAS_ENTRENO = (0, 2, 4)  # lunes, miércoles y viernes
 # Iconos: emoticonos a color (Twemoji, CC-BY 4.0, en static/emoji) y unos pocos iconos de línea (sprite) para flechas y cerrar.
 EMOJI_ICONOS = {
-    &quot;cara1&quot;: &quot;1f604&quot;, &quot;cara2&quot;: &quot;1f642&quot;, &quot;cara3&quot;: &quot;1f610&quot;, &quot;cara4&quot;: &quot;1f613&quot;, &quot;cara5&quot;: &quot;1f975&quot;,
-    &quot;pierna&quot;: &quot;1f9b5&quot;, &quot;espalda&quot;: &quot;1f9d8&quot;, &quot;hombro&quot;: &quot;1f4aa&quot;, &quot;cuerpo&quot;: &quot;1f938&quot;,
-    &quot;brote&quot;: &quot;1f331&quot;, &quot;hoja&quot;: &quot;1f33f&quot;, &quot;arbol&quot;: &quot;1f333&quot;,
-    &quot;camara&quot;: &quot;1f4f7&quot;, &quot;foco&quot;: &quot;1f4f8&quot;, &quot;video&quot;: &quot;1f3a5&quot;, &quot;regla&quot;: &quot;1f4cf&quot;,
-    &quot;ok&quot;: &quot;2705&quot;, &quot;alerta&quot;: &quot;26a0&quot;, &quot;idea&quot;: &quot;1f4a1&quot;, &quot;nube&quot;: &quot;1f4be&quot;, &quot;volumen&quot;: &quot;1f50a&quot;, &quot;mudo&quot;: &quot;1f507&quot;,
-    &quot;repetir&quot;: &quot;1f504&quot;, &quot;voltear&quot;: &quot;1f504&quot;, &quot;repetirtest&quot;: &quot;1f501&quot;, &quot;calendario&quot;: &quot;1f4c5&quot;, &quot;candado&quot;: &quot;1f512&quot;,
-    &quot;nota&quot;: &quot;1f4dd&quot;, &quot;reloj&quot;: &quot;23f1&quot;, &quot;zapatilla&quot;: &quot;1f45f&quot;, &quot;imagen&quot;: &quot;1f5bc&quot;, &quot;lupa&quot;: &quot;1f50e&quot;, &quot;ojo&quot;: &quot;1f440&quot;,
-    &quot;grabar&quot;: &quot;1f534&quot;, &quot;play&quot;: &quot;25b6&quot;, &quot;pausa&quot;: &quot;23f8&quot;,
+    "cara1": "1f604", "cara2": "1f642", "cara3": "1f610", "cara4": "1f613", "cara5": "1f975",
+    "pierna": "1f9b5", "espalda": "1f9d8", "hombro": "1f4aa", "cuerpo": "1f938",
+    "brote": "1f331", "hoja": "1f33f", "arbol": "1f333",
+    "camara": "1f4f7", "foco": "1f4f8", "video": "1f3a5", "regla": "1f4cf",
+    "ok": "2705", "alerta": "26a0", "idea": "1f4a1", "nube": "1f4be", "volumen": "1f50a", "mudo": "1f507",
+    "repetir": "1f504", "voltear": "1f504", "repetirtest": "1f501", "calendario": "1f4c5", "candado": "1f512",
+    "nota": "1f4dd", "reloj": "23f1", "zapatilla": "1f45f", "imagen": "1f5bc", "lupa": "1f50e", "ojo": "1f440",
+    "grabar": "1f534", "play": "25b6", "pausa": "23f8",
 }
 
 
 @app.template_global()
 def emoji_mapa():
-    pre, suf = url_for(&quot;static&quot;, filename=&quot;emoji/XX_ID_XX.svg&quot;).split(&quot;XX_ID_XX&quot;)
-    return {&quot;mapa&quot;: EMOJI_ICONOS, &quot;pre&quot;: pre, &quot;suf&quot;: suf}
+    pre, suf = url_for("static", filename="emoji/XX_ID_XX.svg").split("XX_ID_XX")
+    return {"mapa": EMOJI_ICONOS, "pre": pre, "suf": suf}
 
 
 @app.template_global()
-def ico(nombre, clase=&quot;&quot;):
-    &quot;&quot;&quot;Icono: emoticono a color (static/emoji) o, para flechas/cerrar/check, icono de línea del sprite.&quot;&quot;&quot;
+def ico(nombre, clase=""):
+    """Icono: emoticono a color (static/emoji) o, para flechas/cerrar/check, icono de línea del sprite."""
     from markupsafe import Markup, escape
     if nombre in EMOJI_ICONOS:
-        return Markup(&#x27;&lt;img class=&quot;ico emo %s&quot; src=&quot;%s&quot; alt=&quot;&quot; aria-hidden=&quot;true&quot; draggable=&quot;false&quot;&gt;&#x27; % (
-            escape(clase), url_for(&quot;static&quot;, filename=&quot;emoji/%s.svg&quot; % EMOJI_ICONOS[nombre])))
-    return Markup(&#x27;&lt;svg class=&quot;ico %s&quot; aria-hidden=&quot;true&quot;&gt;&lt;use href=&quot;#i-%s&quot;/&gt;&lt;/svg&gt;&#x27; % (escape(clase), escape(nombre)))
+        return Markup('&lt;img class="ico emo %s" src="%s" alt="" aria-hidden="true" draggable="false"&gt;' % (
+            escape(clase), url_for("static", filename="emoji/%s.svg" % EMOJI_ICONOS[nombre])))
+    return Markup('&lt;svg class="ico %s" aria-hidden="true"&gt;&lt;use href="#i-%s"/&gt;&lt;/svg&gt;' % (escape(clase), escape(nombre)))
 
 
 # Zona del cuerpo -&gt; nombre de icono (ver templates/_sprite.html)
-EMOJIS_ZONA = [(&quot;cadera&quot;, &quot;pierna&quot;), (&quot;pierna&quot;, &quot;pierna&quot;), (&quot;espalda&quot;, &quot;espalda&quot;), (&quot;hombro&quot;, &quot;hombro&quot;),
-               (&quot;integra&quot;, &quot;cuerpo&quot;), (&quot;cuerpo&quot;, &quot;cuerpo&quot;)]
-CARAS = {1: (&quot;cara1&quot;, &quot;Muy fácil&quot;), 2: (&quot;cara2&quot;, &quot;Fácil&quot;), 3: (&quot;cara3&quot;, &quot;Normal&quot;),
-         4: (&quot;cara4&quot;, &quot;Difícil&quot;), 5: (&quot;cara5&quot;, &quot;Muy difícil&quot;)}
+EMOJIS_ZONA = [("cadera", "pierna"), ("pierna", "pierna"), ("espalda", "espalda"), ("hombro", "hombro"),
+               ("integra", "cuerpo"), ("cuerpo", "cuerpo")]
+CARAS = {1: ("cara1", "Muy fácil"), 2: ("cara2", "Fácil"), 3: ("cara3", "Normal"),
+         4: ("cara4", "Difícil"), 5: ("cara5", "Muy difícil")}
 
 
 def hoy():
     try:
         from zoneinfo import ZoneInfo
-        return datetime.now(ZoneInfo(&quot;Europe/Madrid&quot;)).date()
+        return datetime.now(ZoneInfo("Europe/Madrid")).date()
     except Exception:
         return (datetime.utcnow() + timedelta(hours=1)).date()
 
 
 def parse_fecha(valor):
-    &quot;&quot;&quot;Fecha (date) a partir de un timestamp ISO de Supabase, en hora de Madrid.&quot;&quot;&quot;
+    """Fecha (date) a partir de un timestamp ISO de Supabase, en hora de Madrid."""
     if not valor:
         return None
     try:
-        dt = datetime.fromisoformat(str(valor).replace(&quot;Z&quot;, &quot;+00:00&quot;))
+        dt = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
     except ValueError:
         return date.fromisoformat(str(valor)[:10])
     try:
         from zoneinfo import ZoneInfo
-        return dt.astimezone(ZoneInfo(&quot;Europe/Madrid&quot;)).date()
+        return dt.astimezone(ZoneInfo("Europe/Madrid")).date()
     except Exception:
         return dt.date()
 
 
 def dias_entreno(desde, n):
-    &quot;&quot;&quot;Las n primeras fechas de lunes/miércoles/viernes a partir de &#x27;desde&#x27; (incluida).&quot;&quot;&quot;
+    """Las n primeras fechas de lunes/miércoles/viernes a partir de 'desde' (incluida)."""
     fechas, d = [], desde
     while len(fechas) &lt; n:
         if d.weekday() in DIAS_ENTRENO:
@@ -251,9 +251,9 @@ def lunes_de(d):
 
 
 def fechas_por_defecto(semanas, f_eval):
-    &quot;&quot;&quot;Reparte las sesiones de cada semana del plan dentro de su semana natural (lunes a domingo).
+    """Reparte las sesiones de cada semana del plan dentro de su semana natural (lunes a domingo).
     La semana 1 es la de la evaluación (o la siguiente si ya es sábado o domingo).
-    Se prefieren lunes, miércoles y viernes; en la semana 1 solo valen los días desde la evaluación.&quot;&quot;&quot;
+    Se prefieren lunes, miércoles y viernes; en la semana 1 solo valen los días desde la evaluación."""
     ancla = lunes_de(f_eval) + (timedelta(days=7) if f_eval.weekday() &gt; 4 else timedelta())
     res = {}
     for w in sorted(set(semanas)):
@@ -272,47 +272,47 @@ def fechas_por_defecto(semanas, f_eval):
 
 
 def datos_sesion(nombre):
-    &quot;&quot;&quot;&#x27;Semana 2 · Sesión 3: Integración&#x27; -&gt; (2, 3, &#x27;Integración&#x27;).&quot;&quot;&quot;
-    m = re.match(r&quot;Semana (\d+) · Sesión (\d+): (.+)&quot;, nombre or &quot;&quot;)
-    return (int(m.group(1)), int(m.group(2)), m.group(3)) if m else (1, 1, nombre or &quot;&quot;)
+    """'Semana 2 · Sesión 3: Integración' -&gt; (2, 3, 'Integración')."""
+    m = re.match(r"Semana (\d+) · Sesión (\d+): (.+)", nombre or "")
+    return (int(m.group(1)), int(m.group(2)), m.group(3)) if m else (1, 1, nombre or "")
 
 
 def emoji_zona(zona):
     z = zona.lower()
-    return next((e for k, e in EMOJIS_ZONA if k in z), &quot;cuerpo&quot;)
+    return next((e for k, e in EMOJIS_ZONA if k in z), "cuerpo")
 
 
 def zona_corta(zona):
-    return zona.replace(&quot;Integración de movimientos&quot;, &quot;Integración&quot;).replace(&quot;Cadera y miembro inferior&quot;, &quot;Cadera y piernas&quot;)
+    return zona.replace("Integración de movimientos", "Integración").replace("Cadera y miembro inferior", "Cadera y piernas")
 
 
 def ultima_evaluacion(c):
     return primero(
-        c.table(&quot;evaluaciones&quot;).select(&quot;*, planes(*)&quot;)
-        .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
-        .order(&quot;fecha_evaluacion&quot;, desc=True).limit(1).execute().data)
+        c.table("evaluaciones").select("*, planes(*)")
+        .eq("usuario_id", session["user_id"])
+        .order("fecha_evaluacion", desc=True).limit(1).execute().data)
 
 
 def estado_plan(c):
-    &quot;&quot;&quot;Todo lo que necesitan Plan, Perfil y Progreso sobre el plan actual del usuario.&quot;&quot;&quot;
+    """Todo lo que necesitan Plan, Perfil y Progreso sobre el plan actual del usuario."""
     ev = ultima_evaluacion(c)
-    res = {&quot;evaluacion&quot;: ev, &quot;plan&quot;: None, &quot;sesiones&quot;: [], &quot;siguiente&quot;: None,
-           &quot;hechas&quot;: 0, &quot;total&quot;: 0, &quot;completado&quot;: False, &quot;hoy&quot;: hoy()}
-    if not ev or not ev.get(&quot;plan_id&quot;):
+    res = {"evaluacion": ev, "plan": None, "sesiones": [], "siguiente": None,
+           "hechas": 0, "total": 0, "completado": False, "hoy": hoy()}
+    if not ev or not ev.get("plan_id"):
         return res
-    plan = primero(ev[&quot;planes&quot;])
-    uid = session[&quot;user_id&quot;]
+    plan = primero(ev["planes"])
+    uid = session["user_id"]
     sesiones, regs, planif = en_paralelo(
-        lambda: c.table(&quot;sesiones&quot;).select(&quot;*&quot;).eq(&quot;plan_id&quot;, ev[&quot;plan_id&quot;]).order(&quot;id&quot;).execute().data,
-        lambda: (c.table(&quot;registros_sesion&quot;).select(&quot;sesion_id, dificultad_percibida, fecha_sesion&quot;)
-                 .eq(&quot;usuario_id&quot;, uid).gte(&quot;fecha_sesion&quot;, ev[&quot;fecha_evaluacion&quot;])
-                 .order(&quot;fecha_sesion&quot;).execute().data),
-        lambda: c.table(&quot;planificacion&quot;).select(&quot;sesion_id, fecha&quot;).eq(&quot;evaluacion_id&quot;, ev[&quot;id&quot;]).execute().data)
-    f_eval = parse_fecha(ev[&quot;fecha_evaluacion&quot;]) or res[&quot;hoy&quot;]
+        lambda: c.table("sesiones").select("*").eq("plan_id", ev["plan_id"]).order("id").execute().data,
+        lambda: (c.table("registros_sesion").select("sesion_id, dificultad_percibida, fecha_sesion")
+                 .eq("usuario_id", uid).gte("fecha_sesion", ev["fecha_evaluacion"])
+                 .order("fecha_sesion").execute().data),
+        lambda: c.table("planificacion").select("sesion_id, fecha").eq("evaluacion_id", ev["id"]).execute().data)
+    f_eval = parse_fecha(ev["fecha_evaluacion"]) or res["hoy"]
     por_sesion = {}
     for r in regs:
-        por_sesion[r[&quot;sesion_id&quot;]] = r  # el último registro manda
-    meta = [datos_sesion(x[&quot;nombre&quot;]) for x in sesiones]
+        por_sesion[r["sesion_id"]] = r  # el último registro manda
+    meta = [datos_sesion(x["nombre"]) for x in sesiones]
     por_semana = fechas_por_defecto([m[0] for m in meta], f_eval)
     cursor = {}
     defecto = []
@@ -320,34 +320,34 @@ def estado_plan(c):
         k = cursor.get(m[0], 0)
         cursor[m[0]] = k + 1
         defecto.append(por_semana[m[0]][0][k])
-    elegidas = {x[&quot;sesion_id&quot;]: date.fromisoformat(str(x[&quot;fecha&quot;])[:10]) for x in planif}
-    hoy_ = res[&quot;hoy&quot;]
+    elegidas = {x["sesion_id"]: date.fromisoformat(str(x["fecha"])[:10]) for x in planif}
+    hoy_ = res["hoy"]
     lista = []
     for s, f0 in zip(sesiones, defecto):
-        sem, num, zona = datos_sesion(s[&quot;nombre&quot;])
-        r = por_sesion.get(s[&quot;id&quot;])
+        sem, num, zona = datos_sesion(s["nombre"])
+        r = por_sesion.get(s["id"])
         # Hecha: el día en que se hizo. Pendiente: el día elegido en el calendario o, si no, lun-mié-vie.
-        f = (parse_fecha(r[&quot;fecha_sesion&quot;]) if r else None) or elegidas.get(s[&quot;id&quot;]) or f0
+        f = (parse_fecha(r["fecha_sesion"]) if r else None) or elegidas.get(s["id"]) or f0
         lista.append({
-            &quot;sem_ini&quot;: por_semana[sem][1], &quot;sem_fin&quot;: por_semana[sem][2],
-            &quot;id&quot;: s[&quot;id&quot;], &quot;semana&quot;: sem, &quot;num&quot;: num, &quot;zona&quot;: zona, &quot;zona_corta&quot;: zona_corta(zona),
-            &quot;emoji&quot;: emoji_zona(zona), &quot;duracion&quot;: s.get(&quot;duracion&quot;) or 0, &quot;fecha&quot;: f,
-            &quot;dia_corto&quot;: DIAS_CORTOS[f.weekday()], &quot;dia_largo&quot;: DIAS_LARGOS[f.weekday()],
-            &quot;dia_num&quot;: f.day, &quot;mes&quot;: MESES[f.month - 1], &quot;es_hoy&quot;: f == hoy_,
-            &quot;estado&quot;: &quot;hecha&quot; if r else &quot;toca&quot;,
-            &quot;dificultad&quot;: r[&quot;dificultad_percibida&quot;] if r else None,
-            &quot;dificultad_emoji&quot;: CARAS.get(r[&quot;dificultad_percibida&quot;], (&quot;&quot;, &quot;&quot;))[0] if r else &quot;&quot;,
+            "sem_ini": por_semana[sem][1], "sem_fin": por_semana[sem][2],
+            "id": s["id"], "semana": sem, "num": num, "zona": zona, "zona_corta": zona_corta(zona),
+            "emoji": emoji_zona(zona), "duracion": s.get("duracion") or 0, "fecha": f,
+            "dia_corto": DIAS_CORTOS[f.weekday()], "dia_largo": DIAS_LARGOS[f.weekday()],
+            "dia_num": f.day, "mes": MESES[f.month - 1], "es_hoy": f == hoy_,
+            "estado": "hecha" if r else "toca",
+            "dificultad": r["dificultad_percibida"] if r else None,
+            "dificultad_emoji": CARAS.get(r["dificultad_percibida"], ("", ""))[0] if r else "",
         })
-    pendientes = [s for s in lista if s[&quot;estado&quot;] != &quot;hecha&quot;]
+    pendientes = [s for s in lista if s["estado"] != "hecha"]
     for k, s in enumerate(pendientes):
         if k &gt; 0:
-            s[&quot;estado&quot;] = &quot;bloqueada&quot;  # hay que completar antes la anterior
-        elif s[&quot;fecha&quot;] &lt; hoy_:
-            s[&quot;estado&quot;] = &quot;atrasada&quot;
+            s["estado"] = "bloqueada"  # hay que completar antes la anterior
+        elif s["fecha"] &lt; hoy_:
+            s["estado"] = "atrasada"
     if pendientes:
         sig = pendientes[0]
-        sig[&quot;cuando&quot;] = &quot;hoy&quot; if sig[&quot;fecha&quot;] == hoy_ else (&quot;atrasada&quot; if sig[&quot;fecha&quot;] &lt; hoy_ else &quot;proxima&quot;)
-        res[&quot;siguiente&quot;] = sig
+        sig["cuando"] = "hoy" if sig["fecha"] == hoy_ else ("atrasada" if sig["fecha"] &lt; hoy_ else "proxima")
+        res["siguiente"] = sig
     res.update(plan=plan, sesiones=lista, defecto=defecto, hechas=len(lista) - len(pendientes),
                total=len(lista), completado=bool(lista) and not pendientes)
     return res
@@ -357,297 +357,297 @@ DESCANSO_MIN = 2   # días de diferencia mínimos entre dos sesiones: al menos u
 
 
 def juntas(fechas):
-    &quot;&quot;&quot;Parejas de sesiones consecutivas del plan (en orden) separadas por menos de DESCANSO_MIN días.
-    &#x27;fechas&#x27; es una lista [(id, fecha)] en el orden del plan.&quot;&quot;&quot;
+    """Parejas de sesiones consecutivas del plan (en orden) separadas por menos de DESCANSO_MIN días.
+    'fechas' es una lista [(id, fecha)] en el orden del plan."""
     return [(a[0], b[0]) for a, b in zip(fechas, fechas[1:]) if (b[1] - a[1]).days &lt; DESCANSO_MIN]
 
 
 def _empujar(misma, ids, k, destino, fin, paso):
-    &quot;&quot;&quot;Coloca la sesión k en &#x27;destino&#x27; y empuja las siguientes pendientes de su semana &#x27;paso&#x27; días hacia delante si hace falta.&quot;&quot;&quot;
-    cambios = {misma[k][&quot;id&quot;]: destino}
+    """Coloca la sesión k en 'destino' y empuja las siguientes pendientes de su semana 'paso' días hacia delante si hace falta."""
+    cambios = {misma[k]["id"]: destino}
     ultima = destino
     for x in misma[k + 1:]:
-        if x[&quot;estado&quot;] == &quot;hecha&quot;:
+        if x["estado"] == "hecha":
             continue
-        if (x[&quot;fecha&quot;] - ultima).days &lt; paso:
+        if (x["fecha"] - ultima).days &lt; paso:
             ultima = ultima + timedelta(days=paso)
             if ultima &gt; fin:
                 return None
-            cambios[x[&quot;id&quot;]] = ultima
+            cambios[x["id"]] = ultima
         else:
-            ultima = x[&quot;fecha&quot;]
+            ultima = x["fecha"]
     return cambios
 
 
 def calcular_movimiento(sesiones, sesion_id, destino, hoy_):
-    &quot;&quot;&quot;Mueve una sesión pendiente a &#x27;destino&#x27;, siempre dentro de su semana (lunes a domingo) y sin romper
+    """Mueve una sesión pendiente a 'destino', siempre dentro de su semana (lunes a domingo) y sin romper
     el orden. Reglas: nunca en un día pasado, después de la sesión anterior y con al menos un día de descanso
     entre sesiones (no dos días seguidos). Las siguientes de la semana se empujan si hace falta.
-    Devuelve (cambios {sesion_id: fecha}, error).&quot;&quot;&quot;
-    ids = [x[&quot;id&quot;] for x in sesiones]
+    Devuelve (cambios {sesion_id: fecha}, error)."""
+    ids = [x["id"] for x in sesiones]
     if sesion_id not in ids:
-        return None, &quot;Esa sesión no es de tu plan.&quot;
+        return None, "Esa sesión no es de tu plan."
     k_global = ids.index(sesion_id)
     me = sesiones[k_global]
-    if me[&quot;estado&quot;] == &quot;hecha&quot;:
-        return None, &quot;Esa sesión ya está hecha.&quot;
-    if not (me[&quot;sem_ini&quot;] &lt;= destino &lt;= me[&quot;sem_fin&quot;]):
-        return None, &quot;Cada sesión solo se puede mover dentro de su semana.&quot;
+    if me["estado"] == "hecha":
+        return None, "Esa sesión ya está hecha."
+    if not (me["sem_ini"] &lt;= destino &lt;= me["sem_fin"]):
+        return None, "Cada sesión solo se puede mover dentro de su semana."
     if destino &lt; hoy_:
-        return None, &quot;No puedes colocar una sesión en un día que ya pasó.&quot;
-    misma = [x for x in sesiones if x[&quot;semana&quot;] == me[&quot;semana&quot;]]
-    k = [x[&quot;id&quot;] for x in misma].index(sesion_id)
-    previas = [x[&quot;fecha&quot;] for x in misma[:k]]
+        return None, "No puedes colocar una sesión en un día que ya pasó."
+    misma = [x for x in sesiones if x["semana"] == me["semana"]]
+    k = [x["id"] for x in misma].index(sesion_id)
+    previas = [x["fecha"] for x in misma[:k]]
     if previas and destino &lt;= max(previas):
-        return None, &quot;Debe ir después de la sesión anterior de esa semana.&quot;
-    antes = juntas([(x[&quot;id&quot;], x[&quot;fecha&quot;]) for x in sesiones])
+        return None, "Debe ir después de la sesión anterior de esa semana."
+    antes = juntas([(x["id"], x["fecha"]) for x in sesiones])
     nuevas = None
     for paso in (DESCANSO_MIN, 1):          # primero con descanso; si la semana no da más de sí, lo mínimo posible
-        cambios = _empujar(misma, ids, k, destino, me[&quot;sem_fin&quot;], paso)
+        cambios = _empujar(misma, ids, k, destino, me["sem_fin"], paso)
         if cambios is None:
             continue
-        despues = juntas([(x[&quot;id&quot;], cambios.get(x[&quot;id&quot;], x[&quot;fecha&quot;])) for x in sesiones])
+        despues = juntas([(x["id"], cambios.get(x["id"], x["fecha"])) for x in sesiones])
         creadas = [p for p in despues if p not in antes]      # parejas seguidas que antes no existían
         if not creadas:
             return cambios, None
         if nuevas is None:
             nuevas = creadas
     if nuevas:
-        nom = {x[&quot;id&quot;]: &quot;S%d·%d&quot; % (x[&quot;semana&quot;], x[&quot;num&quot;]) for x in sesiones}
-        return None, &quot;Ese día deja %s y %s en días seguidos. Deja al menos un día de descanso entre sesiones.&quot; % (nom[nuevas[0][0]], nom[nuevas[0][1]])
-    return None, &quot;No caben las demás sesiones de la semana después de ese día.&quot;
+        nom = {x["id"]: "S%d·%d" % (x["semana"], x["num"]) for x in sesiones}
+        return None, "Ese día deja %s y %s en días seguidos. Deja al menos un día de descanso entre sesiones." % (nom[nuevas[0][0]], nom[nuevas[0][1]])
+    return None, "No caben las demás sesiones de la semana después de ese día."
 
 
 def reorganizar_con_descanso(sesiones, hoy_):
-    &quot;&quot;&quot;Recoloca todas las sesiones pendientes: lunes-miércoles-viernes si se puede, con al menos un día de descanso
+    """Recoloca todas las sesiones pendientes: lunes-miércoles-viernes si se puede, con al menos un día de descanso
     entre sesiones y dentro de su semana. Si una semana no da más de sí (por ejemplo, la primera empezada a mitad),
-    se deja el mayor descanso posible. Devuelve {sesion_id: fecha}.&quot;&quot;&quot;
+    se deja el mayor descanso posible. Devuelve {sesion_id: fecha}."""
     res = {}
     previa = None   # fecha de la sesión anterior en el plan
     por_semana = {}
     for x in sesiones:
-        por_semana.setdefault(x[&quot;semana&quot;], []).append(x)
+        por_semana.setdefault(x["semana"], []).append(x)
     for sem in sorted(por_semana):
         grupo = por_semana[sem]
         for i, x in enumerate(grupo):
-            if x[&quot;estado&quot;] == &quot;hecha&quot;:
-                previa = x[&quot;fecha&quot;]
+            if x["estado"] == "hecha":
+                previa = x["fecha"]
                 continue
-            restantes = sum(1 for y in grupo[i + 1:] if y[&quot;estado&quot;] != &quot;hecha&quot;)
+            restantes = sum(1 for y in grupo[i + 1:] if y["estado"] != "hecha")
             for paso in (DESCANSO_MIN, 1):
-                desde = max(x[&quot;sem_ini&quot;], hoy_, (previa + timedelta(days=paso)) if previa else x[&quot;sem_ini&quot;])
-                hasta = x[&quot;sem_fin&quot;] - timedelta(days=paso * restantes)
+                desde = max(x["sem_ini"], hoy_, (previa + timedelta(days=paso)) if previa else x["sem_ini"])
+                hasta = x["sem_fin"] - timedelta(days=paso * restantes)
                 dias = [desde + timedelta(days=n) for n in range((hasta - desde).days + 1)]
                 if dias:
                     break
             if not dias:
-                dias = [min(max(desde, x[&quot;sem_ini&quot;]), x[&quot;sem_fin&quot;])]
+                dias = [min(max(desde, x["sem_ini"]), x["sem_fin"])]
             elegido = next((d for d in dias if d.weekday() in DIAS_ENTRENO), dias[0])
-            res[x[&quot;id&quot;]] = elegido
+            res[x["id"]] = elegido
             previa = elegido
     return res
 
 
 def tarea_dosis(t):
-    &quot;&quot;&quot;Interpreta una tarea para el cronómetro o el contador: series, tiempos y ritmo.&quot;&quot;&quot;
-    desc = t.get(&quot;descripcion&quot;) or &quot;&quot;
-    m = re.match(r&quot;(\d+) (?:series?|rondas) de (\d+)&quot;, desc)
+    """Interpreta una tarea para el cronómetro o el contador: series, tiempos y ritmo."""
+    desc = t.get("descripcion") or ""
+    m = re.match(r"(\d+) (?:series?|rondas) de (\d+)", desc)
     series = int(m.group(1)) if m else 1
-    lado = &quot;por lado&quot; in (t.get(&quot;nombre&quot;) or &quot;&quot;)
-    tiempo, reps = t.get(&quot;tiempos&quot;), t.get(&quot;repeticiones&quot;)
+    lado = "por lado" in (t.get("nombre") or "")
+    tiempo, reps = t.get("tiempos"), t.get("repeticiones")
     if tiempo:
-        modo = &quot;pnf&quot; if desc.startswith((&quot;2 rondas&quot;, &quot;1 ronda&quot;, &quot;3 rondas&quot;, &quot;4 rondas&quot;)) or &quot; rondas de &quot; in desc else &quot;tiempo&quot;
-        return {&quot;modo&quot;: modo, &quot;series&quot;: series, &quot;valor&quot;: tiempo[&quot;tiempo_segundos&quot;], &quot;lado&quot;: lado}
+        modo = "pnf" if desc.startswith(("2 rondas", "1 ronda", "3 rondas", "4 rondas")) or " rondas de " in desc else "tiempo"
+        return {"modo": modo, "series": series, "valor": tiempo["tiempo_segundos"], "lado": lado}
     if reps:
-        ritmo = {&quot;lenta&quot;: 4, &quot;moderada&quot;: 3, &quot;rápida&quot;: 2, &quot;mantenida&quot;: 7}.get((reps.get(&quot;velocidad&quot;) or &quot;&quot;).lower(), 3)
-        return {&quot;modo&quot;: &quot;reps&quot;, &quot;series&quot;: series, &quot;valor&quot;: reps[&quot;numero_repeticiones&quot;], &quot;lado&quot;: lado,
-                &quot;ritmo&quot;: ritmo, &quot;velocidad&quot;: reps.get(&quot;velocidad&quot;) or &quot;&quot;}
-    return {&quot;modo&quot;: &quot;libre&quot;, &quot;series&quot;: 1, &quot;valor&quot;: 0, &quot;lado&quot;: False}
+        ritmo = {"lenta": 4, "moderada": 3, "rápida": 2, "mantenida": 7}.get((reps.get("velocidad") or "").lower(), 3)
+        return {"modo": "reps", "series": series, "valor": reps["numero_repeticiones"], "lado": lado,
+                "ritmo": ritmo, "velocidad": reps.get("velocidad") or ""}
+    return {"modo": "libre", "series": 1, "valor": 0, "lado": False}
 
 
 # ---------------------------------------------------------------- Cuentas
-@app.route(&quot;/registro&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
+@app.route("/registro", methods=["GET", "POST"])
 def registro():
-    if request.method == &quot;POST&quot;:
-        nombre = request.form[&quot;nombre_usuario&quot;].strip()
-        correo = request.form[&quot;correo&quot;].strip()
-        clave = request.form[&quot;clave&quot;]
+    if request.method == "POST":
+        nombre = request.form["nombre_usuario"].strip()
+        correo = request.form["correo"].strip()
+        clave = request.form["clave"]
         if not nombre or len(clave) &lt; 8:
-            flash(&quot;Pon un nombre de usuario y una contraseña de al menos 8 caracteres.&quot;)
-            return render_template(&quot;registro.html&quot;)
+            flash("Pon un nombre de usuario y una contraseña de al menos 8 caracteres.")
+            return render_template("registro.html")
         try:
             res = anon_client().auth.sign_up({
-                &quot;email&quot;: correo,
-                &quot;password&quot;: clave,
-                &quot;options&quot;: {&quot;data&quot;: {&quot;nombre_usuario&quot;: nombre}},
+                "email": correo,
+                "password": clave,
+                "options": {"data": {"nombre_usuario": nombre}},
             })
         except Exception:
-            app.logger.exception(&quot;Fallo al registrar usuario&quot;)
-            flash(&quot;No se pudo crear la cuenta. Puede que el correo o el nombre de usuario ya existan.&quot;)
-            return render_template(&quot;registro.html&quot;)
+            app.logger.exception("Fallo al registrar usuario")
+            flash("No se pudo crear la cuenta. Puede que el correo o el nombre de usuario ya existan.")
+            return render_template("registro.html")
         if res.session is None:  # Supabase pide confirmar el correo
-            flash(&quot;Cuenta creada. Revisa tu correo para confirmarla y después entra.&quot;)
-            return redirect(url_for(&quot;login&quot;))
+            flash("Cuenta creada. Revisa tu correo para confirmarla y después entra.")
+            return redirect(url_for("login"))
         guardar_sesion(res.session, res.user)
-        return redirect(url_for(&quot;inicio&quot;))
-    return render_template(&quot;registro.html&quot;)
+        return redirect(url_for("inicio"))
+    return render_template("registro.html")
 
 
-@app.route(&quot;/entrar&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
+@app.route("/entrar", methods=["GET", "POST"])
 def login():
-    if request.method == &quot;POST&quot;:
+    if request.method == "POST":
         try:
             res = anon_client().auth.sign_in_with_password({
-                &quot;email&quot;: request.form[&quot;correo&quot;].strip(),
-                &quot;password&quot;: request.form[&quot;clave&quot;],
+                "email": request.form["correo"].strip(),
+                "password": request.form["clave"],
             })
         except Exception:
-            app.logger.exception(&quot;Fallo al iniciar sesión&quot;)
-            flash(&quot;Correo o contraseña incorrectos.&quot;)
-            return render_template(&quot;login.html&quot;)
+            app.logger.exception("Fallo al iniciar sesión")
+            flash("Correo o contraseña incorrectos.")
+            return render_template("login.html")
         guardar_sesion(res.session, res.user)
-        return redirect(url_for(&quot;inicio&quot;))
-    return render_template(&quot;login.html&quot;)
+        return redirect(url_for("inicio"))
+    return render_template("login.html")
 
 
-@app.route(&quot;/salir&quot;)
+@app.route("/salir")
 def salir():
     session.clear()
-    return redirect(url_for(&quot;login&quot;))
+    return redirect(url_for("login"))
 
 
 # ---------------------------------------------------------------- Inicio, perfil y progreso
-@app.route(&quot;/&quot;)
+@app.route("/")
 @login_required
 def inicio():
     e = estado_plan(db())
-    if not e[&quot;evaluacion&quot;]:
-        return redirect(url_for(&quot;test&quot;))  # primera vez: presentación del test
-    if e[&quot;completado&quot;]:
-        flash(&quot;¡Has completado tu plan! Repite el test para recibir el siguiente.&quot;)
-        return redirect(url_for(&quot;test&quot;))
+    if not e["evaluacion"]:
+        return redirect(url_for("test"))  # primera vez: presentación del test
+    if e["completado"]:
+        flash("¡Has completado tu plan! Repite el test para recibir el siguiente.")
+        return redirect(url_for("test"))
     # Mini calendario de la semana de la próxima sesión, para la caja azul del plan.
     semana_mini = []
-    if e[&quot;siguiente&quot;]:
-        lunes_ = e[&quot;siguiente&quot;][&quot;fecha&quot;] - timedelta(days=e[&quot;siguiente&quot;][&quot;fecha&quot;].weekday())
+    if e["siguiente"]:
+        lunes_ = e["siguiente"]["fecha"] - timedelta(days=e["siguiente"]["fecha"].weekday())
         for i in range(7):
             f = lunes_ + timedelta(days=i)
-            semana_mini.append({&quot;letra&quot;: &quot;LMXJVSD&quot;[i], &quot;num&quot;: f.day, &quot;hoy&quot;: f == e[&quot;hoy&quot;],
-                                &quot;sesion&quot;: next((x for x in e[&quot;sesiones&quot;] if x[&quot;fecha&quot;] == f), None)})
-    return render_template(&quot;plan.html&quot;, semana_mini=semana_mini, **e)
+            semana_mini.append({"letra": "LMXJVSD"[i], "num": f.day, "hoy": f == e["hoy"],
+                                "sesion": next((x for x in e["sesiones"] if x["fecha"] == f), None)})
+    return render_template("plan.html", semana_mini=semana_mini, **e)
 
 
-@app.route(&quot;/calendario&quot;)
+@app.route("/calendario")
 @login_required
 def calendario():
     e = estado_plan(db())
-    if not e[&quot;evaluacion&quot;] or not e[&quot;sesiones&quot;]:
-        return redirect(url_for(&quot;inicio&quot;))
-    ses = e[&quot;sesiones&quot;]
-    inicios = {x[&quot;sem_ini&quot;]: x[&quot;semana&quot;] for x in ses}
-    desde = min(list(inicios) + [lunes_de(x[&quot;fecha&quot;]) for x in ses])
-    hasta = max(list(inicios) + [lunes_de(x[&quot;fecha&quot;]) for x in ses])
+    if not e["evaluacion"] or not e["sesiones"]:
+        return redirect(url_for("inicio"))
+    ses = e["sesiones"]
+    inicios = {x["sem_ini"]: x["semana"] for x in ses}
+    desde = min(list(inicios) + [lunes_de(x["fecha"]) for x in ses])
+    hasta = max(list(inicios) + [lunes_de(x["fecha"]) for x in ses])
     semanas = []
     d = desde
     while d &lt;= hasta:
         dias = []
         for i in range(7):
             f = d + timedelta(days=i)
-            dias.append({&quot;fecha&quot;: f, &quot;iso&quot;: f.isoformat(), &quot;num&quot;: f.day,
-                         &quot;mes&quot;: MESES[f.month - 1] if (f.day == 1 or (d == desde and i == 0)) else &quot;&quot;,
-                         &quot;hoy&quot;: f == e[&quot;hoy&quot;], &quot;pasado&quot;: f &lt; e[&quot;hoy&quot;],
-                         &quot;sesion&quot;: next((x for x in ses if x[&quot;fecha&quot;] == f), None)})
-        semanas.append({&quot;num&quot;: inicios.get(d), &quot;dias&quot;: dias})
+            dias.append({"fecha": f, "iso": f.isoformat(), "num": f.day,
+                         "mes": MESES[f.month - 1] if (f.day == 1 or (d == desde and i == 0)) else "",
+                         "hoy": f == e["hoy"], "pasado": f &lt; e["hoy"],
+                         "sesion": next((x for x in ses if x["fecha"] == f), None)})
+        semanas.append({"num": inicios.get(d), "dias": dias})
         d += timedelta(days=7)
-    datos = [{&quot;id&quot;: x[&quot;id&quot;], &quot;fecha&quot;: x[&quot;fecha&quot;].isoformat(), &quot;estado&quot;: x[&quot;estado&quot;], &quot;num&quot;: x[&quot;num&quot;], &quot;semana&quot;: x[&quot;semana&quot;],
-              &quot;ini&quot;: x[&quot;sem_ini&quot;].isoformat(), &quot;fin&quot;: x[&quot;sem_fin&quot;].isoformat(),
-              &quot;zona&quot;: x[&quot;zona_corta&quot;], &quot;emoji&quot;: x[&quot;emoji&quot;]} for x in ses]
-    return render_template(&quot;calendario.html&quot;, semanas=semanas, datos=datos, hoy=e[&quot;hoy&quot;].isoformat(),
-                           dias_cab=[&quot;L&quot;, &quot;M&quot;, &quot;X&quot;, &quot;J&quot;, &quot;V&quot;, &quot;S&quot;, &quot;D&quot;], plan=e[&quot;plan&quot;])
+    datos = [{"id": x["id"], "fecha": x["fecha"].isoformat(), "estado": x["estado"], "num": x["num"], "semana": x["semana"],
+              "ini": x["sem_ini"].isoformat(), "fin": x["sem_fin"].isoformat(),
+              "zona": x["zona_corta"], "emoji": x["emoji"]} for x in ses]
+    return render_template("calendario.html", semanas=semanas, datos=datos, hoy=e["hoy"].isoformat(),
+                           dias_cab=["L", "M", "X", "J", "V", "S", "D"], plan=e["plan"])
 
 
-@app.route(&quot;/calendario/mover&quot;, methods=[&quot;POST&quot;])
+@app.route("/calendario/mover", methods=["POST"])
 @login_required
 def calendario_mover():
     c = db()
     e = estado_plan(c)
     try:
-        sesion_id = int(request.form[&quot;sesion_id&quot;])
-        destino = date.fromisoformat(request.form[&quot;fecha&quot;])
+        sesion_id = int(request.form["sesion_id"])
+        destino = date.fromisoformat(request.form["fecha"])
     except (KeyError, ValueError):
-        return jsonify(ok=False, error=&quot;Datos no válidos.&quot;), 400
-    cambios, error = calcular_movimiento(e[&quot;sesiones&quot;], sesion_id, destino, e[&quot;hoy&quot;])
+        return jsonify(ok=False, error="Datos no válidos."), 400
+    cambios, error = calcular_movimiento(e["sesiones"], sesion_id, destino, e["hoy"])
     if error:
         return jsonify(ok=False, error=error), 400
-    filas = [{&quot;evaluacion_id&quot;: e[&quot;evaluacion&quot;][&quot;id&quot;], &quot;sesion_id&quot;: sid, &quot;usuario_id&quot;: session[&quot;user_id&quot;],
-              &quot;fecha&quot;: f.isoformat()} for sid, f in cambios.items()]
-    c.table(&quot;planificacion&quot;).upsert(filas, on_conflict=&quot;evaluacion_id,sesion_id&quot;).execute()
+    filas = [{"evaluacion_id": e["evaluacion"]["id"], "sesion_id": sid, "usuario_id": session["user_id"],
+              "fecha": f.isoformat()} for sid, f in cambios.items()]
+    c.table("planificacion").upsert(filas, on_conflict="evaluacion_id,sesion_id").execute()
     return jsonify(ok=True, movidas=len(filas), cambios={str(sid): f.isoformat() for sid, f in cambios.items()})
 
 
-@app.route(&quot;/calendario/restablecer&quot;, methods=[&quot;POST&quot;])
+@app.route("/calendario/restablecer", methods=["POST"])
 @login_required
 def calendario_restablecer():
     c = db()
     e = estado_plan(c)
-    if e[&quot;evaluacion&quot;]:
-        pendientes = [x[&quot;id&quot;] for x in e[&quot;sesiones&quot;] if x[&quot;estado&quot;] != &quot;hecha&quot;]
+    if e["evaluacion"]:
+        pendientes = [x["id"] for x in e["sesiones"] if x["estado"] != "hecha"]
         if pendientes:
-            (c.table(&quot;planificacion&quot;).delete().eq(&quot;evaluacion_id&quot;, e[&quot;evaluacion&quot;][&quot;id&quot;])
-             .in_(&quot;sesion_id&quot;, pendientes).execute())
-    flash(&quot;Calendario restablecido: lunes, miércoles y viernes.&quot;)
-    return redirect(url_for(&quot;calendario&quot;))
+            (c.table("planificacion").delete().eq("evaluacion_id", e["evaluacion"]["id"])
+             .in_("sesion_id", pendientes).execute())
+    flash("Calendario restablecido: lunes, miércoles y viernes.")
+    return redirect(url_for("calendario"))
 
 
-@app.route(&quot;/calendario/reorganizar&quot;, methods=[&quot;POST&quot;])
+@app.route("/calendario/reorganizar", methods=["POST"])
 @login_required
 def calendario_reorganizar():
     c = db()
     e = estado_plan(c)
-    if e[&quot;evaluacion&quot;] and e[&quot;sesiones&quot;]:
-        nuevas = reorganizar_con_descanso(e[&quot;sesiones&quot;], e[&quot;hoy&quot;])
-        filas = [{&quot;evaluacion_id&quot;: e[&quot;evaluacion&quot;][&quot;id&quot;], &quot;sesion_id&quot;: sid, &quot;usuario_id&quot;: session[&quot;user_id&quot;],
-                  &quot;fecha&quot;: f.isoformat()} for sid, f in nuevas.items()]
+    if e["evaluacion"] and e["sesiones"]:
+        nuevas = reorganizar_con_descanso(e["sesiones"], e["hoy"])
+        filas = [{"evaluacion_id": e["evaluacion"]["id"], "sesion_id": sid, "usuario_id": session["user_id"],
+                  "fecha": f.isoformat()} for sid, f in nuevas.items()]
         if filas:
-            c.table(&quot;planificacion&quot;).upsert(filas, on_conflict=&quot;evaluacion_id,sesion_id&quot;).execute()
-        flash(&quot;Sesiones reorganizadas con días de descanso entre ellas.&quot;)
-    return redirect(url_for(&quot;calendario&quot;))
+            c.table("planificacion").upsert(filas, on_conflict="evaluacion_id,sesion_id").execute()
+        flash("Sesiones reorganizadas con días de descanso entre ellas.")
+    return redirect(url_for("calendario"))
 
 
-@app.route(&quot;/perfil&quot;)
+@app.route("/perfil")
 @login_required
 def perfil():
     c = db()
     e = estado_plan(c)
-    cuenta = primero(c.table(&quot;usuarios&quot;).select(&quot;*&quot;).eq(&quot;id&quot;, session[&quot;user_id&quot;]).execute().data) or {}
-    return render_template(&quot;perfil.html&quot;, correo=cuenta.get(&quot;correo&quot;), **e)
+    cuenta = primero(c.table("usuarios").select("*").eq("id", session["user_id"]).execute().data) or {}
+    return render_template("perfil.html", correo=cuenta.get("correo"), **e)
 
 
 # ---------- Ejecuciones: fotos y vídeos de la técnica, en un almacén privado de Supabase ----------
-BUCKET = &quot;ejecuciones&quot;
-MIMES_OK = {&quot;image/jpeg&quot;: &quot;jpg&quot;, &quot;video/webm&quot;: &quot;webm&quot;, &quot;video/mp4&quot;: &quot;mp4&quot;, &quot;video/quicktime&quot;: &quot;mov&quot;}
+BUCKET = "ejecuciones"
+MIMES_OK = {"image/jpeg": "jpg", "video/webm": "webm", "video/mp4": "mp4", "video/quicktime": "mov"}
 
 
 def _storage(metodo, ruta, **kw):
-    &quot;&quot;&quot;Llamada a Supabase Storage actuando como el usuario conectado (así se aplican sus políticas).&quot;&quot;&quot;
+    """Llamada a Supabase Storage actuando como el usuario conectado (así se aplican sus políticas)."""
     import httpx
-    cab = {&quot;Authorization&quot;: &quot;Bearer &quot; + session[&quot;access_token&quot;], &quot;apikey&quot;: SUPABASE_KEY}
-    cab.update(kw.pop(&quot;headers&quot;, {}))
-    return httpx.request(metodo, f&quot;{SUPABASE_URL}/storage/v1/{ruta}&quot;, headers=cab, timeout=60, **kw)
+    cab = {"Authorization": "Bearer " + session["access_token"], "apikey": SUPABASE_KEY}
+    cab.update(kw.pop("headers", {}))
+    return httpx.request(metodo, f"{SUPABASE_URL}/storage/v1/{ruta}", headers=cab, timeout=60, **kw)
 
 
 def _subir(archivo, carpeta_ext=None):
-    &quot;&quot;&quot;Sube un archivo al almacén privado; devuelve su ruta o None.&quot;&quot;&quot;
+    """Sube un archivo al almacén privado; devuelve su ruta o None."""
     if not archivo or not archivo.filename:
         return None
-    mime = (archivo.mimetype or &quot;&quot;).split(&quot;;&quot;)[0]
+    mime = (archivo.mimetype or "").split(";")[0]
     if mime not in MIMES_OK:
-        raise ValueError(&quot;Tipo de archivo no permitido.&quot;)
+        raise ValueError("Tipo de archivo no permitido.")
     datos = archivo.read()
-    ruta = f&quot;{session[&#x27;user_id&#x27;]}/{int(time.time() * 1000)}-{os.urandom(3).hex()}.{MIMES_OK[mime]}&quot;
-    r = _storage(&quot;POST&quot;, f&quot;object/{BUCKET}/{ruta}&quot;, content=datos, headers={&quot;Content-Type&quot;: mime})
+    ruta = f"{session['user_id']}/{int(time.time() * 1000)}-{os.urandom(3).hex()}.{MIMES_OK[mime]}"
+    r = _storage("POST", f"object/{BUCKET}/{ruta}", content=datos, headers={"Content-Type": mime})
     if r.status_code &gt;= 300:
-        raise RuntimeError(&quot;No se pudo subir el archivo (%s).&quot; % r.status_code)
+        raise RuntimeError("No se pudo subir el archivo (%s)." % r.status_code)
     return ruta
 
 
@@ -655,419 +655,437 @@ def _firmar(ruta, segundos=3600):
     if not ruta:
         return None
     try:
-        r = _storage(&quot;POST&quot;, f&quot;object/sign/{BUCKET}/{ruta}&quot;, json={&quot;expiresIn&quot;: segundos})
+        r = _storage("POST", f"object/sign/{BUCKET}/{ruta}", json={"expiresIn": segundos})
         if r.status_code &lt; 300:
-            return f&quot;{SUPABASE_URL}/storage/v1{r.json()[&#x27;signedURL&#x27;]}&quot;
+            return f"{SUPABASE_URL}/storage/v1{r.json()['signedURL']}"
     except Exception:
         pass
     return None
 
 
-@app.route(&quot;/ejecucion/guardar&quot;, methods=[&quot;POST&quot;])
+@app.route("/ejecucion/guardar", methods=["POST"])
 @login_required
 def guardar_ejecucion():
     import json as _json
-    tipo = request.form.get(&quot;tipo&quot;)
-    if tipo not in (&quot;foto&quot;, &quot;video&quot;):
-        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Tipo no válido.&quot;}, 400
+    tipo = request.form.get("tipo")
+    if tipo not in ("foto", "video"):
+        return {"ok": False, "error": "Tipo no válido."}, 400
     try:
-        pr = (request.form.get(&quot;puntuacion&quot;) or &quot;&quot;).strip()
+        pr = (request.form.get("puntuacion") or "").strip()
         punt = max(0, min(100, int(float(pr)))) if pr else None
-        feedback = _json.loads(request.form.get(&quot;feedback&quot;) or &quot;{}&quot;)
-        metricas = _json.loads(request.form.get(&quot;metricas&quot;) or &quot;{}&quot;)
-        tarea_id = int(request.form[&quot;tarea_id&quot;]) if request.form.get(&quot;tarea_id&quot;, &quot;&quot;).isdigit() else None
+        feedback = _json.loads(request.form.get("feedback") or "{}")
+        metricas = _json.loads(request.form.get("metricas") or "{}")
+        tarea_id = int(request.form["tarea_id"]) if request.form.get("tarea_id", "").isdigit() else None
     except (ValueError, TypeError):
-        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Datos no válidos.&quot;}, 400
+        return {"ok": False, "error": "Datos no válidos."}, 400
     archivo = miniatura = None
     try:
-        archivo = _subir(request.files.get(&quot;archivo&quot;))
-        miniatura = _subir(request.files.get(&quot;miniatura&quot;)) if tipo == &quot;video&quot; else None
+        archivo = _subir(request.files.get("archivo"))
+        miniatura = _subir(request.files.get("miniatura")) if tipo == "video" else None
     except (ValueError, RuntimeError) as e:
-        return {&quot;ok&quot;: False, &quot;error&quot;: str(e)}, 400
+        return {"ok": False, "error": str(e)}, 400
     except Exception:
-        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;No se pudo guardar el archivo.&quot;}, 502
-    fila = {&quot;tarea_id&quot;: tarea_id, &quot;ejercicio&quot;: (request.form.get(&quot;ejercicio&quot;) or &quot;Ejercicio&quot;)[:200], &quot;tipo&quot;: tipo,
-            &quot;archivo&quot;: archivo, &quot;miniatura&quot;: miniatura, &quot;puntuacion&quot;: punt, &quot;feedback&quot;: feedback, &quot;metricas&quot;: metricas}
-    nueva = db().table(&quot;ejecuciones&quot;).insert(fila).execute().data
-    return {&quot;ok&quot;: True, &quot;id&quot;: nueva[0][&quot;id&quot;] if nueva else None}
+        return {"ok": False, "error": "No se pudo guardar el archivo."}, 502
+    fila = {"tarea_id": tarea_id, "ejercicio": (request.form.get("ejercicio") or "Ejercicio")[:200], "tipo": tipo,
+            "archivo": archivo, "miniatura": miniatura, "puntuacion": punt, "feedback": feedback, "metricas": metricas}
+    nueva = db().table("ejecuciones").insert(fila).execute().data
+    return {"ok": True, "id": nueva[0]["id"] if nueva else None}
 
 
-@app.route(&quot;/ejecuciones&quot;)
+def _fecha_corta(v):
+    try:
+        f = parse_fecha(v)
+        return "%d %s %d" % (f.day, MESES[f.month - 1], f.year)
+    except Exception:
+        return ""
+
+
+@app.route("/galeria")
+@login_required
+def galeria():
+    """Fotos y vídeos del usuario en un solo sitio: técnica por ejercicio y fotos de los tests por pregunta,
+    ordenados del más antiguo al más reciente para ver el progreso de un vistazo."""
+    c = db()
+    filas = c.table("ejecuciones").select("*").order("fecha").limit(300).execute().data
+    ejs = {}
+    for f in filas:
+        f["url"] = _firmar(f["archivo"])
+        f["url_mini"] = _firmar(f["miniatura"]) if f["tipo"] == "video" else f["url"]
+        f["fecha_txt"] = _fecha_corta(f["fecha"])
+        f["corta"] = f["fecha_txt"].rsplit(" ", 1)[0]
+        ejs.setdefault(f["ejercicio"], []).append(f)
+    tecnica = []
+    for nombre, fs in ejs.items():
+        pts = [x["puntuacion"] for x in fs if x["puntuacion"] is not None]
+        tecnica.append({"nombre": nombre, "ejs": fs, "n": len(fs), "ultima": pts[-1] if pts else None,
+                        "cambio": (pts[-1] - pts[0]) if len(pts) &gt; 1 else None, "reciente": fs[-1]["fecha"]})
+    tecnica.sort(key=lambda g: g["reciente"], reverse=True)
+    meds = c.table("mediciones_test").select("*").not_.is_("evaluacion_id", "null").order("fecha").execute().data
+    preg = {p["id"]: p["cuerpo"] for p in c.table("preguntas").select("id, cuerpo").execute().data}
+    grupos = {}
+    for f in meds:
+        f["url"] = _firmar(f["archivo"])
+        f["fecha_txt"] = _fecha_corta(f["fecha"])
+        grupos.setdefault(f["pregunta_id"], []).append(f)
+    tests = [{"pregunta": preg.get(pid, "Pregunta %s" % pid), "fotos": fs} for pid, fs in sorted(grupos.items())]
+    return render_template("galeria.html", tecnica=tecnica, tests=tests,
+                           total=len(filas), total_tests=len(meds), tab=request.args.get("t", "tecnica"))
+
+
+@app.route("/ejecuciones")
 @login_required
 def ejecuciones():
-    filas = (db().table(&quot;ejecuciones&quot;).select(&quot;*&quot;).order(&quot;fecha&quot;, desc=True).limit(24).execute().data)
-    for f in filas:
-        f[&quot;url&quot;] = _firmar(f[&quot;archivo&quot;])
-        f[&quot;url_mini&quot;] = _firmar(f[&quot;miniatura&quot;]) if f[&quot;tipo&quot;] == &quot;video&quot; else f[&quot;url&quot;]
-        try:
-            f[&quot;fecha_txt&quot;] = parse_fecha(f[&quot;fecha&quot;]).strftime(&quot;%d/%m/%Y&quot;)
-        except Exception:
-            f[&quot;fecha_txt&quot;] = &quot;&quot;
-    return render_template(&quot;ejecuciones.html&quot;, filas=filas)
+    return redirect(url_for("galeria"))
 
 
-@app.route(&quot;/ejecucion/&lt;int:eid&gt;/pose&quot;)
+@app.route("/ejecucion/&lt;int:eid&gt;/pose")
 @login_required
 def pose_ejecucion(eid):
-    fila = primero(db().table(&quot;ejecuciones&quot;).select(&quot;metricas&quot;).eq(&quot;id&quot;, eid).execute().data)
-    m = (fila or {}).get(&quot;metricas&quot;) or {}
-    return {&quot;pose&quot;: m.get(&quot;pose&quot;), &quot;marcas&quot;: m.get(&quot;marcas&quot;) or []}
+    fila = primero(db().table("ejecuciones").select("metricas").eq("id", eid).execute().data)
+    m = (fila or {}).get("metricas") or {}
+    return {"pose": m.get("pose"), "marcas": m.get("marcas") or []}
 
 
-@app.route(&quot;/ejecucion/&lt;int:eid&gt;/borrar&quot;, methods=[&quot;POST&quot;])
+@app.route("/ejecucion/&lt;int:eid&gt;/borrar", methods=["POST"])
 @login_required
 def borrar_ejecucion(eid):
-    fila = primero(db().table(&quot;ejecuciones&quot;).select(&quot;archivo, miniatura&quot;).eq(&quot;id&quot;, eid).execute().data)
+    fila = primero(db().table("ejecuciones").select("archivo, miniatura").eq("id", eid).execute().data)
     if fila:
-        rutas = [x for x in (fila[&quot;archivo&quot;], fila[&quot;miniatura&quot;]) if x]
+        rutas = [x for x in (fila["archivo"], fila["miniatura"]) if x]
         if rutas:
             try:
-                _storage(&quot;DELETE&quot;, f&quot;object/{BUCKET}&quot;, json={&quot;prefixes&quot;: rutas})
+                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": rutas})
             except Exception:
                 pass
-        db().table(&quot;ejecuciones&quot;).delete().eq(&quot;id&quot;, eid).execute()
-        flash(&quot;Ejecución borrada.&quot;)
-    return redirect(url_for(&quot;ejecuciones&quot;))
+        db().table("ejecuciones").delete().eq("id", eid).execute()
+        flash("Ejecución borrada.")
+    return redirect(url_for("galeria"))
 
 
-@app.route(&quot;/fotos-test&quot;)
+@app.route("/fotos-test")
 @login_required
 def fotos_test():
-    &quot;&quot;&quot;Fotos de los tests agrupadas por pregunta, para comparar la evolución.&quot;&quot;&quot;
-    c = db()
-    filas = (c.table(&quot;mediciones_test&quot;).select(&quot;*&quot;).not_.is_(&quot;evaluacion_id&quot;, &quot;null&quot;)
-             .order(&quot;fecha&quot;).execute().data)
-    preg = {p[&quot;id&quot;]: p[&quot;cuerpo&quot;] for p in c.table(&quot;preguntas&quot;).select(&quot;id, cuerpo&quot;).execute().data}
-    grupos = {}
-    for f in filas:
-        f[&quot;url&quot;] = _firmar(f[&quot;archivo&quot;])
-        try:
-            f[&quot;fecha_txt&quot;] = parse_fecha(f[&quot;fecha&quot;]).strftime(&quot;%d/%m/%Y&quot;)
-        except Exception:
-            f[&quot;fecha_txt&quot;] = &quot;&quot;
-        grupos.setdefault(f[&quot;pregunta_id&quot;], []).append(f)
-    lista = [{&quot;pregunta&quot;: preg.get(pid, &quot;Pregunta %s&quot; % pid), &quot;fotos&quot;: fs} for pid, fs in sorted(grupos.items())]
-    return render_template(&quot;fotos_test.html&quot;, grupos=lista)
+    return redirect(url_for("galeria", t="tests"))
 
 
-@app.route(&quot;/fotos-test/&lt;int:mid&gt;/borrar&quot;, methods=[&quot;POST&quot;])
+@app.route("/fotos-test/&lt;int:mid&gt;/borrar", methods=["POST"])
 @login_required
 def borrar_foto_test(mid):
-    fila = primero(db().table(&quot;mediciones_test&quot;).select(&quot;archivo&quot;).eq(&quot;id&quot;, mid).execute().data)
+    fila = primero(db().table("mediciones_test").select("archivo").eq("id", mid).execute().data)
     if fila:
-        if fila[&quot;archivo&quot;]:
+        if fila["archivo"]:
             try:
-                _storage(&quot;DELETE&quot;, f&quot;object/{BUCKET}&quot;, json={&quot;prefixes&quot;: [fila[&quot;archivo&quot;]]})
+                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": [fila["archivo"]]})
             except Exception:
                 pass
-        db().table(&quot;mediciones_test&quot;).delete().eq(&quot;id&quot;, mid).execute()
-        flash(&quot;Foto borrada.&quot;)
-    return redirect(url_for(&quot;fotos_test&quot;))
+        db().table("mediciones_test").delete().eq("id", mid).execute()
+        flash("Foto borrada.")
+    return redirect(url_for("galeria", t="tests"))
 
 
-@app.route(&quot;/progreso&quot;)
+@app.route("/progreso")
 @login_required
 def progreso():
     c = db()
-    regs = (c.table(&quot;registros_sesion&quot;).select(&quot;sesion_id, dificultad_percibida, fecha_sesion, sesiones(nombre)&quot;)
-            .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;]).order(&quot;fecha_sesion&quot;).execute().data)
-    evals = (c.table(&quot;evaluaciones&quot;).select(&quot;fecha_evaluacion, puntuacion_final, nivel, objetivo, planes(nombre)&quot;)
-             .eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;]).order(&quot;fecha_evaluacion&quot;).execute().data)
+    regs = (c.table("registros_sesion").select("sesion_id, dificultad_percibida, fecha_sesion, sesiones(nombre)")
+            .eq("usuario_id", session["user_id"]).order("fecha_sesion").execute().data)
+    evals = (c.table("evaluaciones").select("fecha_evaluacion, puntuacion_final, nivel, objetivo, planes(nombre)")
+             .eq("usuario_id", session["user_id"]).order("fecha_evaluacion").execute().data)
     sesiones = []
     for i, r in enumerate(regs, start=1):
-        sem, num, zona = datos_sesion((primero(r[&quot;sesiones&quot;]) or {}).get(&quot;nombre&quot;))
-        f = parse_fecha(r[&quot;fecha_sesion&quot;])
-        d = r[&quot;dificultad_percibida&quot;]
-        sesiones.append({&quot;n&quot;: i, &quot;zona&quot;: zona, &quot;emoji&quot;: emoji_zona(zona), &quot;semana&quot;: sem, &quot;num&quot;: num,
-                         &quot;fecha&quot;: &quot;%s %d %s&quot; % (DIAS_CORTOS[f.weekday()], f.day, MESES[f.month - 1]) if f else &quot;&quot;,
-                         &quot;dificultad&quot;: d, &quot;cara&quot;: CARAS.get(d, (&quot;&quot;, &quot;&quot;))[0], &quot;texto&quot;: CARAS.get(d, (&quot;&quot;, &quot;&quot;))[1]})
+        sem, num, zona = datos_sesion((primero(r["sesiones"]) or {}).get("nombre"))
+        f = parse_fecha(r["fecha_sesion"])
+        d = r["dificultad_percibida"]
+        sesiones.append({"n": i, "zona": zona, "emoji": emoji_zona(zona), "semana": sem, "num": num,
+                         "fecha": "%s %d %s" % (DIAS_CORTOS[f.weekday()], f.day, MESES[f.month - 1]) if f else "",
+                         "dificultad": d, "cara": CARAS.get(d, ("", ""))[0], "texto": CARAS.get(d, ("", ""))[1]})
     niveles = []
     for ev in evals:
-        f = parse_fecha(ev[&quot;fecha_evaluacion&quot;])
-        niveles.append({&quot;fecha&quot;: &quot;%d %s&quot; % (f.day, MESES[f.month - 1]) if f else &quot;&quot;,
-                        &quot;puntos&quot;: ev[&quot;puntuacion_final&quot;], &quot;nivel&quot;: ev[&quot;nivel&quot;], &quot;objetivo&quot;: ev[&quot;objetivo&quot;],
-                        &quot;plan&quot;: (primero(ev[&quot;planes&quot;]) or {}).get(&quot;nombre&quot;, &quot;&quot;)})
-    return render_template(&quot;progreso.html&quot;, sesiones=sesiones, niveles=niveles, e=estado_plan(c))
+        f = parse_fecha(ev["fecha_evaluacion"])
+        niveles.append({"fecha": "%d %s" % (f.day, MESES[f.month - 1]) if f else "",
+                        "puntos": ev["puntuacion_final"], "nivel": ev["nivel"], "objetivo": ev["objetivo"],
+                        "plan": (primero(ev["planes"]) or {}).get("nombre", "")})
+    return render_template("progreso.html", sesiones=sesiones, niveles=niveles, e=estado_plan(c))
 
 
 # ---------------------------------------------------------------- Test
 def nivel_segun(puntos):
     if puntos &gt;= NIVEL_ALTO_MIN:
-        return &quot;alto&quot;
+        return "alto"
     if puntos &gt;= NIVEL_MEDIO_MIN:
-        return &quot;medio&quot;
-    return &quot;bajo&quot;
+        return "medio"
+    return "bajo"
 
 
 # Preguntas que se pueden contestar midiendo con la cámara (id de pregunta -&gt; tipo de medición).
-MEDIBLES = {1: &quot;rodillas_talones&quot;, 2: &quot;lunge&quot;, 3: &quot;sit_reach&quot;, 4: &quot;ely&quot;, 5: &quot;thomas&quot;, 6: &quot;flexion_pie&quot;, 7: &quot;manos_espalda&quot;}
+MEDIBLES = {1: "rodillas_talones", 2: "lunge", 3: "sit_reach", 4: "ely", 5: "thomas", 6: "flexion_pie", 7: "manos_espalda"}
 
 
 def cargar_preguntas():
-    return (db().table(&quot;preguntas&quot;)
-            .select(&quot;id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)&quot;)
-            .order(&quot;id&quot;).execute().data)
+    return (db().table("preguntas")
+            .select("id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)")
+            .order("id").execute().data)
 
 
 def estado_test():
-    &quot;&quot;&quot;Respuestas del test en curso, guardadas en la sesión del usuario.&quot;&quot;&quot;
-    return session.setdefault(&quot;test&quot;, {&quot;respuestas&quot;: {}, &quot;objetivo&quot;: None})
+    """Respuestas del test en curso, guardadas en la sesión del usuario."""
+    return session.setdefault("test", {"respuestas": {}, "objetivo": None})
 
 
 def paso_pendiente(preguntas, estado):
-    &quot;&quot;&quot;Primer paso sin responder: 1..N = preguntas, N+1 = objetivo, N+2 = terminado.&quot;&quot;&quot;
+    """Primer paso sin responder: 1..N = preguntas, N+1 = objetivo, N+2 = terminado."""
     for i, p in enumerate(preguntas, start=1):
-        if str(p[&quot;id&quot;]) not in estado[&quot;respuestas&quot;]:
+        if str(p["id"]) not in estado["respuestas"]:
             return i
-    return len(preguntas) + 1 if estado[&quot;objetivo&quot;] not in OBJETIVOS else len(preguntas) + 2
+    return len(preguntas) + 1 if estado["objetivo"] not in OBJETIVOS else len(preguntas) + 2
 
 
-@app.route(&quot;/test&quot;)
+@app.route("/test")
 @login_required
 def test():
-    &quot;&quot;&quot;Pantalla de presentación: avisa de que el test va a empezar.&quot;&quot;&quot;
+    """Pantalla de presentación: avisa de que el test va a empezar."""
     if not cargar_preguntas():
-        flash(&quot;Todavía no hay preguntas cargadas en la base de datos.&quot;)
-        return redirect(url_for(&quot;inicio&quot;))
+        flash("Todavía no hay preguntas cargadas en la base de datos.")
+        return redirect(url_for("inicio"))
     repite = ultima_evaluacion(db()) is not None
-    return render_template(&quot;test_intro.html&quot;, repite=repite, preguntas=len(cargar_preguntas()))
+    return render_template("test_intro.html", repite=repite, preguntas=len(cargar_preguntas()))
 
 
-@app.route(&quot;/test/empezar&quot;, methods=[&quot;POST&quot;])
+@app.route("/test/empezar", methods=["POST"])
 @login_required
 def test_empezar():
-    &quot;&quot;&quot;Empieza un test nuevo desde la pregunta 1.&quot;&quot;&quot;
+    """Empieza un test nuevo desde la pregunta 1."""
     if not cargar_preguntas():
-        return redirect(url_for(&quot;inicio&quot;))
-    session[&quot;test&quot;] = {&quot;respuestas&quot;: {}, &quot;objetivo&quot;: None}
-    return redirect(url_for(&quot;test_paso&quot;, n=1))
+        return redirect(url_for("inicio"))
+    session["test"] = {"respuestas": {}, "objetivo": None}
+    return redirect(url_for("test_paso", n=1))
 
 
 def altura_usuario():
     try:
-        f = primero(db().table(&quot;usuarios&quot;).select(&quot;altura_cm&quot;).eq(&quot;id&quot;, session[&quot;user_id&quot;]).execute().data) or {}
-        return f.get(&quot;altura_cm&quot;)
+        f = primero(db().table("usuarios").select("altura_cm").eq("id", session["user_id"]).execute().data) or {}
+        return f.get("altura_cm")
     except Exception:
         return None
 
 
-@app.route(&quot;/perfil/altura&quot;, methods=[&quot;POST&quot;])
+@app.route("/perfil/altura", methods=["POST"])
 @login_required
 def guardar_altura():
-    &quot;&quot;&quot;Guarda la altura (cm) del usuario; la usa la medición con cámara para pasar de píxeles a centímetros.&quot;&quot;&quot;
+    """Guarda la altura (cm) del usuario; la usa la medición con cámara para pasar de píxeles a centímetros."""
     try:
-        cm = int(request.form.get(&quot;altura&quot;, &quot;&quot;))
+        cm = int(request.form.get("altura", ""))
     except ValueError:
-        return {&quot;ok&quot;: False}, 400
+        return {"ok": False}, 400
     if not 100 &lt;= cm &lt;= 230:
-        return {&quot;ok&quot;: False}, 400
-    db().table(&quot;usuarios&quot;).update({&quot;altura_cm&quot;: cm}).eq(&quot;id&quot;, session[&quot;user_id&quot;]).execute()
-    return {&quot;ok&quot;: True}
+        return {"ok": False}, 400
+    db().table("usuarios").update({"altura_cm": cm}).eq("id", session["user_id"]).execute()
+    return {"ok": True}
 
 
-@app.route(&quot;/test/foto&quot;, methods=[&quot;POST&quot;])
+@app.route("/test/foto", methods=["POST"])
 @login_required
 def guardar_foto_test():
-    &quot;&quot;&quot;Guarda (en privado) la foto con la que se midió una pregunta del test.&quot;&quot;&quot;
+    """Guarda (en privado) la foto con la que se midió una pregunta del test."""
     import json as _json
     estado = estado_test()
     try:
-        pid = int(request.form[&quot;pregunta_id&quot;])
+        pid = int(request.form["pregunta_id"])
         if pid not in MEDIBLES:
             raise ValueError
-        puntos = int(request.form[&quot;puntos&quot;]) if (request.form.get(&quot;puntos&quot;) or &quot;&quot;).lstrip(&quot;-&quot;).isdigit() else None
-        valor = float(request.form[&quot;valor&quot;]) if request.form.get(&quot;valor&quot;) else None
-        datos = _json.loads(request.form.get(&quot;datos&quot;) or &quot;[]&quot;)
+        puntos = int(request.form["puntos"]) if (request.form.get("puntos") or "").lstrip("-").isdigit() else None
+        valor = float(request.form["valor"]) if request.form.get("valor") else None
+        datos = _json.loads(request.form.get("datos") or "[]")
     except (ValueError, TypeError, KeyError):
-        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Datos no válidos.&quot;}, 400
+        return {"ok": False, "error": "Datos no válidos."}, 400
     try:
-        ruta = _subir(request.files.get(&quot;archivo&quot;))
+        ruta = _subir(request.files.get("archivo"))
     except (ValueError, RuntimeError) as e:
-        return {&quot;ok&quot;: False, &quot;error&quot;: str(e)}, 400
+        return {"ok": False, "error": str(e)}, 400
     except Exception:
-        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;No se pudo guardar la foto.&quot;}, 502
+        return {"ok": False, "error": "No se pudo guardar la foto."}, 502
     if not ruta:
-        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;Falta la foto.&quot;}, 400
+        return {"ok": False, "error": "Falta la foto."}, 400
     c = db()
-    fila = c.table(&quot;mediciones_test&quot;).insert({
-        &quot;pregunta_id&quot;: pid, &quot;archivo&quot;: ruta, &quot;puntos&quot;: puntos, &quot;valor&quot;: valor,
-        &quot;texto&quot;: (request.form.get(&quot;texto&quot;) or &quot;&quot;)[:200], &quot;datos&quot;: datos}).execute().data
-    nueva = fila[0][&quot;id&quot;] if fila else None
-    fotos = estado.setdefault(&quot;fotos&quot;, {})
+    fila = c.table("mediciones_test").insert({
+        "pregunta_id": pid, "archivo": ruta, "puntos": puntos, "valor": valor,
+        "texto": (request.form.get("texto") or "")[:200], "datos": datos}).execute().data
+    nueva = fila[0]["id"] if fila else None
+    fotos = estado.setdefault("fotos", {})
     anterior = fotos.get(str(pid))
     if anterior and nueva:          # se repitió la pregunta: la foto anterior ya no sirve
         try:
-            vieja = c.table(&quot;mediciones_test&quot;).select(&quot;archivo&quot;).eq(&quot;id&quot;, anterior).execute().data
-            c.table(&quot;mediciones_test&quot;).delete().eq(&quot;id&quot;, anterior).execute()
-            if vieja and vieja[0].get(&quot;archivo&quot;):
-                _storage(&quot;DELETE&quot;, f&quot;object/{BUCKET}&quot;, json={&quot;prefixes&quot;: [vieja[0][&quot;archivo&quot;]]})
+            vieja = c.table("mediciones_test").select("archivo").eq("id", anterior).execute().data
+            c.table("mediciones_test").delete().eq("id", anterior).execute()
+            if vieja and vieja[0].get("archivo"):
+                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": [vieja[0]["archivo"]]})
         except Exception:
             pass
     if nueva:
         fotos[str(pid)] = nueva
         session.modified = True
-    return {&quot;ok&quot;: True, &quot;id&quot;: nueva}
+    return {"ok": True, "id": nueva}
 
 
-@app.route(&quot;/test/&lt;int:n&gt;&quot;, methods=[&quot;GET&quot;, &quot;POST&quot;])
+@app.route("/test/&lt;int:n&gt;", methods=["GET", "POST"])
 @login_required
 def test_paso(n):
     preguntas = cargar_preguntas()
     if not preguntas:
-        return redirect(url_for(&quot;inicio&quot;))
+        return redirect(url_for("inicio"))
     total = len(preguntas) + 1  # 7 preguntas puntuadas + la del objetivo
     estado = estado_test()
 
     # No se puede saltar a una pregunta si hay anteriores sin contestar.
     pendiente = paso_pendiente(preguntas, estado)
     if n &lt; 1 or n &gt; total or n &gt; pendiente:
-        return redirect(url_for(&quot;test_paso&quot;, n=min(max(pendiente, 1), total)))
+        return redirect(url_for("test_paso", n=min(max(pendiente, 1), total)))
 
     es_objetivo = n == total
     if es_objetivo:
-        titulo = &quot;¿Qué objetivo quieres lograr con FLEXI?&quot;
+        titulo = "¿Qué objetivo quieres lograr con FLEXI?"
         foto = None
         video = None
         v_ini = v_fin = None
         medir = None
-        opciones = [{&quot;valor&quot;: o, &quot;texto&quot;: o} for o in OBJETIVOS]
-        actual = estado[&quot;objetivo&quot;]
+        opciones = [{"valor": o, "texto": o} for o in OBJETIVOS]
+        actual = estado["objetivo"]
     else:
         p = preguntas[n - 1]
-        titulo, foto, video = p[&quot;cuerpo&quot;], p[&quot;foto&quot;], p.get(&quot;video_url&quot;)
-        v_ini, v_fin = p.get(&quot;video_inicio&quot;), p.get(&quot;video_fin&quot;)
-        medir = MEDIBLES.get(p[&quot;id&quot;])
-        opciones = [{&quot;valor&quot;: str(o[&quot;id&quot;]), &quot;texto&quot;: o[&quot;texto&quot;], &quot;puntos&quot;: o[&quot;puntuacion&quot;]}
-                    for o in sorted(p[&quot;opciones&quot;], key=lambda o: o[&quot;id&quot;])]
-        actual = estado[&quot;respuestas&quot;].get(str(p[&quot;id&quot;]))
+        titulo, foto, video = p["cuerpo"], p["foto"], p.get("video_url")
+        v_ini, v_fin = p.get("video_inicio"), p.get("video_fin")
+        medir = MEDIBLES.get(p["id"])
+        opciones = [{"valor": str(o["id"]), "texto": o["texto"], "puntos": o["puntuacion"]}
+                    for o in sorted(p["opciones"], key=lambda o: o["id"])]
+        actual = estado["respuestas"].get(str(p["id"]))
 
-    if request.method == &quot;POST&quot;:
-        elegida = request.form.get(&quot;opcion&quot;)
-        if elegida not in [o[&quot;valor&quot;] for o in opciones]:
-            flash(&quot;Elige una respuesta para continuar.&quot;)
-            return redirect(url_for(&quot;test_paso&quot;, n=n))
+    if request.method == "POST":
+        elegida = request.form.get("opcion")
+        if elegida not in [o["valor"] for o in opciones]:
+            flash("Elige una respuesta para continuar.")
+            return redirect(url_for("test_paso", n=n))
         if es_objetivo:
-            estado[&quot;objetivo&quot;] = elegida
+            estado["objetivo"] = elegida
         else:
-            estado[&quot;respuestas&quot;][str(p[&quot;id&quot;])] = elegida
-        session[&quot;test&quot;] = estado
+            estado["respuestas"][str(p["id"])] = elegida
+        session["test"] = estado
         if not es_objetivo:
-            return redirect(url_for(&quot;test_paso&quot;, n=n + 1))
+            return redirect(url_for("test_paso", n=n + 1))
         return finalizar_test(preguntas, estado)
 
-    return render_template(&quot;test.html&quot;, n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
+    return render_template("test.html", n=n, total=total, titulo=titulo, foto=foto, video=video, v_ini=v_ini, v_fin=v_fin,
                            opciones=opciones, actual=actual, es_ultima=es_objetivo, medir=medir if not es_objetivo else None, altura=altura_usuario() if medir else None,
-                           pregunta_id=None if es_objetivo else p[&quot;id&quot;])
+                           pregunta_id=None if es_objetivo else p["id"])
 
 
 def finalizar_test(preguntas, estado):
     puntos, respuestas = 0, []
     for p in preguntas:
-        elegida = estado[&quot;respuestas&quot;].get(str(p[&quot;id&quot;]))
-        opciones = {str(o[&quot;id&quot;]): o for o in p[&quot;opciones&quot;]}
+        elegida = estado["respuestas"].get(str(p["id"]))
+        opciones = {str(o["id"]): o for o in p["opciones"]}
         if elegida not in opciones:
-            flash(&quot;Falta responder alguna pregunta.&quot;)
-            return redirect(url_for(&quot;test_paso&quot;, n=paso_pendiente(preguntas, estado)))
-        puntos += opciones[elegida][&quot;puntuacion&quot;]
-        respuestas.append({&quot;pregunta_id&quot;: p[&quot;id&quot;], &quot;opcion_id&quot;: int(elegida)})
+            flash("Falta responder alguna pregunta.")
+            return redirect(url_for("test_paso", n=paso_pendiente(preguntas, estado)))
+        puntos += opciones[elegida]["puntuacion"]
+        respuestas.append({"pregunta_id": p["id"], "opcion_id": int(elegida)})
 
     nivel = nivel_segun(puntos)
-    objetivo = estado[&quot;objetivo&quot;]
+    objetivo = estado["objetivo"]
     c = db()
 
     # Plan del mismo nivel; si hay uno con el mismo objetivo, se prefiere.
-    planes = (c.table(&quot;planes&quot;).select(&quot;id, objetivo&quot;)
-              .ilike(&quot;nivel&quot;, nivel).order(&quot;id&quot;).execute().data)
+    planes = (c.table("planes").select("id, objetivo")
+              .ilike("nivel", nivel).order("id").execute().data)
     plan = next((x for x in planes
-                 if (x[&quot;objetivo&quot;] or &quot;&quot;).lower() == objetivo.lower()),
+                 if (x["objetivo"] or "").lower() == objetivo.lower()),
                 planes[0] if planes else None)
 
-    evaluacion = primero(c.table(&quot;evaluaciones&quot;).insert({
-        &quot;usuario_id&quot;: session[&quot;user_id&quot;],
-        &quot;puntuacion_final&quot;: puntos,
-        &quot;nivel&quot;: nivel,
-        &quot;objetivo&quot;: objetivo,
-        &quot;plan_id&quot;: plan[&quot;id&quot;] if plan else None,
+    evaluacion = primero(c.table("evaluaciones").insert({
+        "usuario_id": session["user_id"],
+        "puntuacion_final": puntos,
+        "nivel": nivel,
+        "objetivo": objetivo,
+        "plan_id": plan["id"] if plan else None,
     }).execute().data)
     for r in respuestas:
-        r[&quot;evaluacion_id&quot;] = evaluacion[&quot;id&quot;]
-    c.table(&quot;respuestas_evaluacion&quot;).insert(respuestas).execute()
-    ids_fotos = [i for i in (estado.get(&quot;fotos&quot;) or {}).values() if i]
+        r["evaluacion_id"] = evaluacion["id"]
+    c.table("respuestas_evaluacion").insert(respuestas).execute()
+    ids_fotos = [i for i in (estado.get("fotos") or {}).values() if i]
     if ids_fotos:
         try:
-            c.table(&quot;mediciones_test&quot;).update({&quot;evaluacion_id&quot;: evaluacion[&quot;id&quot;]}).in_(&quot;id&quot;, ids_fotos).execute()
+            c.table("mediciones_test").update({"evaluacion_id": evaluacion["id"]}).in_("id", ids_fotos).execute()
         except Exception:
             pass
-    session.pop(&quot;test&quot;, None)
-    return redirect(url_for(&quot;resultado&quot;, evaluacion_id=evaluacion[&quot;id&quot;]))
+    session.pop("test", None)
+    return redirect(url_for("resultado", evaluacion_id=evaluacion["id"]))
 
 
-@app.route(&quot;/resultado/&lt;int:evaluacion_id&gt;&quot;)
+@app.route("/resultado/&lt;int:evaluacion_id&gt;")
 @login_required
 def resultado(evaluacion_id):
     evaluacion = primero(
-        db().table(&quot;evaluaciones&quot;).select(&quot;*, planes(*)&quot;)
-        .eq(&quot;id&quot;, evaluacion_id).eq(&quot;usuario_id&quot;, session[&quot;user_id&quot;])
+        db().table("evaluaciones").select("*, planes(*)")
+        .eq("id", evaluacion_id).eq("usuario_id", session["user_id"])
         .execute().data
     )
     if not evaluacion:
-        return redirect(url_for(&quot;inicio&quot;))
-    return render_template(&quot;resultado.html&quot;, evaluacion=evaluacion,
-                           plan=primero(evaluacion[&quot;planes&quot;]))
+        return redirect(url_for("inicio"))
+    return render_template("resultado.html", evaluacion=evaluacion,
+                           plan=primero(evaluacion["planes"]))
 
 
 # ---------------------------------------------------------------- Sesiones
-@app.route(&quot;/sesion/&lt;int:sesion_id&gt;&quot;)
+@app.route("/sesion/&lt;int:sesion_id&gt;")
 @login_required
 def sesion(sesion_id):
-    actual = next((x for x in estado_plan(db())[&quot;sesiones&quot;] if x[&quot;id&quot;] == sesion_id), None)
-    if actual is None or actual[&quot;estado&quot;] == &quot;bloqueada&quot;:
-        flash(&quot;Completa primero la sesión anterior para desbloquear esta.&quot;)
-        return redirect(url_for(&quot;inicio&quot;))
+    actual = next((x for x in estado_plan(db())["sesiones"] if x["id"] == sesion_id), None)
+    if actual is None or actual["estado"] == "bloqueada":
+        flash("Completa primero la sesión anterior para desbloquear esta.")
+        return redirect(url_for("inicio"))
     datos = primero(
-        db().table(&quot;sesiones&quot;)
-        .select(&quot;*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))&quot;)
-        .eq(&quot;id&quot;, sesion_id).execute().data
+        db().table("sesiones")
+        .select("*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))")
+        .eq("id", sesion_id).execute().data
     )
     if not datos:
-        return redirect(url_for(&quot;inicio&quot;))
-    tareas = sorted(datos[&quot;tareas&quot;], key=lambda t: t[&quot;id&quot;])
+        return redirect(url_for("inicio"))
+    tareas = sorted(datos["tareas"], key=lambda t: t["id"])
     for t in tareas:
-        t[&quot;repeticiones&quot;] = primero(t[&quot;repeticiones&quot;])
-        t[&quot;tiempos&quot;] = primero(t[&quot;tiempos&quot;])
-        t[&quot;dosis&quot;] = tarea_dosis(t)
-    sem, num, zona = datos_sesion(datos[&quot;nombre&quot;])
-    return render_template(&quot;sesion.html&quot;, sesion=datos, tareas=tareas, zona=zona, semana=sem, num=num,
+        t["repeticiones"] = primero(t["repeticiones"])
+        t["tiempos"] = primero(t["tiempos"])
+        t["dosis"] = tarea_dosis(t)
+    sem, num, zona = datos_sesion(datos["nombre"])
+    return render_template("sesion.html", sesion=datos, tareas=tareas, zona=zona, semana=sem, num=num,
                            caras=CARAS)
 
 
-@app.route(&quot;/sesion/&lt;int:sesion_id&gt;/registrar&quot;, methods=[&quot;POST&quot;])
+@app.route("/sesion/&lt;int:sesion_id&gt;/registrar", methods=["POST"])
 @login_required
 def registrar_sesion(sesion_id):
-    sig = estado_plan(db())[&quot;siguiente&quot;]
-    if not sig or sig[&quot;id&quot;] != sesion_id:
-        flash(&quot;Esa sesión no es la que te toca ahora.&quot;)
-        return redirect(url_for(&quot;inicio&quot;))
+    sig = estado_plan(db())["siguiente"]
+    if not sig or sig["id"] != sesion_id:
+        flash("Esa sesión no es la que te toca ahora.")
+        return redirect(url_for("inicio"))
     try:
-        dificultad = int(request.form[&quot;dificultad&quot;])
+        dificultad = int(request.form["dificultad"])
     except (KeyError, ValueError):
         dificultad = 0
     if not 1 &lt;= dificultad &lt;= 5:
-        flash(&quot;Elige cómo te ha resultado la sesión.&quot;)
-        return redirect(url_for(&quot;sesion&quot;, sesion_id=sesion_id))
-    db().table(&quot;registros_sesion&quot;).insert({
-        &quot;usuario_id&quot;: session[&quot;user_id&quot;],
-        &quot;sesion_id&quot;: sesion_id,
-        &quot;dificultad_percibida&quot;: dificultad,
+        flash("Elige cómo te ha resultado la sesión.")
+        return redirect(url_for("sesion", sesion_id=sesion_id))
+    db().table("registros_sesion").insert({
+        "usuario_id": session["user_id"],
+        "sesion_id": sesion_id,
+        "dificultad_percibida": dificultad,
     }).execute()
-    if estado_plan(db())[&quot;completado&quot;]:
-        flash(&quot;¡Has completado tu plan! Repite el test para recibir el siguiente.&quot;)
-        return redirect(url_for(&quot;test&quot;))
-    flash(&quot;Sesión registrada. ¡Buen trabajo!&quot;)
-    return redirect(url_for(&quot;inicio&quot;))
+    if estado_plan(db())["completado"]:
+        flash("¡Has completado tu plan! Repite el test para recibir el siguiente.")
+        return redirect(url_for("test"))
+    flash("Sesión registrada. ¡Buen trabajo!")
+    return redirect(url_for("inicio"))
 
 
-if __name__ == &quot;__main__&quot;:
+if __name__ == "__main__":
     app.run(debug=True)
 </code></pre></section>
 <section id="f1"><h2>requirements.txt</h2><pre><code>flask&gt;=3.0
@@ -1355,68 +1373,68 @@ httpx&gt;=0.27
 {% endblock %}
 {% block nav %}{{ barra_nav(&#x27;plan&#x27;) }}{% endblock %}
 </code></pre></section>
-<section id="f6"><h2>templates/sesion.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% from &quot;_media.html&quot; import media %}
+<section id="f6"><h2>templates/sesion.html</h2><pre><code>{% extends "base.html" %}
+{% from "_media.html" import media %}
 {% block titulo %}{{ zona }} · FLEXI{% endblock %}
 {% block bodyclass %}compacto{% endblock %}
 {% block contenido %}
-&lt;div class=&quot;cab&quot;&gt;
-  &lt;a class=&quot;salir&quot; href=&quot;{{ url_for(&#x27;inicio&#x27;) }}&quot; aria-label=&quot;Salir de la sesión&quot;&gt;✕&lt;/a&gt;
-  &lt;span id=&quot;contador&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
-  &lt;span class=&quot;cab-btns&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;tecnica&quot; class=&quot;vozbtn&quot;&gt;{{ ico(&quot;foco&quot;) }} Técnica&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;voz&quot; class=&quot;vozbtn&quot; aria-pressed=&quot;true&quot;&gt;{{ ico(&quot;volumen&quot;) }} Voz&lt;/button&gt;&lt;/span&gt;
+&lt;div class="cab"&gt;
+  &lt;a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión"&gt;✕&lt;/a&gt;
+  &lt;span id="contador" class="suave" aria-live="polite"&gt;&lt;/span&gt;
+  &lt;span class="cab-btns"&gt;&lt;button type="button" id="tecnica" class="vozbtn"&gt;{{ ico("foco") }} Técnica&lt;/button&gt;&lt;button type="button" id="voz" class="vozbtn" aria-pressed="true"&gt;{{ ico("volumen") }} Voz&lt;/button&gt;&lt;/span&gt;
 &lt;/div&gt;
-&lt;div class=&quot;progreso&quot;&gt;&lt;div id=&quot;barra&quot; style=&quot;width:0&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class="progreso"&gt;&lt;div id="barra" style="width:0"&gt;&lt;/div&gt;&lt;/div&gt;
 
-&lt;div id=&quot;pasos&quot;&gt;
+&lt;div id="pasos"&gt;
 {% for t in tareas %}
   {% set d = t.dosis %}
-  &lt;section class=&quot;tarjeta paso&quot; data-modo=&quot;{{ d.modo }}&quot; data-series=&quot;{{ d.series }}&quot; data-valor=&quot;{{ d.valor }}&quot;
-           data-lado=&quot;{{ 1 if d.lado else 0 }}&quot; data-ritmo=&quot;{{ d.ritmo or 0 }}&quot; data-tarea=&quot;{{ t.id }}&quot; data-nombre=&quot;{{ t.nombre }}&quot; data-desc=&quot;{{ t.descripcion or &#x27;&#x27; }}&quot; {% if not loop.first %}hidden{% endif %}&gt;
+  &lt;section class="tarjeta paso" data-modo="{{ d.modo }}" data-series="{{ d.series }}" data-valor="{{ d.valor }}"
+           data-lado="{{ 1 if d.lado else 0 }}" data-ritmo="{{ d.ritmo or 0 }}" data-tarea="{{ t.id }}" data-nombre="{{ t.nombre }}" data-desc="{{ t.descripcion or '' }}" {% if not loop.first %}hidden{% endif %}&gt;
     &lt;h2&gt;{{ t.nombre }}&lt;/h2&gt;
     {{ media(t.media_url, t.video_url, t.video_inicio, t.video_fin, t.nombre) }}
-    &lt;div class=&quot;crono&quot;&gt;
-      &lt;div class=&quot;anillo&quot; role=&quot;timer&quot; aria-live=&quot;off&quot;&gt;
-        &lt;svg viewBox=&quot;0 0 100 100&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;44&quot; class=&quot;fondo&quot;/&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;44&quot; class=&quot;valor&quot; stroke-dasharray=&quot;276.5&quot; stroke-dashoffset=&quot;0&quot;/&gt;&lt;/svg&gt;
-        &lt;b class=&quot;num&quot;&gt;{% if d.modo == &#x27;reps&#x27; %}0{% else %}{{ d.valor }}{% endif %}&lt;/b&gt;
+    &lt;div class="crono"&gt;
+      &lt;div class="anillo" role="timer" aria-live="off"&gt;
+        &lt;svg viewBox="0 0 100 100"&gt;&lt;circle cx="50" cy="50" r="44" class="fondo"/&gt;&lt;circle cx="50" cy="50" r="44" class="valor" stroke-dasharray="276.5" stroke-dashoffset="0"/&gt;&lt;/svg&gt;
+        &lt;b class="num"&gt;{% if d.modo == 'reps' %}0{% else %}{{ d.valor }}{% endif %}&lt;/b&gt;
       &lt;/div&gt;
-      &lt;div class=&quot;info&quot;&gt;
-        &lt;strong class=&quot;fase&quot;&gt;
-          {%- if d.modo == &#x27;reps&#x27; %}{{ d.series }} × {{ d.valor }} repeticiones
-          {%- elif d.modo == &#x27;pnf&#x27; %}{{ d.series }} rondas de {{ d.valor }} s
-          {%- elif d.modo == &#x27;tiempo&#x27; %}{{ d.series }} × {{ d.valor }} s{% else %}Sin cronómetro{% endif %}
+      &lt;div class="info"&gt;
+        &lt;strong class="fase"&gt;
+          {%- if d.modo == 'reps' %}{{ d.series }} × {{ d.valor }} repeticiones
+          {%- elif d.modo == 'pnf' %}{{ d.series }} rondas de {{ d.valor }} s
+          {%- elif d.modo == 'tiempo' %}{{ d.series }} × {{ d.valor }} s{% else %}Sin cronómetro{% endif %}
           {%- if d.lado %} por lado{% endif %}&lt;/strong&gt;
-        &lt;span class=&quot;sub suave&quot;&gt;
-          {%- if d.modo == &#x27;reps&#x27; %}Ritmo {{ d.velocidad }}: un toque cada {{ d.ritmo }} s{% elif d.modo == &#x27;pnf&#x27; %}10 s estirar · 5 s contraer · resto profundizar{% elif d.modo == &#x27;tiempo&#x27; %}Mantén la postura sin rebotes{% endif %}&lt;/span&gt;
+        &lt;span class="sub suave"&gt;
+          {%- if d.modo == 'reps' %}Ritmo {{ d.velocidad }}: un toque cada {{ d.ritmo }} s{% elif d.modo == 'pnf' %}10 s estirar · 5 s contraer · resto profundizar{% elif d.modo == 'tiempo' %}Mantén la postura sin rebotes{% endif %}&lt;/span&gt;
       &lt;/div&gt;
-      {% if d.modo != &#x27;libre&#x27; %}
-      &lt;button type=&quot;button&quot; class=&quot;inicio&quot;&gt;Iniciar&lt;/button&gt;
+      {% if d.modo != 'libre' %}
+      &lt;button type="button" class="inicio"&gt;Iniciar&lt;/button&gt;
       {% endif %}
     &lt;/div&gt;
   &lt;/section&gt;
 {% else %}
-  &lt;p class=&quot;suave&quot;&gt;Esta sesión todavía no tiene tareas.&lt;/p&gt;
+  &lt;p class="suave"&gt;Esta sesión todavía no tiene tareas.&lt;/p&gt;
 {% endfor %}
 
-  &lt;section class=&quot;tarjeta paso final&quot; {% if tareas %}hidden{% endif %}&gt;
+  &lt;section class="tarjeta paso final" {% if tareas %}hidden{% endif %}&gt;
     &lt;h2&gt;¿Cómo te ha resultado la sesión?&lt;/h2&gt;
-    &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;registrar_sesion&#x27;, sesion_id=sesion.id) }}&quot; id=&quot;registro&quot;&gt;
-      &lt;div class=&quot;caras&quot; role=&quot;radiogroup&quot; aria-label=&quot;Dificultad percibida&quot;&gt;
+    &lt;form method="post" action="{{ url_for('registrar_sesion', sesion_id=sesion.id) }}" id="registro"&gt;
+      &lt;div class="caras" role="radiogroup" aria-label="Dificultad percibida"&gt;
         {% for n, (cara, texto) in caras.items() %}
-        &lt;label class=&quot;cara c{{ n }}&quot;&gt;
-          &lt;input type=&quot;radio&quot; name=&quot;dificultad&quot; value=&quot;{{ n }}&quot; required&gt;
-          &lt;span class=&quot;emo cara-{{ n }}&quot;&gt;{{ ico(cara) }}&lt;/span&gt;&lt;span class=&quot;txt&quot;&gt;{{ texto }}&lt;/span&gt;
+        &lt;label class="cara c{{ n }}"&gt;
+          &lt;input type="radio" name="dificultad" value="{{ n }}" required&gt;
+          &lt;span class="emo cara-{{ n }}"&gt;{{ ico(cara) }}&lt;/span&gt;&lt;span class="txt"&gt;{{ texto }}&lt;/span&gt;
         &lt;/label&gt;
         {% endfor %}
       &lt;/div&gt;
-      &lt;p id=&quot;eleccion&quot; class=&quot;suave&quot; aria-live=&quot;polite&quot;&gt;Toca la cara que mejor lo resume&lt;/p&gt;
-      &lt;button type=&quot;submit&quot; id=&quot;terminar&quot; disabled&gt;Terminar sesión&lt;/button&gt;
+      &lt;p id="eleccion" class="suave" aria-live="polite"&gt;Toca la cara que mejor lo resume&lt;/p&gt;
+      &lt;button type="submit" id="terminar" disabled&gt;Terminar sesión&lt;/button&gt;
     &lt;/form&gt;
   &lt;/section&gt;
 &lt;/div&gt;
 
-&lt;div class=&quot;nav-pasos&quot; id=&quot;nav&quot;&gt;
-  &lt;button type=&quot;button&quot; class=&quot;sec&quot; id=&quot;ant&quot;&gt;{{ ico(&quot;atras&quot;) }} Anterior&lt;/button&gt;
-  &lt;button type=&quot;button&quot; id=&quot;sig&quot;&gt;Siguiente {{ ico(&quot;adelante&quot;) }}&lt;/button&gt;
+&lt;div class="nav-pasos" id="nav"&gt;
+  &lt;button type="button" class="sec" id="ant"&gt;{{ ico("atras") }} Anterior&lt;/button&gt;
+  &lt;button type="button" id="sig"&gt;Siguiente {{ ico("adelante") }}&lt;/button&gt;
 &lt;/div&gt;
 
 &lt;style&gt;
@@ -1458,92 +1476,94 @@ httpx&gt;=0.27
   #eleccion { text-align:center; margin:0; min-height:1.3em; }
   @media (max-width:340px) { .cara .txt { font-size:.6rem; } .cara .emo { font-size:1.6rem; } }
 &lt;/style&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;sesion.js&#x27;) }}&quot;&gt;&lt;/script&gt;
-&lt;link rel=&quot;stylesheet&quot; href=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;overlay.css&#x27;) }}&quot;&gt;
-&lt;div id=&quot;tec&quot; hidden data-estado=&quot;intro&quot; data-guardar=&quot;{{ url_for(&#x27;guardar_ejecucion&#x27;) }}&quot; data-lista=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;
-  &lt;button type=&quot;button&quot; class=&quot;t-cerrar&quot; aria-label=&quot;Cerrar&quot;&gt;{{ ico(&quot;cerrar&quot;) }}&lt;/button&gt;
-  &lt;div class=&quot;t-caja t-intro&quot;&gt;
-    &lt;div class=&quot;m-insignia&quot;&gt;{{ ico(&quot;foco&quot;) }}&lt;/div&gt;
-    &lt;h2&gt;Revisar mi técnica&lt;/h2&gt;&lt;p class=&quot;t-nombre&quot;&gt;&lt;/p&gt;
-    &lt;p class=&quot;t-coloca&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;m-camsel t-camsel&quot; role=&quot;radiogroup&quot; aria-label=&quot;Qué cámara usar&quot;&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-sel&quot; role=&quot;radio&quot; data-cam=&quot;user&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Delantera&lt;/b&gt;&lt;small&gt;Ves la pantalla mientras te mueves&lt;/small&gt;&lt;/button&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-sel&quot; role=&quot;radio&quot; data-cam=&quot;environment&quot;&gt;{{ ico(&quot;camara&quot;) }}&lt;b&gt;Trasera&lt;/b&gt;&lt;small&gt;Más calidad. Apoya el móvil y sigue la voz&lt;/small&gt;&lt;/button&gt;
+&lt;script src="{{ url_for('static', filename='sesion.js') }}"&gt;&lt;/script&gt;
+&lt;link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}"&gt;
+&lt;div id="tec" hidden data-estado="intro" data-guardar="{{ url_for('guardar_ejecucion') }}" data-lista="{{ url_for('galeria') }}"&gt;
+  &lt;button type="button" class="t-cerrar" aria-label="Cerrar"&gt;{{ ico("cerrar") }}&lt;/button&gt;
+  &lt;div class="t-caja t-intro"&gt;
+    &lt;div class="m-insignia"&gt;{{ ico("foco") }}&lt;/div&gt;
+    &lt;h2&gt;Revisar mi técnica&lt;/h2&gt;&lt;p class="t-nombre"&gt;&lt;/p&gt;
+    &lt;p class="t-coloca"&gt;&lt;/p&gt;
+    &lt;div class="m-camsel t-camsel" role="radiogroup" aria-label="Qué cámara usar"&gt;
+      &lt;button type="button" class="t-sel" role="radio" data-cam="user"&gt;{{ ico("camara") }}&lt;b&gt;Delantera&lt;/b&gt;&lt;small&gt;Ves la pantalla mientras te mueves&lt;/small&gt;&lt;/button&gt;
+      &lt;button type="button" class="t-sel" role="radio" data-cam="environment"&gt;{{ ico("camara") }}&lt;b&gt;Trasera&lt;/b&gt;&lt;small&gt;Más calidad. Apoya el móvil y sigue la voz&lt;/small&gt;&lt;/button&gt;
     &lt;/div&gt;
-    &lt;p class=&quot;m-camhint t-camhint&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;t-opciones&quot;&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-opcion t-foto&quot;&gt;{{ ico(&quot;camara&quot;) }} Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-opcion t-video&quot;&gt;{{ ico(&quot;video&quot;) }} Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
+    &lt;p class="m-camhint t-camhint"&gt;&lt;/p&gt;
+    &lt;div class="t-opciones"&gt;
+      &lt;button type="button" class="t-opcion t-foto"&gt;{{ ico("camara") }} Foto &lt;small&gt;cuenta atrás de 10 s&lt;/small&gt;&lt;/button&gt;
+      &lt;button type="button" class="t-opcion t-video"&gt;{{ ico("video") }} Vídeo &lt;small&gt;5 s + graba 8 s&lt;/small&gt;&lt;/button&gt;
     &lt;/div&gt;
-    &lt;p class=&quot;t-priv&quot;&gt;La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.&lt;/p&gt;
-    &lt;div class=&quot;m-acciones&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Ahora no&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-carga&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector&lt;/b&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-cuenta&quot;&gt;
-    &lt;div class=&quot;t-vwrap&quot;&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class=&quot;t-live&quot;&gt;&lt;/canvas&gt;
-      &lt;i class=&quot;m-esq a&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq b&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq c&quot;&gt;&lt;/i&gt;&lt;i class=&quot;m-esq d&quot;&gt;&lt;/i&gt;
-      &lt;div class=&quot;t-num&quot;&gt;&lt;/div&gt;&lt;div class=&quot;m-camact t-camact&quot;&gt;&lt;/div&gt;&lt;div class=&quot;t-rec&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;p class=&quot;t-estado&quot;&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;sec t-cam&quot;&gt;&lt;/button&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-analiza&quot;&gt;&lt;div class=&quot;m-aro&quot;&gt;&lt;/div&gt;&lt;p&gt;Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-res&quot;&gt;
-    &lt;div class=&quot;t-media&quot; role=&quot;button&quot; tabindex=&quot;0&quot; aria-label=&quot;Ampliar y ver con detalle&quot;&gt;&lt;canvas class=&quot;t-foto-c&quot; hidden&gt;&lt;/canvas&gt;&lt;video class=&quot;t-video-r&quot; playsinline muted loop hidden&gt;&lt;/video&gt;&lt;canvas class=&quot;t-sk&quot; hidden&gt;&lt;/canvas&gt;&lt;/div&gt;
-    &lt;div class=&quot;t-cab&quot;&gt;&lt;div class=&quot;t-punt&quot; style=&quot;--p:0&quot;&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;t-cab-txt&quot;&gt;&lt;p class=&quot;t-etq&quot;&gt;&lt;/p&gt;&lt;span class=&quot;t-fiab&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
-    &lt;div class=&quot;t-tabs&quot; role=&quot;tablist&quot;&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-tab&quot; role=&quot;tab&quot; data-t=&quot;err&quot;&gt;Errores&lt;/button&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-tab&quot; role=&quot;tab&quot; data-t=&quot;datos&quot;&gt;Datos&lt;/button&gt;
-      &lt;button type=&quot;button&quot; class=&quot;t-tab&quot; role=&quot;tab&quot; data-t=&quot;cons&quot;&gt;Consejos&lt;/button&gt;&lt;/div&gt;
-    &lt;div class=&quot;t-fb&quot;&gt;&lt;/div&gt;
-    &lt;p class=&quot;t-guard&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;t-bot&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Repetir&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;t-fin&quot;&gt;Seguir con la sesión&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
-  &lt;div class=&quot;t-caja t-err&quot;&gt;&lt;div class=&quot;m-aviso-ico&quot;&gt;{{ ico(&quot;alerta&quot;) }}&lt;/div&gt;&lt;p class=&quot;t-msg&quot;&gt;&lt;/p&gt;&lt;p class=&quot;t-det&quot;&gt;&lt;/p&gt;
-    &lt;button type=&quot;button&quot; class=&quot;t-repetir&quot;&gt;{{ ico(&quot;repetir&quot;) }} Intentarlo otra vez&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;sec t-fin&quot;&gt;Cerrar&lt;/button&gt;&lt;/div&gt;
+    &lt;p class="t-priv"&gt;La imagen se analiza en tu móvil. El resultado y la foto o el vídeo se guardan en tu cuenta, en privado: solo tú los ves y puedes borrarlos desde «Mis ejecuciones». Es una ayuda orientativa, no sustituye a un profesional.&lt;/p&gt;
+    &lt;div class="m-acciones"&gt;&lt;button type="button" class="sec t-fin"&gt;Ahora no&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class="t-caja t-carga"&gt;&lt;div class="m-aro"&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Preparando el detector&lt;/b&gt;&lt;small&gt;La primera vez puede tardar un poco (descarga unos 30 MB).&lt;/small&gt;&lt;/p&gt;&lt;/div&gt;
+  &lt;div class="t-caja t-cuenta"&gt;
+    &lt;div class="t-vwrap"&gt;&lt;video playsinline muted autoplay&gt;&lt;/video&gt;&lt;canvas class="t-live"&gt;&lt;/canvas&gt;
+      &lt;i class="m-esq a"&gt;&lt;/i&gt;&lt;i class="m-esq b"&gt;&lt;/i&gt;&lt;i class="m-esq c"&gt;&lt;/i&gt;&lt;i class="m-esq d"&gt;&lt;/i&gt;
+      &lt;div class="t-num"&gt;&lt;/div&gt;&lt;div class="m-camact t-camact"&gt;&lt;/div&gt;&lt;div class="t-rec" hidden&gt;&lt;i&gt;&lt;/i&gt;Grabando · &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;p class="t-estado"&gt;&lt;/p&gt;
+    &lt;button type="button" class="sec t-cam"&gt;&lt;/button&gt;&lt;/div&gt;
+  &lt;div class="t-caja t-analiza"&gt;&lt;div class="m-aro"&gt;&lt;/div&gt;&lt;p&gt;Analizando tu técnica…&lt;/p&gt;&lt;/div&gt;
+  &lt;div class="t-caja t-res"&gt;
+    &lt;div class="t-media" role="button" tabindex="0" aria-label="Ampliar y ver con detalle"&gt;&lt;canvas class="t-foto-c" hidden&gt;&lt;/canvas&gt;&lt;video class="t-video-r" playsinline muted loop hidden&gt;&lt;/video&gt;&lt;canvas class="t-sk" hidden&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;div class="t-cab"&gt;&lt;div class="t-punt" style="--p:0"&gt;&lt;b&gt;0&lt;/b&gt;&lt;/div&gt;&lt;div class="t-cab-txt"&gt;&lt;p class="t-etq"&gt;&lt;/p&gt;&lt;span class="t-fiab"&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class="t-tabs" role="tablist"&gt;
+      &lt;button type="button" class="t-tab" role="tab" data-t="err"&gt;Errores&lt;/button&gt;
+      &lt;button type="button" class="t-tab" role="tab" data-t="datos"&gt;Datos&lt;/button&gt;
+      &lt;button type="button" class="t-tab" role="tab" data-t="cons"&gt;Consejos&lt;/button&gt;&lt;/div&gt;
+    &lt;div class="t-fb"&gt;&lt;/div&gt;
+    &lt;p class="t-guard"&gt;&lt;/p&gt;
+    &lt;div class="t-bot"&gt;&lt;button type="button" class="sec t-repetir"&gt;{{ ico("repetir") }} Repetir&lt;/button&gt;&lt;button type="button" class="t-fin"&gt;Seguir con la sesión&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class="t-caja t-err"&gt;&lt;div class="m-aviso-ico"&gt;{{ ico("alerta") }}&lt;/div&gt;&lt;p class="t-msg"&gt;&lt;/p&gt;&lt;p class="t-det"&gt;&lt;/p&gt;
+    &lt;button type="button" class="t-repetir"&gt;{{ ico("repetir") }} Intentarlo otra vez&lt;/button&gt;&lt;button type="button" class="sec t-fin"&gt;Cerrar&lt;/button&gt;&lt;/div&gt;
 &lt;/div&gt;
-&lt;div id=&quot;tec-aviso&quot; class=&quot;t-aviso&quot; hidden&gt;&lt;/div&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;medir.js&#x27;) }}&quot;&gt;&lt;/script&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;visor.js&#x27;) }}&quot;&gt;&lt;/script&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica.js&#x27;) }}&quot;&gt;&lt;/script&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;tecnica_ui.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;div id="tec-aviso" class="t-aviso" hidden&gt;&lt;/div&gt;
+&lt;script src="{{ url_for('static', filename='medir.js') }}"&gt;&lt;/script&gt;
+&lt;script src="{{ url_for('static', filename='visor.js') }}"&gt;&lt;/script&gt;
+&lt;script src="{{ url_for('static', filename='tecnica.js') }}"&gt;&lt;/script&gt;
+&lt;script src="{{ url_for('static', filename='tecnica_ui.js') }}"&gt;&lt;/script&gt;
 
 {% endblock %}
 </code></pre></section>
-<section id="f7"><h2>templates/progreso.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% from &quot;_nav.html&quot; import barra_nav %}
+<section id="f7"><h2>templates/progreso.html</h2><pre><code>{% extends "base.html" %}
+{% from "_nav.html" import barra_nav %}
 {% block titulo %}Registro · FLEXI{% endblock %}
 {% block bodyclass %}conNav fijo{% endblock %}
 {% block contenido %}
-&lt;div class=&quot;resumen&quot;&gt;
+&lt;div class="resumen"&gt;
   &lt;div&gt;&lt;b&gt;{{ sesiones|length }}&lt;/b&gt;&lt;span&gt;sesiones&lt;/span&gt;&lt;/div&gt;
-  &lt;div&gt;&lt;b&gt;{{ ((sesiones|sum(attribute=&#x27;dificultad&#x27;)) / sesiones|length)|round(1) if sesiones else &#x27;–&#x27; }}&lt;/b&gt;&lt;span&gt;dificultad media&lt;/span&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;b&gt;{{ ((sesiones|sum(attribute='dificultad')) / sesiones|length)|round(1) if sesiones else '–' }}&lt;/b&gt;&lt;span&gt;dificultad media&lt;/span&gt;&lt;/div&gt;
   &lt;div&gt;&lt;b&gt;{{ niveles|length }}&lt;/b&gt;&lt;span&gt;tests&lt;/span&gt;&lt;/div&gt;
 &lt;/div&gt;
 
-&lt;div class=&quot;tabs&quot; role=&quot;tablist&quot;&gt;
-  &lt;button type=&quot;button&quot; role=&quot;tab&quot; aria-selected=&quot;true&quot; data-g=&quot;g1&quot;&gt;Sesiones y dificultad&lt;/button&gt;
-  &lt;button type=&quot;button&quot; role=&quot;tab&quot; aria-selected=&quot;false&quot; data-g=&quot;g2&quot;&gt;Niveles y planes&lt;/button&gt;
+&lt;div class="tabs" role="tablist"&gt;
+  &lt;button type="button" role="tab" aria-selected="true" data-g="g1"&gt;Sesiones y dificultad&lt;/button&gt;
+  &lt;button type="button" role="tab" aria-selected="false" data-g="g2"&gt;Niveles y planes&lt;/button&gt;
 &lt;/div&gt;
-&lt;div class=&quot;graficas&quot;&gt;
-  &lt;div id=&quot;g1&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Dificultad de cada sesión&quot;&gt;&lt;/div&gt;
-  &lt;div id=&quot;g2&quot; class=&quot;grafica&quot; role=&quot;img&quot; aria-label=&quot;Evolución de tu puntuación y planes&quot; hidden&gt;&lt;/div&gt;
+&lt;div class="graficas"&gt;
+  &lt;div id="g1" class="grafica" role="img" aria-label="Dificultad de cada sesión"&gt;&lt;/div&gt;
+  &lt;div id="g2" class="grafica" role="img" aria-label="Evolución de tu puntuación y planes" hidden&gt;&lt;/div&gt;
 &lt;/div&gt;
 
-&lt;h2 class=&quot;reg-tit&quot;&gt;Registro de sesiones &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;ejecuciones&#x27;) }}&quot;&gt;{{ ico(&quot;foco&quot;) }} Mis ejecuciones&lt;/a&gt; &lt;a class=&quot;reg-link&quot; href=&quot;{{ url_for(&#x27;fotos_test&#x27;) }}&quot;&gt;{{ ico(&quot;imagen&quot;) }} Fotos de tests&lt;/a&gt;&lt;/h2&gt;
-&lt;ol class=&quot;registro&quot; id=&quot;registro&quot;&gt;
+&lt;a class="galeria-cta" href="{{ url_for('galeria') }}"&gt;{{ ico("imagen") }}&lt;span&gt;&lt;b&gt;Mis fotos y vídeos&lt;/b&gt;&lt;small&gt;Mira cómo mejora tu técnica y tus tests&lt;/small&gt;&lt;/span&gt;&lt;i aria-hidden="true"&gt;›&lt;/i&gt;&lt;/a&gt;
+&lt;h2 class="reg-tit"&gt;Registro de sesiones&lt;/h2&gt;
+&lt;ol class="registro" id="registro"&gt;
   {% for s in sesiones|reverse %}
-  &lt;li data-n=&quot;{{ s.n }}&quot; class=&quot;d{{ s.dificultad }}&quot;&gt;
-    &lt;span class=&quot;r-cara cara-{{ s.dificultad }}&quot;&gt;{{ ico(s.cara) }}&lt;/span&gt;
-    &lt;span class=&quot;r-txt&quot;&gt;&lt;b&gt;{{ ico(s.emoji) }} {{ s.zona }}&lt;/b&gt;&lt;small&gt;Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}&lt;/small&gt;&lt;/span&gt;
-    &lt;span class=&quot;r-niv&quot;&gt;{{ s.texto }}&lt;/span&gt;
+  &lt;li data-n="{{ s.n }}" class="d{{ s.dificultad }}"&gt;
+    &lt;span class="r-cara cara-{{ s.dificultad }}"&gt;{{ ico(s.cara) }}&lt;/span&gt;
+    &lt;span class="r-txt"&gt;&lt;b&gt;{{ ico(s.emoji) }} {{ s.zona }}&lt;/b&gt;&lt;small&gt;Semana {{ s.semana }} · sesión {{ s.num }} · {{ s.fecha }}&lt;/small&gt;&lt;/span&gt;
+    &lt;span class="r-niv"&gt;{{ s.texto }}&lt;/span&gt;
   &lt;/li&gt;
   {% else %}
-  &lt;li class=&quot;vacio&quot;&gt;Aún no has registrado ninguna sesión. Cuando termines una, aparecerá aquí con su dificultad.&lt;/li&gt;
+  &lt;li class="vacio"&gt;Aún no has registrado ninguna sesión. Cuando termines una, aparecerá aquí con su dificultad.&lt;/li&gt;
   {% endfor %}
 &lt;/ol&gt;
 
-&lt;script&gt;window.FLEXI_DATOS = {{ {&#x27;sesiones&#x27;: sesiones, &#x27;niveles&#x27;: niveles}|tojson }};&lt;/script&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;progreso.js&#x27;) }}&quot;&gt;&lt;/script&gt;
+&lt;script&gt;window.FLEXI_DATOS = {{ {'sesiones': sesiones, 'niveles': niveles}|tojson }};&lt;/script&gt;
+&lt;script src="{{ url_for('static', filename='progreso.js') }}"&gt;&lt;/script&gt;
 
 &lt;style&gt;
-  .reg-link { float:right; font-size:.8rem; font-weight:600; text-decoration:none; color:var(--acento); }
+  .galeria-cta { display:flex; align-items:center; gap:10px; margin:10px 0 0; padding:10px 12px; border-radius:14px; background:var(--acento-claro); color:var(--acento-osc); text-decoration:none; border:2px solid var(--acento); }
+  .galeria-cta span { display:flex; flex-direction:column; flex:1; } .galeria-cta small { opacity:.8; font-weight:600; } .galeria-cta i { font-style:normal; font-size:1.6rem; line-height:1; }
   body.fijo { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
   body.fijo main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:84px; }
   .resumen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
@@ -1566,7 +1586,7 @@ httpx&gt;=0.27
   .r-niv { font-size:.78rem; font-weight:600; color:var(--suave); }
 &lt;/style&gt;
 {% endblock %}
-{% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
+{% block nav %}{{ barra_nav('progreso') }}{% endblock %}
 </code></pre></section>
 <section id="f8"><h2>templates/perfil.html</h2><pre><code>{% extends &quot;base.html&quot; %}
 {% from &quot;_nav.html&quot; import barra_nav %}
@@ -3769,107 +3789,6 @@ window.FlexiTecnica = (function () {
     }).catch(function (e) { est.innerHTML = ico(&quot;alerta&quot;) + &#x27; No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, sm, marcas, w, h); }; });
   }
 })();
-</code></pre></section><section id="f_ejec"><h2>templates/ejecuciones.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% from &quot;_nav.html&quot; import barra_nav %}
-{% block titulo %}Mis ejecuciones · FLEXI{% endblock %}
-{% block bodyclass %}conNav{% endblock %}
-{% block contenido %}
-&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;{{ ico(&quot;atras&quot;) }}&lt;/a&gt;
-  &lt;div&gt;&lt;h1&gt;Mis ejecuciones&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Fotos y vídeos de tu técnica, solo visibles para ti.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
-{% for f in filas %}
-&lt;article class=&quot;tarjeta ej&quot;&gt;
-  {% if f.url or f.url_mini %}
-  &lt;button type=&quot;button&quot; class=&quot;ej-media&quot; data-id=&quot;{{ f.id }}&quot; data-tipo=&quot;{{ f.tipo }}&quot; data-src=&quot;{{ f.url }}&quot; data-nombre=&quot;{{ f.ejercicio }}&quot; aria-label=&quot;Ver tu ejecución de {{ f.ejercicio }} en grande&quot;&gt;
-    {% if f.url_mini %}&lt;img src=&quot;{{ f.url_mini }}&quot; alt=&quot;&quot; loading=&quot;lazy&quot;&gt;{% endif %}
-    {% if f.tipo == &#x27;video&#x27; %}&lt;span class=&quot;ej-play&quot;&gt;{{ ico(&quot;play&quot;, &quot;relleno&quot;) }}&lt;/span&gt;{% endif %}
-  &lt;/button&gt;
-  {% endif %}
-  &lt;div class=&quot;ej-fila&quot;&gt;&lt;b&gt;{{ f.ejercicio }}&lt;/b&gt;&lt;span class=&quot;ej-punt p{{ (f.puntuacion or 0) // 25 }}&quot;&gt;{{ f.puntuacion if f.puntuacion is not none else &quot;–&quot; }}&lt;/span&gt;&lt;/div&gt;
-  &lt;p class=&quot;suave ej-meta&quot;&gt;{{ f.fecha_txt }} · {{ &#x27;Vídeo&#x27; if f.tipo == &#x27;video&#x27; else &#x27;Foto&#x27; }} · {{ f.feedback.get(&#x27;etiqueta&#x27;, &#x27;&#x27;) }}&lt;/p&gt;
-  {% if f.feedback.get(&#x27;corregir&#x27;) %}
-  &lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.corregir %}&lt;li&gt;{{ ico(&quot;alerta&quot;) }} &lt;span&gt;&lt;b&gt;{{ x.t }}:&lt;/b&gt;{% if x.v %} {{ x.v }}{% if x.ideal %} (ideal {{ x.ideal }}){% endif %}.{% endif %} {{ x.c }}&lt;/span&gt;&lt;/li&gt;{% endfor %}&lt;/ul&gt;
-  {% endif %}
-  {% if f.metricas and f.metricas.get(&#x27;datos&#x27;) %}
-  &lt;details&gt;&lt;summary&gt;Datos medidos&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for d in f.metricas.datos %}&lt;li&gt;{{ d[0] }}: &lt;b&gt;{{ d[1] }}&lt;/b&gt;&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
-  {% endif %}
-  {% if f.feedback.get(&#x27;bien&#x27;) %}
-  &lt;details&gt;&lt;summary&gt;Lo que hacías bien&lt;/summary&gt;&lt;ul class=&quot;ej-lista&quot;&gt;{% for x in f.feedback.bien %}&lt;li&gt;{{ ico(&quot;ok&quot;) }} {{ x }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;&lt;/details&gt;
-  {% endif %}
-  {% if f.feedback.get(&#x27;consejo&#x27;) %}&lt;p class=&quot;ej-cons&quot;&gt;{{ ico(&quot;idea&quot;) }} {{ f.feedback.consejo }}&lt;/p&gt;{% endif %}
-  &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;borrar_ejecucion&#x27;, eid=f.id) }}&quot; onsubmit=&quot;return confirm(&#x27;¿Borrar esta ejecución?&#x27;)&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec ej-borrar&quot;&gt;Borrar&lt;/button&gt;&lt;/form&gt;
-&lt;/article&gt;
-{% else %}
-&lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no has guardado ninguna. En una sesión, pulsa «Técnica» durante un ejercicio.&lt;/p&gt;
-{% endfor %}
-&lt;link rel=&quot;stylesheet&quot; href=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;overlay.css&#x27;) }}&quot;&gt;
-&lt;script src=&quot;{{ url_for(&#x27;static&#x27;, filename=&#x27;visor.js&#x27;) }}&quot;&gt;&lt;/script&gt;
-&lt;script&gt;
-document.addEventListener(&quot;click&quot;, function (e) {
-  var b = e.target.closest(&quot;.ej-media&quot;); if (!b) return;
-  var V = window.FlexiVisor, tipo = b.dataset.tipo, base = { tipo: tipo, src: b.dataset.src || (b.querySelector(&quot;img&quot;) || {}).src, titulo: b.dataset.nombre };
-  fetch(&quot;/ejecucion/&quot; + b.dataset.id + &quot;/pose&quot;, { credentials: &quot;same-origin&quot; }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
-    var fr = d.pose ? V.decodificar(d.pose) : [];
-    if (tipo === &quot;video&quot;) { base.frames = fr; base.marcas = d.marcas || []; } else { base.lm = fr.length ? fr[0].lm : null; }
-    V.abrir(base);
-  });
-});
-&lt;/script&gt;
-&lt;style&gt;
-  .ej-media { position:relative; display:block; width:100%; padding:0; border:0; background:#000; border-radius:12px; margin-bottom:6px; cursor:pointer; overflow:hidden; }
-  .ej-media img { margin:0; display:block; }
-  .ej-play { position:absolute; inset:0; display:grid; place-items:center; font-size:2.4rem; color:#fff; background:rgba(0,0,0,.18); pointer-events:none; }
-  .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
-  .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
-  .ej video, .ej img { width:100%; max-height:42dvh; object-fit:contain; border-radius:12px; background:#000; margin-bottom:6px; }
-  .ej-fila { display:flex; justify-content:space-between; align-items:center; gap:8px; } .ej-punt { font:800 1rem var(--tit); padding:2px 10px; border-radius:20px; background:var(--acento-claro); color:var(--acento-osc); }
-  .ej-punt.p3, .ej-punt.p4 { background:#c9f0dc; color:#14633f; } .ej-punt.p0, .ej-punt.p1 { background:#ffe0dc; color:#8a3a2f; }
-  .ej-meta { margin:2px 0 6px; font-size:.82rem; } .ej-lista { margin:4px 0; padding:0; list-style:none; display:grid; gap:4px; font-size:.88rem; }
-  .ej-cons { background:var(--mango-claro, #fff1cf); border-radius:10px; padding:8px 10px; font-size:.86rem; margin:6px 0; }
-  .ej-borrar { padding:6px 14px; font-size:.85rem; margin-top:4px; }
-&lt;/style&gt;
-{% endblock %}
-{% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
-</code></pre></section><section id="f_fotos"><h2>templates/fotos_test.html</h2><pre><code>{% extends &quot;base.html&quot; %}
-{% from &quot;_nav.html&quot; import barra_nav %}
-{% block titulo %}Fotos de mis tests · FLEXI{% endblock %}
-{% block bodyclass %}conNav{% endblock %}
-{% block contenido %}
-&lt;div class=&quot;ej-cab&quot;&gt;&lt;a class=&quot;ej-volver&quot; href=&quot;{{ url_for(&#x27;progreso&#x27;) }}&quot; aria-label=&quot;Volver al registro&quot;&gt;{{ ico(&quot;atras&quot;) }}&lt;/a&gt;
-  &lt;div&gt;&lt;h1&gt;Fotos de mis tests&lt;/h1&gt;&lt;p class=&quot;suave&quot;&gt;Las fotos con las que se midió cada pregunta, para comparar tu evolución. Solo las ves tú.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
-{% for g in grupos %}
-&lt;article class=&quot;tarjeta ft&quot;&gt;
-  &lt;h2&gt;{{ g.pregunta }}&lt;/h2&gt;
-  {% if g.fotos|length &gt; 1 %}
-  {% set a = g.fotos[0] %}{% set b = g.fotos[-1] %}
-  &lt;div class=&quot;ft-par&quot;&gt;
-    &lt;figure&gt;{% if a.url %}&lt;img src=&quot;{{ a.url }}&quot; alt=&quot;Primera foto&quot; loading=&quot;lazy&quot;&gt;{% endif %}&lt;figcaption&gt;Primera · {{ a.fecha_txt }}&lt;br&gt;&lt;b&gt;{{ a.texto }}&lt;/b&gt;&lt;/figcaption&gt;&lt;/figure&gt;
-    &lt;figure&gt;{% if b.url %}&lt;img src=&quot;{{ b.url }}&quot; alt=&quot;Última foto&quot; loading=&quot;lazy&quot;&gt;{% endif %}&lt;figcaption&gt;Última · {{ b.fecha_txt }}&lt;br&gt;&lt;b&gt;{{ b.texto }}&lt;/b&gt;&lt;/figcaption&gt;&lt;/figure&gt;
-  &lt;/div&gt;
-  {% if a.valor is not none and b.valor is not none %}&lt;p class=&quot;ft-dif&quot;&gt;Cambio en la medida: {{ &#x27;%+.1f&#x27; % (b.valor - a.valor) }}&lt;/p&gt;{% endif %}
-  {% endif %}
-  &lt;div class=&quot;ft-tira&quot;&gt;
-  {% for f in g.fotos %}
-    &lt;figure&gt;{% if f.url %}&lt;img src=&quot;{{ f.url }}&quot; alt=&quot;Foto del {{ f.fecha_txt }}&quot; loading=&quot;lazy&quot;&gt;{% endif %}
-      &lt;figcaption&gt;{{ f.fecha_txt }}&lt;br&gt;{{ f.texto }}&lt;/figcaption&gt;
-      &lt;form method=&quot;post&quot; action=&quot;{{ url_for(&#x27;borrar_foto_test&#x27;, mid=f.id) }}&quot; onsubmit=&quot;return confirm(&#x27;¿Borrar esta foto?&#x27;)&quot;&gt;&lt;button type=&quot;submit&quot; class=&quot;sec ft-bor&quot;&gt;Borrar&lt;/button&gt;&lt;/form&gt;&lt;/figure&gt;
-  {% endfor %}
-  &lt;/div&gt;
-&lt;/article&gt;
-{% else %}
-&lt;p class=&quot;suave&quot; style=&quot;text-align:center;margin-top:30px&quot;&gt;Aún no hay fotos. Se guardan cuando mides una pregunta del test con la cámara y terminas el test.&lt;/p&gt;
-{% endfor %}
-&lt;style&gt;
-  .ej-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ej-cab h1 { font-size:1.4rem; margin:0; } .ej-cab p { margin:0; font-size:.88rem; }
-  .ej-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
-  .ft h2 { font-size:1rem; margin:0 0 8px; }
-  .ft figure { margin:0; } .ft img { width:100%; border-radius:10px; background:#000; aspect-ratio:3/4; object-fit:cover; }
-  .ft figcaption { font-size:.76rem; color:var(--suave); margin-top:3px; }
-  .ft-par { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .ft-dif { font-weight:700; margin:6px 0; font-size:.9rem; }
-  .ft-tira { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
-  .ft-bor { padding:3px 8px; font-size:.72rem; margin-top:3px; }
-&lt;/style&gt;
-{% endblock %}
-{% block nav %}{{ barra_nav(&#x27;progreso&#x27;) }}{% endblock %}
 </code></pre></section><section id="f_mig"><h2>supabase/migrations/009_mediciones_test.sql</h2><pre><code>-- Fotos de las mediciones del test (privadas, ligadas a la evaluación) para comparar en el futuro.
 create table if not exists public.mediciones_test (
   id bigint generated always as identity primary key,

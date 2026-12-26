@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% from "_nav.html" import barra_nav %}
+{% block titulo %}Mis fotos y vídeos · FLEXI{% endblock %}
+{% block bodyclass %}conNav{% endblock %}
+{% block contenido %}
+<div class="ga-cab"><a class="ga-volver" href="{{ url_for('progreso') }}" aria-label="Volver al registro">{{ ico("atras") }}</a>
+  <div><h1>Mis fotos y vídeos</h1><p class="suave">Solo los ves tú. De izquierda a derecha, del más antiguo al más nuevo.</p></div></div>
+
+<div class="ga-tabs" role="tablist">
+  <button type="button" role="tab" data-t="tecnica" aria-selected="{{ 'true' if tab != 'tests' else 'false' }}">Mi técnica <small>{{ total }}</small></button>
+  <button type="button" role="tab" data-t="tests" aria-selected="{{ 'true' if tab == 'tests' else 'false' }}">Mis tests <small>{{ total_tests }}</small></button>
+</div>
+
+<section id="p-tecnica" {{ 'hidden' if tab == 'tests' }}>
+  {% if tecnica %}
+  <div class="ga-filtro" role="group" aria-label="Filtrar">
+    <button type="button" class="on" data-f="todo">Todo</button><button type="button" data-f="foto">Fotos</button><button type="button" data-f="video">Vídeos</button>
+  </div>
+  {% endif %}
+  {% for g in tecnica %}
+  <article class="tarjeta ga" data-g="{{ loop.index }}">
+    <header class="ga-h"><b>{{ g.nombre }}</b>
+      <span class="ga-res">{% if g.cambio is not none %}<em class="{{ 'sube' if g.cambio > 0 else ('baja' if g.cambio < 0 else '') }}">{{ '%+d' % g.cambio }}</em>{% endif %}
+      {% if g.ultima is not none %}<span class="ej-punt p{{ g.ultima // 25 }}">{{ g.ultima }}</span>{% endif %}</span></header>
+    <div class="ga-tira" role="listbox" aria-label="Ejecuciones de {{ g.nombre }}">
+      {% for f in g.ejs %}
+      <button type="button" class="ga-m{{ ' sel' if loop.last }}" data-tipo="{{ f.tipo }}" data-id="{{ f.id }}" role="option" aria-selected="{{ 'true' if loop.last else 'false' }}" aria-label="{{ f.fecha_txt }}, {{ 'vídeo' if f.tipo == 'video' else 'foto' }}">
+        {% if f.url_mini %}<img src="{{ f.url_mini }}" alt="" loading="lazy">{% else %}<span class="ga-sin"></span>{% endif %}
+        {% if f.tipo == 'video' %}<span class="ga-pl"><i class="gp"></i></span>{% endif %}
+        {% if f.puntuacion is not none %}<span class="ga-pt p{{ f.puntuacion // 25 }}">{{ f.puntuacion }}</span>{% endif %}
+        <small>{{ f.corta }}</small>
+      </button>
+      {% endfor %}
+    </div>
+    {% for f in g.ejs %}
+    <div class="ga-det" id="ej-{{ f.id }}" {{ 'hidden' if not loop.last }}>
+      {% if f.url or f.url_mini %}
+      <button type="button" class="ej-media" data-id="{{ f.id }}" data-tipo="{{ f.tipo }}" data-src="{{ f.url }}" data-nombre="{{ f.ejercicio }}" aria-label="Ver en grande">
+        {% if f.url_mini %}<img src="{{ f.url_mini }}" alt="">{% endif %}
+        {% if f.tipo == 'video' %}<span class="ej-play"><i class="gp"></i></span>{% endif %}
+        <span class="ga-ver">Ver en grande</span>
+      </button>
+      {% endif %}
+      <p class="suave ej-meta">{{ f.fecha_txt }} · {{ 'Vídeo' if f.tipo == 'video' else 'Foto' }}{% if f.feedback.get('etiqueta') %} · {{ f.feedback.etiqueta }}{% endif %}</p>
+      {% if f.feedback.get('corregir') %}
+      <ul class="ej-lista">{% for x in f.feedback.corregir %}<li>{{ ico("alerta") }} <span><b>{{ x.t }}:</b>{% if x.v %} {{ x.v }}{% if x.ideal %} (ideal {{ x.ideal }}){% endif %}.{% endif %} {{ x.c }}</span></li>{% endfor %}</ul>
+      {% endif %}
+      {% if f.metricas and f.metricas.get('datos') %}
+      <details><summary>Datos medidos</summary><ul class="ej-lista">{% for d in f.metricas.datos %}<li>{{ d[0] }}: <b>{{ d[1] }}</b></li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if f.feedback.get('bien') %}
+      <details><summary>Lo que hacías bien</summary><ul class="ej-lista">{% for x in f.feedback.bien %}<li>{{ ico("ok") }} {{ x }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if f.feedback.get('consejo') %}<p class="ej-cons">{{ ico("idea") }} {{ f.feedback.consejo }}</p>{% endif %}
+      <form method="post" action="{{ url_for('borrar_ejecucion', eid=f.id) }}" onsubmit="return confirm('¿Borrar esta ejecución?')"><button type="submit" class="sec ej-borrar">Borrar</button></form>
+    </div>
+    {% endfor %}
+    {% if g.ejs|length > 1 %}
+    {% set a = g.ejs[0] %}{% set b = g.ejs[-1] %}
+    <details class="ga-cmp"><summary>Comparar primera y última</summary>
+      <div class="ga-par">
+        {% for x, et in ((a, 'Primera'), (b, 'Última')) %}
+        <figure><button type="button" class="ej-media" data-id="{{ x.id }}" data-tipo="{{ x.tipo }}" data-src="{{ x.url }}" data-nombre="{{ x.ejercicio }}" aria-label="{{ et }}: ver en grande">{% if x.url_mini %}<img src="{{ x.url_mini }}" alt="">{% endif %}{% if x.tipo == 'video' %}<span class="ej-play"><i class="gp"></i></span>{% endif %}</button>
+          <figcaption>{{ et }} · {{ x.corta }}{% if x.puntuacion is not none %}<br><b>{{ x.puntuacion }} puntos</b>{% endif %}</figcaption></figure>
+        {% endfor %}
+      </div>
+      {% if a.puntuacion is not none and b.puntuacion is not none %}<p class="ft-dif">Cambio en la puntuación: {{ '%+d' % (b.puntuacion - a.puntuacion) }}</p>{% endif %}
+    </details>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="suave ga-vacio">Aún no has guardado ninguna. En una sesión, pulsa «Técnica» durante un ejercicio y se guardará aquí.</p>
+  {% endfor %}
+</section>
+
+<section id="p-tests" {{ 'hidden' if tab != 'tests' }}>
+  {% for g in tests %}
+  <article class="tarjeta ga">
+    <header class="ga-h"><b>{{ g.pregunta }}</b></header>
+    {% if g.fotos|length > 1 %}
+    {% set a = g.fotos[0] %}{% set b = g.fotos[-1] %}
+    <div class="ga-par">
+      <figure>{% if a.url %}<button type="button" class="ga-foto ga-par-b" data-src="{{ a.url }}" data-nombre="{{ g.pregunta }}" aria-label="Primera foto: ver en grande"><img src="{{ a.url }}" alt="" loading="lazy"></button>{% endif %}<figcaption>Primera · {{ a.fecha_txt }}<br><b>{{ a.texto }}</b></figcaption></figure>
+      <figure>{% if b.url %}<button type="button" class="ga-foto ga-par-b" data-src="{{ b.url }}" data-nombre="{{ g.pregunta }}" aria-label="Última foto: ver en grande"><img src="{{ b.url }}" alt="" loading="lazy"></button>{% endif %}<figcaption>Última · {{ b.fecha_txt }}<br><b>{{ b.texto }}</b></figcaption></figure>
+    </div>
+    {% if a.valor is not none and b.valor is not none %}<p class="ft-dif">Cambio en la medida: {{ '%+.1f' % (b.valor - a.valor) }}</p>{% endif %}
+    {% endif %}
+    <div class="ga-tira">
+      {% for f in g.fotos %}
+      <figure class="ga-t"><button type="button" class="ga-m ga-foto" data-src="{{ f.url }}" data-nombre="{{ g.pregunta }}" aria-label="Foto del {{ f.fecha_txt }}">{% if f.url %}<img src="{{ f.url }}" alt="" loading="lazy">{% endif %}<small>{{ f.fecha_txt.rsplit(' ', 1)[0] }}</small></button>
+        <form method="post" action="{{ url_for('borrar_foto_test', mid=f.id) }}" onsubmit="return confirm('¿Borrar esta foto?')"><button type="submit" class="sec ga-bor">Borrar</button></form></figure>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <p class="suave ga-vacio">Aún no hay fotos de tests. Se guardan cuando mides una pregunta con la cámara y terminas el test.</p>
+  {% endfor %}
+</section>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}">
+<script src="{{ url_for('static', filename='visor.js') }}"></script>
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  // pestañas Técnica / Tests (se recuerda en la dirección para poder volver)
+  $$(".ga-tabs button").forEach(function (b) { b.addEventListener("click", function () {
+    $$(".ga-tabs button").forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+    $("#p-tecnica").hidden = b.dataset.t !== "tecnica"; $("#p-tests").hidden = b.dataset.t !== "tests";
+    try { history.replaceState(null, "", "?t=" + b.dataset.t); } catch (e) {}
+  }); });
+  // elegir una ejecución de la tira
+  document.addEventListener("click", function (e) {
+    var m = e.target.closest(".ga-m[data-id]"); if (!m) return;
+    var card = m.closest(".ga");
+    $$(".ga-m", card).forEach(function (x) { var on = x === m; x.classList.toggle("sel", on); x.setAttribute("aria-selected", on); });
+    $$(".ga-det", card).forEach(function (d) { d.hidden = d.id !== "ej-" + m.dataset.id; });
+  });
+  // filtro Todo / Fotos / Vídeos
+  $$(".ga-filtro button").forEach(function (b) { b.addEventListener("click", function () {
+    $$(".ga-filtro button").forEach(function (x) { x.classList.toggle("on", x === b); });
+    $$("#p-tecnica .ga").forEach(function (card) {
+      var vis = 0, ult = null, selOculta = false;
+      $$(".ga-m", card).forEach(function (x) { var ok = b.dataset.f === "todo" || x.dataset.tipo === b.dataset.f; x.hidden = !ok; if (ok) { vis++; ult = x; } if (!ok && x.classList.contains("sel")) selOculta = true; });
+      card.hidden = !vis;
+      if (selOculta && ult) ult.click();
+    });
+  }); });
+  // ver en grande (con los puntos del cuerpo si hay datos de pose)
+  document.addEventListener("click", function (e) {
+    var f = e.target.closest(".ga-foto"); if (f) { window.FlexiVisor.abrir({ tipo: "foto", src: f.dataset.src, titulo: f.dataset.nombre }); return; }
+    var b = e.target.closest(".ej-media"); if (!b) return;
+    var V = window.FlexiVisor, tipo = b.dataset.tipo, base = { tipo: tipo, src: b.dataset.src || (b.querySelector("img") || {}).src, titulo: b.dataset.nombre };
+    fetch("/ejecucion/" + b.dataset.id + "/pose", { credentials: "same-origin" }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
+      var fr = d.pose ? V.decodificar(d.pose) : [];
+      if (tipo === "video") { base.frames = fr; base.marcas = d.marcas || []; } else { base.lm = fr.length ? fr[0].lm : null; }
+      V.abrir(base);
+    });
+  });
+})();
+</script>
+<style>
+  .ga-cab { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; } .ga-cab h1 { font-size:1.4rem; margin:0; } .ga-cab p { margin:0; font-size:.86rem; }
+  .ga-volver { font-size:1.4rem; text-decoration:none; color:var(--suave); padding:0 6px; }
+  .ga-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px; }
+  .ga-tabs button { background:var(--tarjeta); color:var(--suave); border:2px solid var(--borde); padding:10px 4px; font-size:.9rem; border-radius:12px; }
+  .ga-tabs button small { opacity:.7; margin-left:4px; }
+  .ga-tabs button[aria-selected=true] { background:var(--acento-claro); color:var(--acento-osc); border-color:var(--acento); }
+  .ga-filtro { display:flex; gap:6px; margin-bottom:8px; }
+  .ga-filtro button { background:var(--tarjeta); color:var(--suave); border:1px solid var(--borde); padding:6px 14px; font-size:.82rem; border-radius:20px; }
+  .ga-filtro button.on { background:var(--acento-claro); color:var(--acento-osc); border-color:var(--acento); font-weight:700; }
+  .ga { margin-bottom:12px; } .ga[hidden], .ga-m[hidden] { display:none; }
+  .ga-h { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; } .ga-h b { font-size:1rem; }
+  .ga-res { display:flex; align-items:center; gap:6px; flex:none; } .ga-res em { font-style:normal; font-weight:800; font-size:.85rem; color:var(--suave); }
+  .ga-res em.sube { color:#14633f; } .ga-res em.baja { color:#8a3a2f; }
+  .ga-tira { display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity; padding:2px 2px 8px; margin:0 -2px; -webkit-overflow-scrolling:touch; }
+  .ga-m { position:relative; flex:none; width:78px; padding:0; border:2px solid transparent; border-radius:12px; background:transparent; scroll-snap-align:start; cursor:pointer; text-align:center; }
+  .ga-m img, .ga-sin { display:block; width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:10px; background:#222; margin:0; }
+  .ga-m small { display:block; font-size:.7rem; color:var(--suave); margin-top:2px; white-space:nowrap; }
+  .ga-m.sel { border-color:var(--acento); } .ga-m.sel small { color:var(--acento-osc); font-weight:700; }
+  .ga-pl { position:absolute; left:0; right:0; top:0; aspect-ratio:3/4; display:grid; place-items:center; color:#fff; font-size:1.4rem; background:rgba(0,0,0,.2); border-radius:10px; pointer-events:none; }
+  .ga-pt, .ej-punt { font:800 .8rem var(--tit); padding:1px 7px; border-radius:20px; background:var(--acento-claro); color:var(--acento-osc); }
+  .gp { display:block; width:34px; height:34px; border-radius:50%; background:rgba(0,0,0,.55); position:relative; }
+  .gp::after { content:""; position:absolute; left:13px; top:9px; border-left:13px solid #fff; border-top:8px solid transparent; border-bottom:8px solid transparent; }
+  .ej-play .gp { width:56px; height:56px; } .ej-play .gp::after { left:22px; top:15px; border-left-width:21px; border-top-width:13px; border-bottom-width:13px; }
+  .ga-pt { position:absolute; right:4px; top:4px; }
+  .ga-pt.p3, .ga-pt.p4, .ej-punt.p3, .ej-punt.p4 { background:#c9f0dc; color:#14633f; } .ga-pt.p0, .ga-pt.p1, .ej-punt.p0, .ej-punt.p1 { background:#ffe0dc; color:#8a3a2f; }
+  .ej-punt { font-size:1rem; padding:2px 10px; }
+  .ga-det { border-top:1px solid var(--borde); padding-top:8px; }
+  .ej-media { position:relative; display:block; width:100%; padding:0; border:0; background:#000; border-radius:12px; margin-bottom:6px; cursor:pointer; overflow:hidden; }
+  .ej-media img { margin:0; display:block; width:100%; max-height:42dvh; object-fit:contain; }
+  .ej-play { position:absolute; inset:0; display:grid; place-items:center; font-size:2.4rem; color:#fff; background:rgba(0,0,0,.18); pointer-events:none; }
+  .ga-ver { position:absolute; right:8px; bottom:8px; background:rgba(0,0,0,.6); color:#fff; font-size:.75rem; padding:3px 9px; border-radius:20px; pointer-events:none; }
+  .ej-meta { margin:2px 0 6px; font-size:.82rem; } .ej-lista { margin:4px 0; padding:0; list-style:none; display:grid; gap:4px; font-size:.88rem; }
+  .ej-cons { background:var(--mango-claro, #fff1cf); border-radius:10px; padding:8px 10px; font-size:.86rem; margin:6px 0; }
+  .ej-borrar, .ga-bor { padding:5px 12px; font-size:.8rem; margin-top:4px; }
+  .ga-cmp { margin-top:8px; border-top:1px solid var(--borde); padding-top:8px; } .ga-cmp summary { font-weight:700; font-size:.88rem; cursor:pointer; }
+  .ga-par { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ga-par figure { margin:0; } .ga-par img { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:10px; background:#000; }
+  .ga-par .ej-media img { max-height:none; aspect-ratio:3/4; object-fit:cover; }
+  .ga-par-b { display:block; width:100%; padding:0; border:0; background:none; border-radius:10px; cursor:pointer; }
+  .ga-par figcaption { font-size:.76rem; color:var(--suave); margin-top:3px; } .ft-dif { font-weight:700; margin:6px 0 0; font-size:.9rem; }
+  .ga-t { margin:0; flex:none; } .ga-t .ga-m { display:block; }
+  .ga-vacio { text-align:center; margin-top:30px; }
+</style>
+{% endblock %}
+{% block nav %}{{ barra_nav('progreso') }}{% endblock %}
