@@ -466,6 +466,12 @@ def tarea_dosis(t):
     return {"modo": "libre", "series": 1, "valor": 0, "lado": False}
 
 
+@app.route("/salud")
+def salud():
+    """Respuesta mínima, sin base de datos: sirve para que un servicio de pings mantenga la app despierta."""
+    return "ok", 200, {"Cache-Control": "no-store"}
+
+
 # ---------------------------------------------------------------- Cuentas
 # Correo de confirmación. Si están puestas SUPABASE_SERVICE_KEY y BREVO_API_KEY (+ MAIL_FROM), lo manda la propia app
 # (con su remitente y su diseño) y el enlace lleva directo a /confirmar, que abre la sesión y entra en la app.
@@ -745,6 +751,20 @@ def _firmar(ruta, segundos=3600):
     return None
 
 
+def _firmar_varias(rutas, segundos=3600):
+    """Firma muchas rutas con una sola llamada a Supabase. Devuelve {ruta: url}."""
+    rutas = [r for r in dict.fromkeys(rutas) if r]
+    if not rutas:
+        return {}
+    try:
+        r = _storage("POST", f"object/sign/{BUCKET}", json={"expiresIn": segundos, "paths": rutas})
+        if r.status_code &lt; 300:
+            return {x["path"]: f"{SUPABASE_URL}/storage/v1{x['signedURL']}" for x in r.json() if x.get("signedURL")}
+    except Exception:
+        pass
+    return {x: _firmar(x) for x in rutas}
+
+
 @app.route("/ejecucion/guardar", methods=["POST"])
 @login_required
 def guardar_ejecucion():
@@ -788,11 +808,15 @@ def galeria():
     """Fotos y vídeos del usuario en un solo sitio: técnica por ejercicio y fotos de los tests por pregunta,
     ordenados del más antiguo al más reciente para ver el progreso de un vistazo."""
     c = db()
-    filas = c.table("ejecuciones").select("*").order("fecha").limit(300).execute().data
+    filas, meds, preg_l = en_paralelo(
+        lambda: c.table("ejecuciones").select("*").order("fecha").limit(300).execute().data,
+        lambda: c.table("mediciones_test").select("*").not_.is_("evaluacion_id", "null").order("fecha").execute().data,
+        lambda: c.table("preguntas").select("id, cuerpo").execute().data)
+    urls = _firmar_varias([f["archivo"] for f in filas] + [f["miniatura"] for f in filas] + [m["archivo"] for m in meds])
     ejs = {}
     for f in filas:
-        f["url"] = _firmar(f["archivo"])
-        f["url_mini"] = _firmar(f["miniatura"]) if f["tipo"] == "video" else f["url"]
+        f["url"] = urls.get(f["archivo"])
+        f["url_mini"] = urls.get(f["miniatura"]) if f["tipo"] == "video" else f["url"]
         f["fecha_txt"] = _fecha_corta(f["fecha"])
         f["corta"] = f["fecha_txt"].rsplit(" ", 1)[0]
         ejs.setdefault(f["ejercicio"], []).append(f)
@@ -802,11 +826,10 @@ def galeria():
         tecnica.append({"nombre": nombre, "ejs": fs, "n": len(fs), "ultima": pts[-1] if pts else None,
                         "cambio": (pts[-1] - pts[0]) if len(pts) &gt; 1 else None, "reciente": fs[-1]["fecha"]})
     tecnica.sort(key=lambda g: g["reciente"], reverse=True)
-    meds = c.table("mediciones_test").select("*").not_.is_("evaluacion_id", "null").order("fecha").execute().data
-    preg = {p["id"]: p["cuerpo"] for p in c.table("preguntas").select("id, cuerpo").execute().data}
+    preg = {p["id"]: p["cuerpo"] for p in preg_l}
     grupos = {}
     for f in meds:
-        f["url"] = _firmar(f["archivo"])
+        f["url"] = urls.get(f["archivo"])
         f["fecha_txt"] = _fecha_corta(f["fecha"])
         grupos.setdefault(f["pregunta_id"], []).append(f)
     tests = [{"pregunta": preg.get(pid, "Pregunta %s" % pid), "fotos": fs} for pid, fs in sorted(grupos.items())]
@@ -903,10 +926,19 @@ def nivel_segun(puntos):
 MEDIBLES = {1: "rodillas_talones", 2: "lunge", 3: "sit_reach", 4: "ely", 5: "thomas", 6: "flexion_pie", 7: "manos_espalda"}
 
 
+_CAT_PREGUNTAS = {"t": 0, "v": None}
+
+
 def cargar_preguntas():
-    return (db().table("preguntas")
-            .select("id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)")
-            .order("id").execute().data)
+    """Preguntas del test con sus opciones. Casi nunca cambian: se guardan 10 minutos en memoria para no consultarlas en cada paso."""
+    if _CAT_PREGUNTAS["v"] is not None and time.time() - _CAT_PREGUNTAS["t"] &lt; 600:
+        return _CAT_PREGUNTAS["v"]
+    datos = (db().table("preguntas")
+             .select("id, cuerpo, foto, video_url, video_inicio, video_fin, opciones(id, texto, puntuacion)")
+             .order("id").execute().data)
+    if datos:
+        _CAT_PREGUNTAS.update(t=time.time(), v=datos)
+    return datos
 
 
 def estado_test():
@@ -1127,15 +1159,18 @@ def resultado(evaluacion_id):
 @app.route("/sesion/&lt;int:sesion_id&gt;")
 @login_required
 def sesion(sesion_id):
-    actual = next((x for x in estado_plan(db())["sesiones"] if x["id"] == sesion_id), None)
+    c = db()
+    # las tareas se piden en otro hilo mientras se calcula el plan (estado_plan usa la sesión, por eso va en este hilo)
+    fut = _POOL.submit(lambda: primero(
+        c.table("sesiones")
+        .select("*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))")
+        .eq("id", sesion_id).execute().data))
+    e = estado_plan(c)
+    datos = fut.result()
+    actual = next((x for x in e["sesiones"] if x["id"] == sesion_id), None)
     if actual is None or actual["estado"] == "bloqueada":
         flash("Completa primero la sesión anterior para desbloquear esta.")
         return redirect(url_for("inicio"))
-    datos = primero(
-        db().table("sesiones")
-        .select("*, tareas(id, nombre, descripcion, media_url, video_url, video_inicio, video_fin, repeticiones(*), tiempos(*))")
-        .eq("id", sesion_id).execute().data
-    )
     if not datos:
         return redirect(url_for("inicio"))
     tareas = sorted(datos["tareas"], key=lambda t: t["id"])
