@@ -6,7 +6,7 @@
 <div class="cab">
   <a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión">✕</a>
   <span id="contador" class="suave" aria-live="polite"></span>
-  <span class="cab-btns"><button type="button" id="tecnica" class="vozbtn tecbtn">{{ ico("camara") }} Técnica</button><button type="button" id="voz" class="vozbtn" aria-pressed="true">{{ ico("volumen") }} Voz</button></span>
+  <span class="cab-btns"><button type="button" id="tecnica" class="vozbtn tecbtn" hidden aria-hidden="true" tabindex="-1">{{ ico("camara") }} Técnica</button><button type="button" id="voz" class="vozbtn" aria-pressed="true">{{ ico("volumen") }} Voz</button></span>
 </div>
 <div class="progreso"><div id="barra" style="width:0"></div></div>
 
