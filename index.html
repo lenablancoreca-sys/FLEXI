@@ -970,7 +970,6 @@ def guardar_altura():
 def guardar_foto_test():
     """Guarda (en privado) la foto con la que se midió una pregunta del test."""
     import json as _json
-    estado = estado_test()
     try:
         pid = int(request.form["pregunta_id"])
         if pid not in MEDIBLES:
@@ -993,19 +992,17 @@ def guardar_foto_test():
         "pregunta_id": pid, "archivo": ruta, "puntos": puntos, "valor": valor,
         "texto": (request.form.get("texto") or "")[:200], "datos": datos}).execute().data
     nueva = fila[0]["id"] if fila else None
-    fotos = estado.setdefault("fotos", {})
-    anterior = fotos.get(str(pid))
-    if anterior and nueva:          # se repitió la pregunta: la foto anterior ya no sirve
+    if nueva:       # se repitió la pregunta: las fotos anteriores sin test asociado ya no sirven
         try:
-            vieja = c.table("mediciones_test").select("archivo").eq("id", anterior).execute().data
-            c.table("mediciones_test").delete().eq("id", anterior).execute()
-            if vieja and vieja[0].get("archivo"):
-                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": [vieja[0]["archivo"]]})
+            viejas = (c.table("mediciones_test").select("id, archivo").eq("pregunta_id", pid)
+                      .is_("evaluacion_id", "null").neq("id", nueva).execute().data)
+            if viejas:
+                c.table("mediciones_test").delete().in_("id", [v["id"] for v in viejas]).execute()
+                rutas = [v["archivo"] for v in viejas if v.get("archivo")]
+                if rutas:
+                    _storage("DELETE", f"object/{BUCKET}", json={"prefixes": rutas})
         except Exception:
             pass
-    if nueva:
-        fotos[str(pid)] = nueva
-        session.modified = True
     return {"ok": True, "id": nueva}
 
 
@@ -1092,7 +1089,17 @@ def finalizar_test(preguntas, estado):
     for r in respuestas:
         r["evaluacion_id"] = evaluacion["id"]
     c.table("respuestas_evaluacion").insert(respuestas).execute()
-    ids_fotos = [i for i in (estado.get("fotos") or {}).values() if i]
+    ids_fotos = []
+    try:
+        desde = (datetime.utcnow() - timedelta(hours=6)).isoformat()
+        sueltas = (c.table("mediciones_test").select("id, pregunta_id").is_("evaluacion_id", "null")
+                   .gte("fecha", desde).order("id").execute().data)
+        ultima = {}
+        for f in sueltas:
+            ultima[f["pregunta_id"]] = f["id"]
+        ids_fotos = [i for pid, i in ultima.items() if str(pid) in estado["respuestas"]]
+    except Exception:
+        ids_fotos = []
     if ids_fotos:
         try:
             c.table("mediciones_test").update({"evaluacion_id": evaluacion["id"]}).in_("id", ids_fotos).execute()
@@ -1872,7 +1879,7 @@ httpx&gt;=0.27
         if (!blob) return Promise.resolve();
         var f = new FormData(); f.append("pregunta_id", "{{ pregunta_id }}"); f.append("archivo", blob, "test.jpg");
         f.append("puntos", m.puntos); f.append("valor", m.valor); f.append("texto", m.texto || ""); f.append("datos", JSON.stringify(m.datos || []));
-        return fetch("{{ url_for('guardar_foto_test') }}", { method: "POST", body: f, credentials: "same-origin" }).catch(function () {});
+        return fetch("{{ url_for('guardar_foto_test') }}", { method: "POST", body: f, credentials: "same-origin", keepalive: true }).catch(function () {});
       },
       elegir: function (v) { document.querySelector('input[name=opcion][value="' + v + '"]').click(); } });
   };
@@ -3229,12 +3236,23 @@ window.FlexiMedir = (function () {
           setTimeout(function () { q(".m-res-botones").style.visibility = ""; btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; cerrar(); }, 8000);   // por si no llegara a cambiar de página
         };
         if (!cfg.guardar) return seguir();
-        btn.disabled = true; btn.innerHTML = ico("nube") + " Guardando foto…";
-        var lim = setTimeout(function () { btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); }, 8000), listo = false;
-        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); };
-        (original || cv).toBlob(function (b) {
-          try { Promise.resolve(cfg.guardar(b, { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras })).then(fin, fin); } catch (e) { fin(); }
-        }, "image/jpeg", 0.85);
+        // La foto se reduce (≈40 KB) y se sube en segundo plano mientras ya se pasa a la siguiente pregunta: no se espera a la subida.
+        btn.disabled = true; btn.innerHTML = ico("nube") + " Guardando…";
+        var datos = { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras }, src = original || cv;
+        function reducida(max, cal) {
+          return new Promise(function (ok) {
+            var k = Math.min(1, max / Math.max(src.width, src.height)), c2 = document.createElement("canvas");
+            c2.width = Math.round(src.width * k); c2.height = Math.round(src.height * k); c2.getContext("2d").drawImage(src, 0, 0, c2.width, c2.height);
+            c2.toBlob(ok, "image/jpeg", cal);
+          });
+        }
+        var vuelve = function () { btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; };
+        reducida(640, 0.7).then(function (b) { return b &amp;&amp; b.size &gt; 56000 ? reducida(480, 0.6) : b; }).then(function (b) {
+          if (b &amp;&amp; b.size &lt;= 56000) { try { cfg.guardar(b, datos); } catch (e) {} vuelve(); return seguir(); }       // cabe en una subida en segundo plano
+          var lim = setTimeout(function () { vuelve(); seguir(); }, 8000), listo = false;                              // foto grande: se espera a que suba
+          var fin = function () { if (listo) return; listo = true; clearTimeout(lim); vuelve(); seguir(); };
+          src.toBlob(function (g) { try { Promise.resolve(cfg.guardar(g, datos)).then(fin, fin); } catch (e) { fin(); } }, "image/jpeg", 0.85);
+        });
       };
       hablar("Medido. " + (op ? op.texto : "")); ver("resultado");
     }

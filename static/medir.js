@@ -681,12 +681,23 @@ window.FlexiMedir = (function () {
           setTimeout(function () { q(".m-res-botones").style.visibility = ""; btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; cerrar(); }, 8000);   // por si no llegara a cambiar de página
         };
         if (!cfg.guardar) return seguir();
-        btn.disabled = true; btn.innerHTML = ico("nube") + " Guardando foto…";
-        var lim = setTimeout(function () { btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); }, 8000), listo = false;
-        var fin = function () { if (listo) return; listo = true; clearTimeout(lim); btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; seguir(); };
-        (original || cv).toBlob(function (b) {
-          try { Promise.resolve(cfg.guardar(b, { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras })).then(fin, fin); } catch (e) { fin(); }
-        }, "image/jpeg", 0.85);
+        // La foto se reduce (≈40 KB) y se sube en segundo plano mientras ya se pasa a la siguiente pregunta: no se espera a la subida.
+        btn.disabled = true; btn.innerHTML = ico("nube") + " Guardando…";
+        var datos = { puntos: r.puntos, valor: r.valor, texto: r.texto, datos: r.extras }, src = original || cv;
+        function reducida(max, cal) {
+          return new Promise(function (ok) {
+            var k = Math.min(1, max / Math.max(src.width, src.height)), c2 = document.createElement("canvas");
+            c2.width = Math.round(src.width * k); c2.height = Math.round(src.height * k); c2.getContext("2d").drawImage(src, 0, 0, c2.width, c2.height);
+            c2.toBlob(ok, "image/jpeg", cal);
+          });
+        }
+        var vuelve = function () { btn.disabled = false; btn.innerHTML = ico("check") + " Usar este resultado"; };
+        reducida(640, 0.7).then(function (b) { return b && b.size > 56000 ? reducida(480, 0.6) : b; }).then(function (b) {
+          if (b && b.size <= 56000) { try { cfg.guardar(b, datos); } catch (e) {} vuelve(); return seguir(); }       // cabe en una subida en segundo plano
+          var lim = setTimeout(function () { vuelve(); seguir(); }, 8000), listo = false;                              // foto grande: se espera a que suba
+          var fin = function () { if (listo) return; listo = true; clearTimeout(lim); vuelve(); seguir(); };
+          src.toBlob(function (g) { try { Promise.resolve(cfg.guardar(g, datos)).then(fin, fin); } catch (e) { fin(); } }, "image/jpeg", 0.85);
+        });
       };
       hablar("Medido. " + (op ? op.texto : "")); ver("resultado");
     }

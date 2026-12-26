@@ -96,7 +96,7 @@
         if (!blob) return Promise.resolve();
         var f = new FormData(); f.append("pregunta_id", "{{ pregunta_id }}"); f.append("archivo", blob, "test.jpg");
         f.append("puntos", m.puntos); f.append("valor", m.valor); f.append("texto", m.texto || ""); f.append("datos", JSON.stringify(m.datos || []));
-        return fetch("{{ url_for('guardar_foto_test') }}", { method: "POST", body: f, credentials: "same-origin" }).catch(function () {});
+        return fetch("{{ url_for('guardar_foto_test') }}", { method: "POST", body: f, credentials: "same-origin", keepalive: true }).catch(function () {});
       },
       elegir: function (v) { document.querySelector('input[name=opcion][value="' + v + '"]').click(); } });
   };

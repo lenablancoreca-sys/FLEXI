@@ -949,7 +949,6 @@ def guardar_altura():
 def guardar_foto_test():
     """Guarda (en privado) la foto con la que se midió una pregunta del test."""
     import json as _json
-    estado = estado_test()
     try:
         pid = int(request.form["pregunta_id"])
         if pid not in MEDIBLES:
@@ -972,19 +971,17 @@ def guardar_foto_test():
         "pregunta_id": pid, "archivo": ruta, "puntos": puntos, "valor": valor,
         "texto": (request.form.get("texto") or "")[:200], "datos": datos}).execute().data
     nueva = fila[0]["id"] if fila else None
-    fotos = estado.setdefault("fotos", {})
-    anterior = fotos.get(str(pid))
-    if anterior and nueva:          # se repitió la pregunta: la foto anterior ya no sirve
+    if nueva:       # se repitió la pregunta: las fotos anteriores sin test asociado ya no sirven
         try:
-            vieja = c.table("mediciones_test").select("archivo").eq("id", anterior).execute().data
-            c.table("mediciones_test").delete().eq("id", anterior).execute()
-            if vieja and vieja[0].get("archivo"):
-                _storage("DELETE", f"object/{BUCKET}", json={"prefixes": [vieja[0]["archivo"]]})
+            viejas = (c.table("mediciones_test").select("id, archivo").eq("pregunta_id", pid)
+                      .is_("evaluacion_id", "null").neq("id", nueva).execute().data)
+            if viejas:
+                c.table("mediciones_test").delete().in_("id", [v["id"] for v in viejas]).execute()
+                rutas = [v["archivo"] for v in viejas if v.get("archivo")]
+                if rutas:
+                    _storage("DELETE", f"object/{BUCKET}", json={"prefixes": rutas})
         except Exception:
             pass
-    if nueva:
-        fotos[str(pid)] = nueva
-        session.modified = True
     return {"ok": True, "id": nueva}
 
 
@@ -1071,7 +1068,17 @@ def finalizar_test(preguntas, estado):
     for r in respuestas:
         r["evaluacion_id"] = evaluacion["id"]
     c.table("respuestas_evaluacion").insert(respuestas).execute()
-    ids_fotos = [i for i in (estado.get("fotos") or {}).values() if i]
+    ids_fotos = []
+    try:
+        desde = (datetime.utcnow() - timedelta(hours=6)).isoformat()
+        sueltas = (c.table("mediciones_test").select("id, pregunta_id").is_("evaluacion_id", "null")
+                   .gte("fecha", desde).order("id").execute().data)
+        ultima = {}
+        for f in sueltas:
+            ultima[f["pregunta_id"]] = f["id"]
+        ids_fotos = [i for pid, i in ultima.items() if str(pid) in estado["respuestas"]]
+    except Exception:
+        ids_fotos = []
     if ids_fotos:
         try:
             c.table("mediciones_test").update({"evaluacion_id": evaluacion["id"]}).in_("id", ids_fotos).execute()
