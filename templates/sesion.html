@@ -6,7 +6,7 @@
 <div class="cab">
   <a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión">✕</a>
   <span id="contador" class="suave" aria-live="polite"></span>
-  <span class="cab-btns"><button type="button" id="tecnica" class="vozbtn">{{ ico("foco") }} Técnica</button><button type="button" id="voz" class="vozbtn" aria-pressed="true">{{ ico("volumen") }} Voz</button></span>
+  <span class="cab-btns"><button type="button" id="tecnica" class="vozbtn tecbtn">{{ ico("camara") }} Técnica</button><button type="button" id="voz" class="vozbtn" aria-pressed="true">{{ ico("volumen") }} Voz</button></span>
 </div>
 <div class="progreso"><div id="barra" style="width:0"></div></div>
 
@@ -34,6 +34,7 @@
       {% if d.modo != 'libre' %}
       <button type="button" class="inicio">Iniciar</button>
       {% endif %}
+      <button type="button" class="tec-grande" aria-label="Revisar mi técnica con la cámara">{{ ico("camara") }}<span><b>Revisar mi técnica</b><small>Grábate y te digo qué corregir</small></span><i aria-hidden="true">›</i></button>
     </div>
   </section>
 {% else %}
@@ -65,6 +66,9 @@
 <style>
   .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   .cab-btns { display:flex; gap:6px; }
+  .vozbtn.tecbtn { background:var(--acento); color:#fff; font-weight:700; }
+  .tec-grande { grid-column:1 / -1; display:flex; align-items:center; gap:12px; text-align:left; padding:11px 14px; border-radius:14px; background:var(--acento-claro); color:var(--acento-osc); border:2px solid var(--acento); }
+  .tec-grande .ico { font-size:1.6rem; } .tec-grande span { display:flex; flex-direction:column; flex:1; } .tec-grande b { font-size:1rem; } .tec-grande small { font-weight:600; opacity:.85; } .tec-grande i { font-style:normal; font-size:1.6rem; line-height:1; }
   .vozbtn { background:var(--acento-claro); color:var(--acento-osc); padding:6px 12px; border-radius:20px; font-size:.85rem; }
   .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
   #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }

@@ -1381,7 +1381,7 @@ httpx&gt;=0.27
 &lt;div class="cab"&gt;
   &lt;a class="salir" href="{{ url_for('inicio') }}" aria-label="Salir de la sesión"&gt;✕&lt;/a&gt;
   &lt;span id="contador" class="suave" aria-live="polite"&gt;&lt;/span&gt;
-  &lt;span class="cab-btns"&gt;&lt;button type="button" id="tecnica" class="vozbtn"&gt;{{ ico("foco") }} Técnica&lt;/button&gt;&lt;button type="button" id="voz" class="vozbtn" aria-pressed="true"&gt;{{ ico("volumen") }} Voz&lt;/button&gt;&lt;/span&gt;
+  &lt;span class="cab-btns"&gt;&lt;button type="button" id="tecnica" class="vozbtn tecbtn"&gt;{{ ico("camara") }} Técnica&lt;/button&gt;&lt;button type="button" id="voz" class="vozbtn" aria-pressed="true"&gt;{{ ico("volumen") }} Voz&lt;/button&gt;&lt;/span&gt;
 &lt;/div&gt;
 &lt;div class="progreso"&gt;&lt;div id="barra" style="width:0"&gt;&lt;/div&gt;&lt;/div&gt;
 
@@ -1409,6 +1409,7 @@ httpx&gt;=0.27
       {% if d.modo != 'libre' %}
       &lt;button type="button" class="inicio"&gt;Iniciar&lt;/button&gt;
       {% endif %}
+      &lt;button type="button" class="tec-grande" aria-label="Revisar mi técnica con la cámara"&gt;{{ ico("camara") }}&lt;span&gt;&lt;b&gt;Revisar mi técnica&lt;/b&gt;&lt;small&gt;Grábate y te digo qué corregir&lt;/small&gt;&lt;/span&gt;&lt;i aria-hidden="true"&gt;›&lt;/i&gt;&lt;/button&gt;
     &lt;/div&gt;
   &lt;/section&gt;
 {% else %}
@@ -1440,6 +1441,9 @@ httpx&gt;=0.27
 &lt;style&gt;
   .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   .cab-btns { display:flex; gap:6px; }
+  .vozbtn.tecbtn { background:var(--acento); color:#fff; font-weight:700; }
+  .tec-grande { grid-column:1 / -1; display:flex; align-items:center; gap:12px; text-align:left; padding:11px 14px; border-radius:14px; background:var(--acento-claro); color:var(--acento-osc); border:2px solid var(--acento); }
+  .tec-grande .ico { font-size:1.6rem; } .tec-grande span { display:flex; flex-direction:column; flex:1; } .tec-grande b { font-size:1rem; } .tec-grande small { font-weight:600; opacity:.85; } .tec-grande i { font-style:normal; font-size:1.6rem; line-height:1; }
   .vozbtn { background:var(--acento-claro); color:var(--acento-osc); padding:6px 12px; border-radius:20px; font-size:.85rem; }
   .salir { text-decoration:none; color:var(--suave); font-size:1.2rem; padding:2px 8px; }
   #pasos h2 { font-size:1.1rem; margin:0; line-height:1.2; }
@@ -3528,101 +3532,102 @@ window.FlexiTecnica = (function () {
    puntos suavizados, control de inclinación y de luz (fiabilidad) y cuenta atrás hablada.
    El vídeo se puede volver a ver en bucle con el esqueleto sincronizado y ampliarlo (FlexiVisor). */
 (function () {
-  var ov = document.getElementById(&quot;tec&quot;), btn = document.getElementById(&quot;tecnica&quot;);
+  var ov = document.getElementById("tec"), btn = document.getElementById("tecnica");
   if (!ov || !btn || !window.FlexiTecnica) return;
   var T = window.FlexiTecnica, M = window.FlexiMedir.util, V = window.FlexiVisor, q = function (s) { return ov.querySelector(s); };
-  var video = q(&quot;video&quot;), live = q(&quot;.t-live&quot;), stream = null, timer = null, bucle = false, ctx = null, modo = &quot;foto&quot;, estadoVivo = &quot;&quot;, ultima = 0;
+  var video = q("video"), live = q(".t-live"), stream = null, timer = null, bucle = false, ctx = null, modo = "foto", estadoVivo = "", ultima = 0;
   var grab = null, cambiando = false, detListo = false, listoProm = null, sv = null, dim = { w: 640, h: 480 }, urlVideo = null, ultimoRes = null;
   var URL_GUARDAR = ov.dataset.guardar, URL_LISTA = ov.dataset.lista;
-  var esc = function (s) { return String(s).replace(/[&amp;&lt;&gt;&quot;]/g, function (c) { return { &quot;&amp;&quot;: &quot;&amp;amp;&quot;, &quot;&lt;&quot;: &quot;&amp;lt;&quot;, &quot;&gt;&quot;: &quot;&amp;gt;&quot;, &#x27;&quot;&#x27;: &quot;&amp;quot;&quot; }[c]; }); };
+  var esc = function (s) { return String(s).replace(/[&amp;&lt;&gt;"]/g, function (c) { return { "&amp;": "&amp;amp;", "&lt;": "&amp;lt;", "&gt;": "&amp;gt;", '"': "&amp;quot;" }[c]; }); };
   var hablar = M.hablar, pitar = M.pitar;
 
-  function ver(e) { ov.dataset.estado = e; var z = document.querySelector(&quot;.vz&quot;); if (z &amp;&amp; e !== &quot;resultado&quot;) z.remove(); }
+  function ver(e) { ov.dataset.estado = e; var z = document.querySelector(".vz"); if (z &amp;&amp; e !== "resultado") z.remove(); }
   function cancelarGrab() { if (grab) { grab.cancel = true; grab.terminado = true; try { grab.rec.stop(); } catch (e) {} grab = null; } }
   function parar() { clearInterval(timer); bucle = false; cancelarGrab(); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-  function liberarVideo() { if (urlVideo) { try { URL.revokeObjectURL(urlVideo); } catch (e) {} urlVideo = null; } var v = q(&quot;.t-video-r&quot;); if (v) { try { v.pause(); } catch (e) {} v.removeAttribute(&quot;src&quot;); } if (ov._sinc) { ov._sinc.parar(); ov._sinc = null; } }
-  function cerrar() { parar(); liberarVideo(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} var z = document.querySelector(&quot;.vz&quot;); if (z) z.remove(); }
-  function error(msg, det) { parar(); q(&quot;.t-msg&quot;).textContent = msg; q(&quot;.t-det&quot;).textContent = det ? &quot;Detalle técnico: &quot; + det : &quot;&quot;; ver(&quot;error&quot;); }
-  function aviso(t) { var a = document.getElementById(&quot;tec-aviso&quot;); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
+  function liberarVideo() { if (urlVideo) { try { URL.revokeObjectURL(urlVideo); } catch (e) {} urlVideo = null; } var v = q(".t-video-r"); if (v) { try { v.pause(); } catch (e) {} v.removeAttribute("src"); } if (ov._sinc) { ov._sinc.parar(); ov._sinc = null; } }
+  function cerrar() { parar(); liberarVideo(); ov.hidden = true; try { speechSynthesis.cancel(); } catch (e) {} var z = document.querySelector(".vz"); if (z) z.remove(); }
+  function error(msg, det) { parar(); q(".t-msg").textContent = msg; q(".t-det").textContent = det ? "Detalle técnico: " + det : ""; ver("error"); }
+  function aviso(t) { var a = document.getElementById("tec-aviso"); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
   var mediana = function (a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; };
 
+  document.addEventListener("click", function (e) { if (e.target.closest(".tec-grande")) btn.click(); });   // botón grande dentro de cada ejercicio
   btn.onclick = function () {
-    var p = document.querySelector(&quot;#pasos .paso:not([hidden])&quot;);
-    if (!p || p.classList.contains(&quot;final&quot;) || !p.dataset.nombre) return aviso(&quot;Elige un ejercicio para revisar tu técnica.&quot;);
-    var b = p.querySelector(&quot;.inicio&quot;); if (b &amp;&amp; b.textContent.trim() === &quot;Pausar&quot;) b.click();     // pausa el cronómetro
-    ctx = { tarea: p.dataset.tarea, nombre: p.dataset.nombre, desc: p.dataset.desc || &quot;&quot;, ritmo: p.dataset.modo === &quot;reps&quot; ? (+p.dataset.ritmo || 0) : 0, perfil: T.perfilDe(p.dataset.nombre) };
-    q(&quot;.t-nombre&quot;).textContent = ctx.nombre;
-    q(&quot;.t-coloca&quot;).textContent = &quot;Apoya el móvil a unos 2 m, colócate &quot; + T.fotoVista(ctx.perfil) + &quot; y que se vea todo el cuerpo.&quot;;
-    q(&quot;.t-video&quot;).disabled = typeof MediaRecorder === &quot;undefined&quot;; q(&quot;.t-video small&quot;).textContent = typeof MediaRecorder === &quot;undefined&quot; ? &quot;no disponible en este navegador&quot; : &quot;5 s + graba 8 s&quot;;
-    etiquetasCam(); ver(&quot;intro&quot;); ov.hidden = false;
+    var p = document.querySelector("#pasos .paso:not([hidden])");
+    if (!p || p.classList.contains("final") || !p.dataset.nombre) return aviso("Elige un ejercicio para revisar tu técnica.");
+    var b = p.querySelector(".inicio"); if (b &amp;&amp; b.textContent.trim() === "Pausar") b.click();     // pausa el cronómetro
+    ctx = { tarea: p.dataset.tarea, nombre: p.dataset.nombre, desc: p.dataset.desc || "", ritmo: p.dataset.modo === "reps" ? (+p.dataset.ritmo || 0) : 0, perfil: T.perfilDe(p.dataset.nombre) };
+    q(".t-nombre").textContent = ctx.nombre;
+    q(".t-coloca").textContent = "Apoya el móvil a unos 2 m, colócate " + T.fotoVista(ctx.perfil) + " y que se vea todo el cuerpo.";
+    q(".t-video").disabled = typeof MediaRecorder === "undefined"; q(".t-video small").textContent = typeof MediaRecorder === "undefined" ? "no disponible en este navegador" : "5 s + graba 8 s";
+    etiquetasCam(); ver("intro"); ov.hidden = false;
     if (!window.FlexiMedir._detect) M.cargar(false).catch(function () {});        // el detector empieza a descargarse ya
   };
 
   /* ---------- cámara: selector, insignia y cambio en caliente ---------- */
   function etiquetasCam() {
-    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) { b.innerHTML = M.camara.etiqueta(); });
-    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-sel&quot;), function (b) { b.setAttribute(&quot;aria-checked&quot;, b.dataset.cam === M.camara.get() ? &quot;true&quot; : &quot;false&quot;); });
-    q(&quot;.t-camhint&quot;).textContent = &quot;Se abrirá la cámara &quot; + M.camara.nombre() + &quot;. Podrás cambiarla en cualquier momento, incluso mientras grabas.&quot;;
-    q(&quot;.t-camact&quot;).innerHTML = ico(&quot;camara&quot;) + &quot; Cámara &quot; + M.camara.nombre();
+    Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) { b.innerHTML = M.camara.etiqueta(); });
+    Array.prototype.forEach.call(ov.querySelectorAll(".t-sel"), function (b) { b.setAttribute("aria-checked", b.dataset.cam === M.camara.get() ? "true" : "false"); });
+    q(".t-camhint").textContent = "Se abrirá la cámara " + M.camara.nombre() + ". Podrás cambiarla en cualquier momento, incluso mientras grabas.";
+    q(".t-camact").innerHTML = ico("camara") + " Cámara " + M.camara.nombre();
   }
-  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-sel&quot;), function (b) { b.onclick = function () { M.camara.set(b.dataset.cam); etiquetasCam(); }; });
-  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-cam&quot;), function (b) {
-    b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === &quot;cuenta&quot;) cambiarCamara(); };
+  Array.prototype.forEach.call(ov.querySelectorAll(".t-sel"), function (b) { b.onclick = function () { M.camara.set(b.dataset.cam); etiquetasCam(); }; });
+  Array.prototype.forEach.call(ov.querySelectorAll(".t-cam"), function (b) {
+    b.onclick = function () { M.camara.alternar(); etiquetasCam(); if (ov.dataset.estado === "cuenta") cambiarCamara(); };
   });
-  q(&quot;.t-cerrar&quot;).onclick = cerrar; Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-fin&quot;), function (b) { b.onclick = cerrar; });
-  q(&quot;.t-foto&quot;).onclick = function () { empezar(&quot;foto&quot;); };
-  q(&quot;.t-video&quot;).onclick = function () { empezar(&quot;video&quot;); };
-  Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-repetir&quot;), function (b) { b.onclick = function () { liberarVideo(); etiquetasCam(); ver(&quot;intro&quot;); }; });
+  q(".t-cerrar").onclick = cerrar; Array.prototype.forEach.call(ov.querySelectorAll(".t-fin"), function (b) { b.onclick = cerrar; });
+  q(".t-foto").onclick = function () { empezar("foto"); };
+  q(".t-video").onclick = function () { empezar("video"); };
+  Array.prototype.forEach.call(ov.querySelectorAll(".t-repetir"), function (b) { b.onclick = function () { liberarVideo(); etiquetasCam(); ver("intro"); }; });
 
   function esperarVideo() { return new Promise(function (ok) { if (video.videoWidth) return ok(); video.onloadedmetadata = function () { ok(); }; setTimeout(ok, 3000); }); }
   function aplicarStream(s) {
     stream = s; video.srcObject = s;
-    var frontal = M.camara.get() === &quot;user&quot;; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === &quot;user&quot;; } catch (e) {}
-    q(&quot;.t-vwrap&quot;).classList.toggle(&quot;trasera&quot;, !frontal); etiquetasCam();
+    var frontal = M.camara.get() === "user"; try { var st = s.getVideoTracks()[0].getSettings(); if (st.facingMode) frontal = st.facingMode === "user"; } catch (e) {}
+    q(".t-vwrap").classList.toggle("trasera", !frontal); etiquetasCam();
     return video.play().catch(function () {}).then(esperarVideo);
   }
   function ajustarVideo() {
-    var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(&quot;.t-vwrap&quot;), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
-    var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + &quot;px&quot;; caja.style.height = ancho * h / w + &quot;px&quot;;
+    var w = video.videoWidth || 640, h = video.videoHeight || 480, caja = q(".t-vwrap"), maxH = window.innerHeight - 150, aMax = Math.min(ov.clientWidth - 32, 420);
+    var ancho = Math.min(aMax, maxH * w / h); caja.style.width = ancho + "px"; caja.style.height = ancho * h / w + "px";
     live.width = w; live.height = h; dim = { w: w, h: h };
   }
   function cambiarCamara() {                // cuenta atrás o grabación en curso
     if (cambiando) return; cambiando = true;
     var grabando = !!grab; cancelarGrab(); bucle = false;
-    q(&quot;.t-rec&quot;).hidden = true; q(&quot;.t-estado&quot;).textContent = &quot;Cambiando de cámara…&quot;; q(&quot;.t-estado&quot;).dataset.e = &quot;&quot;;
+    q(".t-rec").hidden = true; q(".t-estado").textContent = "Cambiando de cámara…"; q(".t-estado").dataset.e = "";
     if (stream) stream.getTracks().forEach(function (x) { x.stop(); }); stream = null;        // muchos móviles solo dejan una cámara abierta
     M.camara.abrir(M.camara.get()).then(aplicarStream).catch(function () {
       M.camara.alternar(); etiquetasCam();       // no se pudo: se vuelve a la cámara anterior
       return M.camara.abrir(M.camara.get()).then(aplicarStream);
     }).then(function () {
       ajustarVideo(); cambiando = false; sv = new M.Suavizador();
-      if (grabando) { vivo(); hablar(&quot;Cámara &quot; + M.camara.nombre() + &quot;. Empiezo a grabar de nuevo.&quot;); grabar(); } else vivo();
-    }).catch(function (e) { cambiando = false; error(&quot;No he podido abrir la cámara.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
+      if (grabando) { vivo(); hablar("Cámara " + M.camara.nombre() + ". Empiezo a grabar de nuevo."); grabar(); } else vivo();
+    }).catch(function (e) { cambiando = false; error("No he podido abrir la cámara.", e &amp;&amp; (e.name + ": " + e.message)); });
   }
 
   /* ---------- flujo: cámara → detector → cuenta atrás → foto o vídeo ---------- */
   function empezar(m) {
-    parar(); liberarVideo(); modo = m; ver(&quot;carga&quot;); sv = new M.Suavizador();
+    parar(); liberarVideo(); modo = m; ver("carga"); sv = new M.Suavizador();
     M.activarInclinacion();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error(&quot;Tu navegador no permite usar la cámara aquí.&quot;);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return error("Tu navegador no permite usar la cámara aquí.");
     listoProm = window.FlexiMedir._listo || (window.FlexiMedir._detect ? Promise.resolve() : M.cargar(false));
     var camara = M.camara.abrir(M.camara.get()); camara.catch(function () {});           // la cámara se abre mientras se carga el detector
     listoProm.catch(function () { camara.then(function (s) { s.getTracks().forEach(function (x) { x.stop(); }); }, function () {}); });
     camara.then(aplicarStream).then(function () {
-      ajustarVideo(); ver(&quot;cuenta&quot;); q(&quot;.t-rec&quot;).hidden = true; q(&quot;.t-num&quot;).innerHTML = &quot;&quot;;
-      detListo = false; q(&quot;.t-estado&quot;).dataset.e = &quot;&quot;; q(&quot;.t-estado&quot;).textContent = &quot;Preparando el detector…&quot;;
+      ajustarVideo(); ver("cuenta"); q(".t-rec").hidden = true; q(".t-num").innerHTML = "";
+      detListo = false; q(".t-estado").dataset.e = ""; q(".t-estado").textContent = "Preparando el detector…";
       return listoProm.then(function () {
         detListo = true; vivo();
-        var total = m === &quot;foto&quot; ? 10 : 5, n = total; q(&quot;.t-num&quot;).innerHTML = &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot;; hablar(&quot;Colócate. Empiezo a contar.&quot;);
+        var total = m === "foto" ? 10 : 5, n = total; q(".t-num").innerHTML = "&lt;span&gt;" + n + "&lt;/span&gt;"; hablar("Colócate. Empiezo a contar.");
         timer = setInterval(function () {
           if (cambiando) return;
-          n--; q(&quot;.t-num&quot;).innerHTML = n &gt; 0 ? &quot;&lt;span&gt;&quot; + n + &quot;&lt;/span&gt;&quot; : &quot;&quot;;
-          if (n === 4) hablar(estadoVivo === &quot;ok&quot; ? &quot;Te veo bien&quot; : &quot;No te veo entero, ajusta el móvil&quot;);
+          n--; q(".t-num").innerHTML = n &gt; 0 ? "&lt;span&gt;" + n + "&lt;/span&gt;" : "";
+          if (n === 4) hablar(estadoVivo === "ok" ? "Te veo bien" : "No te veo entero, ajusta el móvil");
           if (n &gt; 0 &amp;&amp; n &lt;= 3) { hablar(String(n)); pitar(660); }
-          if (n === 0) { clearInterval(timer); pitar(990); m === &quot;foto&quot; ? capturarFoto() : grabar(); }
+          if (n === 0) { clearInterval(timer); pitar(990); m === "foto" ? capturarFoto() : grabar(); }
         }, 1000);
       });
-    }).catch(function (e) { error(&quot;No he podido abrir la cámara o cargar el detector. Revisa el permiso y la conexión.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); });
+    }).catch(function (e) { error("No he podido abrir la cámara o cargar el detector. Revisa el permiso y la conexión.", e &amp;&amp; (e.name + ": " + e.message)); });
   }
 
   function vivo() {                       // esqueleto en directo + estado de colocación
@@ -3632,42 +3637,42 @@ window.FlexiTecnica = (function () {
       var t = performance.now(); if (t - ultima &lt; 120) return requestAnimationFrame(paso); ultima = t;
       M.leer(video, false).then(function (d) {
         if (!bucle || grab) return;
-        var ds = d.pose ? sv.datos(d, t) : d, c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, ds, live.width, live.height);
+        var ds = d.pose ? sv.datos(d, t) : d, c = live.getContext("2d"); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, ds, live.width, live.height);
         var vv = function (i) { return d.pose[i].visibility; }, ok = !!d.pose &amp;&amp; Math.max(vv(11), vv(12)) &gt;= 0.3 &amp;&amp; Math.max(vv(23), vv(24)) &gt;= 0.3;     // basta con ver el lado cercano
-        estadoVivo = ok ? &quot;ok&quot; : &quot;no&quot;; var e = q(&quot;.t-estado&quot;); e.dataset.e = estadoVivo;
+        estadoVivo = ok ? "ok" : "no"; var e = q(".t-estado"); e.dataset.e = estadoVivo;
         var inc = M.inclinacionMovil();
-        e.innerHTML = !ok ? ico(&quot;alerta&quot;) + &quot; No te veo entero: aléjate o ajusta el móvil&quot; : (inc != null &amp;&amp; inc &gt; 8 ? ico(&quot;alerta&quot;) + &quot; Pon el móvil recto: está inclinado &quot; + Math.round(inc) + &quot;°&quot; : ico(&quot;ok&quot;) + &quot; Te veo bien&quot;);
-        if (ok &amp;&amp; inc != null &amp;&amp; inc &gt; 8) e.dataset.e = &quot;no&quot;;
+        e.innerHTML = !ok ? ico("alerta") + " No te veo entero: aléjate o ajusta el móvil" : (inc != null &amp;&amp; inc &gt; 8 ? ico("alerta") + " Pon el móvil recto: está inclinado " + Math.round(inc) + "°" : ico("ok") + " Te veo bien");
+        if (ok &amp;&amp; inc != null &amp;&amp; inc &gt; 8) e.dataset.e = "no";
       }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
     })();
   }
-  function foto() { var c = document.createElement(&quot;canvas&quot;), w = video.videoWidth || 640, h = video.videoHeight || 480; c.width = w; c.height = h; c.getContext(&quot;2d&quot;).drawImage(video, 0, 0, w, h); return c; }
+  function foto() { var c = document.createElement("canvas"), w = video.videoWidth || 640, h = video.videoHeight || 480; c.width = w; c.height = h; c.getContext("2d").drawImage(video, 0, 0, w, h); return c; }
 
   function capturarFoto() {
     bucle = false; var marcos = [], fin = performance.now() + 1500, ini = performance.now(), listo = false, incl = [], luz = null;
     (function otra() {
       var f = foto(), t0 = (performance.now() - ini) / 1000, i = M.inclinacionMovil(); if (i != null) incl.push(i); if (luz == null) luz = M.brillo(f);
       M.leer(video, false).then(function (d) { marcos.push({ lm: d.pose, f: f, t: t0 }); })
-        .catch(function (e) { if (!listo &amp;&amp; !marcos.length) { listo = true; error(&quot;No se ha podido analizar la imagen.&quot;, e &amp;&amp; (e.name + &quot;: &quot; + e.message)); } })
-        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;foto&quot;, null, null, { incl: mediana(incl), luz: luz }); }, 40); });
+        .catch(function (e) { if (!listo &amp;&amp; !marcos.length) { listo = true; error("No se ha podido analizar la imagen.", e &amp;&amp; (e.name + ": " + e.message)); } })
+        .then(function () { if (listo) return; if (performance.now() &lt; fin &amp;&amp; marcos.length &lt; 12) return otra(); listo = true; parar(); ver("analiza"); setTimeout(function () { resultado(marcos, "foto", null, null, { incl: mediana(incl), luz: luz }); }, 40); });
     })();
   }
 
   function grabar() {
-    var tipos = [&quot;video/webm;codecs=vp9&quot;, &quot;video/webm;codecs=vp8&quot;, &quot;video/webm&quot;, &quot;video/mp4&quot;], mime = tipos.filter(function (t) { return MediaRecorder.isTypeSupported &amp;&amp; MediaRecorder.isTypeSupported(t); })[0] || &quot;&quot;;
+    var tipos = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"], mime = tipos.filter(function (t) { return MediaRecorder.isTypeSupported &amp;&amp; MediaRecorder.isTypeSupported(t); })[0] || "";
     var trozos = [], rec;
-    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : { videoBitsPerSecond: 1500000 }); } catch (e) { return error(&quot;Este navegador no puede grabar vídeo. Prueba con la foto.&quot;, e &amp;&amp; e.message); }
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : { videoBitsPerSecond: 1500000 }); } catch (e) { return error("Este navegador no puede grabar vídeo. Prueba con la foto.", e &amp;&amp; e.message); }
     var G = grab = { rec: rec, cancel: false, terminado: false };
     rec.ondataavailable = function (e) { if (e.data &amp;&amp; e.data.size) trozos.push(e.data); };
     var marcos = [], miniatura = null, DUR = 8000, incl = [], luz = null, sg = new M.Suavizador();
-    q(&quot;.t-rec&quot;).hidden = false; q(&quot;.t-num&quot;).innerHTML = &quot;&quot;; hablar(&quot;Grabando&quot;); rec.start(250);
+    q(".t-rec").hidden = false; q(".t-num").innerHTML = ""; hablar("Grabando"); rec.start(250);
     var ini = performance.now();
     var fin = function () {
-      if (G.terminado) return; G.terminado = true; bucle = false; q(&quot;.t-rec&quot;).hidden = true;
+      if (G.terminado) return; G.terminado = true; bucle = false; q(".t-rec").hidden = true;
       rec.onstop = function () {
         if (G.cancel) return;
-        var blob = new Blob(trozos, { type: (rec.mimeType || mime || &quot;video/webm&quot;).split(&quot;;&quot;)[0] });
-        grab = null; parar(); ver(&quot;analiza&quot;); setTimeout(function () { resultado(marcos, &quot;video&quot;, blob, miniatura, { incl: mediana(incl), luz: luz }); }, 40);
+        var blob = new Blob(trozos, { type: (rec.mimeType || mime || "video/webm").split(";")[0] });
+        grab = null; parar(); ver("analiza"); setTimeout(function () { resultado(marcos, "video", blob, miniatura, { incl: mediana(incl), luz: luz }); }, 40);
       };
       try { rec.stop(); } catch (e) { rec.onstop(); }
       pitar(990);
@@ -3675,53 +3680,53 @@ window.FlexiTecnica = (function () {
     bucle = true;
     (function paso() {
       if (!bucle || G.terminado) return;
-      var t = performance.now() - ini; q(&quot;.t-rec b&quot;).textContent = Math.max(0, Math.ceil((DUR - t) / 1000)) + &quot; s&quot;;
+      var t = performance.now() - ini; q(".t-rec b").textContent = Math.max(0, Math.ceil((DUR - t) / 1000)) + " s";
       if (t &gt;= DUR) return fin();
       var f = (!miniatura &amp;&amp; t &gt; DUR / 2) ? foto() : null; if (f) { miniatura = f; luz = M.brillo(f); }
       var i = M.inclinacionMovil(); if (i != null &amp;&amp; marcos.length % 6 === 0) incl.push(i);
       M.leer(video, false).then(function (d) {
         if (G.terminado) return;
         marcos.push({ lm: d.pose, f: f, t: t / 1000 });                              // t = instante dentro del vídeo, para sincronizar los puntos
-        var c = live.getContext(&quot;2d&quot;); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d.pose ? sg.datos(d, performance.now()) : d, live.width, live.height);
+        var c = live.getContext("2d"); c.clearRect(0, 0, live.width, live.height); M.dibujarPuntos(c, d.pose ? sg.datos(d, performance.now()) : d, live.width, live.height);
       }).catch(function () {}).then(function () { requestAnimationFrame(paso); });
     })();
   }
 
   /* ---------- resultado ---------- */
-  function pintarFoto(c, lm, w, h) { var g = c.getContext(&quot;2d&quot;); V.dibujar(g, lm, w, h); }
-  var ICO_EST = { ok: &quot;ok&quot;, cerca: &quot;alerta&quot;, mal: &quot;alerta&quot; };
+  function pintarFoto(c, lm, w, h) { var g = c.getContext("2d"); V.dibujar(g, lm, w, h); }
+  var ICO_EST = { ok: "ok", cerca: "alerta", mal: "alerta" };
 
   function htmlErrores(r, hayVideo) {
-    var h = &quot;&quot;;
-    if (!r.corregir.length) h += &#x27;&lt;div class=&quot;t-card ok&quot;&gt;&lt;b&gt;&#x27; + ico(&quot;ok&quot;) + &quot; Sin errores importantes&lt;/b&gt;&lt;span&gt;No he detectado fallos de técnica en esta toma. &quot; + (r.fiab.nivel !== &quot;Alta&quot; ? &quot;Ten en cuenta que la fiabilidad de la toma es &quot; + r.fiab.nivel.toLowerCase() + &quot;.&quot; : &quot;¡Sigue así!&quot;) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
+    var h = "";
+    if (!r.corregir.length) h += '&lt;div class="t-card ok"&gt;&lt;b&gt;' + ico("ok") + " Sin errores importantes&lt;/b&gt;&lt;span&gt;No he detectado fallos de técnica en esta toma. " + (r.fiab.nivel !== "Alta" ? "Ten en cuenta que la fiabilidad de la toma es " + r.fiab.nivel.toLowerCase() + "." : "¡Sigue así!") + "&lt;/span&gt;&lt;/div&gt;";
     r.corregir.forEach(function (x, i) {
-      h += &#x27;&lt;div class=&quot;t-card mal&quot;&gt;&lt;b&gt;&#x27; + (i === 0 &amp;&amp; r.corregir.length &gt; 1 ? &#x27;&lt;em class=&quot;t-prio&quot;&gt;Lo más importante&lt;/em&gt;&#x27; : &quot;&quot;) + esc(x.t) + &quot;&lt;/b&gt;&quot; +
-        &#x27;&lt;div class=&quot;t-medido&quot;&gt;&lt;span&gt;Medido &lt;strong&gt;&#x27; + esc(x.v) + &quot;&lt;/strong&gt;&lt;/span&gt;&quot; + (x.ideal ? &quot;&lt;span&gt;Ideal &lt;strong&gt;&quot; + esc(x.ideal) + &quot;&lt;/strong&gt;&lt;/span&gt;&quot; : &quot;&quot;) + &quot;&lt;/div&gt;&quot; +
-        &#x27;&lt;span class=&quot;t-como&quot;&gt;&lt;i&gt;Cómo corregirlo&lt;/i&gt;&#x27; + esc(x.c) + &quot;&lt;/span&gt;&quot; +
-        (hayVideo &amp;&amp; x.tm != null ? &#x27;&lt;button type=&quot;button&quot; class=&quot;t-momento&quot; data-i=&quot;&#x27; + i + &#x27;&quot;&gt;&#x27; + ico(&quot;play&quot;, &quot;relleno&quot;) + &quot; Ver el momento&lt;/button&gt;&quot; : &quot;&quot;) + &quot;&lt;/div&gt;&quot;;
+      h += '&lt;div class="t-card mal"&gt;&lt;b&gt;' + (i === 0 &amp;&amp; r.corregir.length &gt; 1 ? '&lt;em class="t-prio"&gt;Lo más importante&lt;/em&gt;' : "") + esc(x.t) + "&lt;/b&gt;" +
+        '&lt;div class="t-medido"&gt;&lt;span&gt;Medido &lt;strong&gt;' + esc(x.v) + "&lt;/strong&gt;&lt;/span&gt;" + (x.ideal ? "&lt;span&gt;Ideal &lt;strong&gt;" + esc(x.ideal) + "&lt;/strong&gt;&lt;/span&gt;" : "") + "&lt;/div&gt;" +
+        '&lt;span class="t-como"&gt;&lt;i&gt;Cómo corregirlo&lt;/i&gt;' + esc(x.c) + "&lt;/span&gt;" +
+        (hayVideo &amp;&amp; x.tm != null ? '&lt;button type="button" class="t-momento" data-i="' + i + '"&gt;' + ico("play", "relleno") + " Ver el momento&lt;/button&gt;" : "") + "&lt;/div&gt;";
     });
-    if (r.bien.length) { h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Lo haces bien&lt;/h3&gt;&lt;ul class=&quot;t-bien&quot;&gt;&#x27;; r.bien.forEach(function (x) { h += &quot;&lt;li&gt;&quot; + ico(&quot;ok&quot;) + &quot;&lt;span&gt;&quot; + esc(x) + &quot;&lt;/span&gt;&lt;/li&gt;&quot;; }); h += &quot;&lt;/ul&gt;&quot;; }
+    if (r.bien.length) { h += '&lt;h3 class="t-h"&gt;Lo haces bien&lt;/h3&gt;&lt;ul class="t-bien"&gt;'; r.bien.forEach(function (x) { h += "&lt;li&gt;" + ico("ok") + "&lt;span&gt;" + esc(x) + "&lt;/span&gt;&lt;/li&gt;"; }); h += "&lt;/ul&gt;"; }
     return h;
   }
   function htmlDatos(r) {
-    var h = &#x27;&lt;table class=&quot;t-tabla&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Medida&lt;/th&gt;&lt;th&gt;Tú&lt;/th&gt;&lt;th&gt;Ideal&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&#x27;;
-    r.detalle.forEach(function (d) { h += &#x27;&lt;tr class=&quot;&#x27; + d.est + &#x27;&quot;&gt;&lt;td&gt;&#x27; + esc(d.n) + &quot;&lt;/td&gt;&lt;td&gt;&lt;b&gt;&quot; + esc(d.v) + &quot;&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&quot; + esc(d.ideal || &quot;–&quot;) + &quot;&lt;/td&gt;&lt;td&gt;&quot; + ico(ICO_EST[d.est] || &quot;ok&quot;) + &quot;&lt;/td&gt;&lt;/tr&gt;&quot;; });
-    if (!r.detalle.length) h += &#x27;&lt;tr&gt;&lt;td colspan=&quot;4&quot;&gt;Para este ejercicio no hay medidas con valor ideal; solo se comprueba que se te vea.&lt;/td&gt;&lt;/tr&gt;&#x27;;
-    h += &quot;&lt;/tbody&gt;&lt;/table&gt;&quot;;
-    h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Calidad de la toma&lt;/h3&gt;&lt;dl class=&quot;t-datos&quot;&gt;&lt;div&gt;&lt;dt&gt;Fiabilidad&lt;/dt&gt;&lt;dd class=&quot;f-&#x27; + r.fiab.nivel + &#x27;&quot;&gt;&#x27; + r.fiab.nivel + &quot;&lt;/dd&gt;&lt;/div&gt;&quot; +
-      &quot;&lt;div&gt;&lt;dt&gt;Fotogramas válidos&lt;/dt&gt;&lt;dd&gt;&quot; + esc(r.fotogramas) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot; + (r.fiab.incl != null ? &quot;&lt;div&gt;&lt;dt&gt;Móvil&lt;/dt&gt;&lt;dd&gt;&quot; + (r.fiab.incl &lt;= 8 ? &quot;recto (&quot; + Math.round(r.fiab.incl) + &quot;°)&quot; : &quot;inclinado &quot; + Math.round(r.fiab.incl) + &quot;°&quot;) + &quot;&lt;/dd&gt;&lt;/div&gt;&quot; : &quot;&quot;) +
-      &quot;&lt;div&gt;&lt;dt&gt;Vista&lt;/dt&gt;&lt;dd&gt;&quot; + esc(r.vista) + &quot;&lt;/dd&gt;&lt;/div&gt;&lt;/dl&gt;&quot;;
+    var h = '&lt;table class="t-tabla"&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Medida&lt;/th&gt;&lt;th&gt;Tú&lt;/th&gt;&lt;th&gt;Ideal&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;';
+    r.detalle.forEach(function (d) { h += '&lt;tr class="' + d.est + '"&gt;&lt;td&gt;' + esc(d.n) + "&lt;/td&gt;&lt;td&gt;&lt;b&gt;" + esc(d.v) + "&lt;/b&gt;&lt;/td&gt;&lt;td&gt;" + esc(d.ideal || "–") + "&lt;/td&gt;&lt;td&gt;" + ico(ICO_EST[d.est] || "ok") + "&lt;/td&gt;&lt;/tr&gt;"; });
+    if (!r.detalle.length) h += '&lt;tr&gt;&lt;td colspan="4"&gt;Para este ejercicio no hay medidas con valor ideal; solo se comprueba que se te vea.&lt;/td&gt;&lt;/tr&gt;';
+    h += "&lt;/tbody&gt;&lt;/table&gt;";
+    h += '&lt;h3 class="t-h"&gt;Calidad de la toma&lt;/h3&gt;&lt;dl class="t-datos"&gt;&lt;div&gt;&lt;dt&gt;Fiabilidad&lt;/dt&gt;&lt;dd class="f-' + r.fiab.nivel + '"&gt;' + r.fiab.nivel + "&lt;/dd&gt;&lt;/div&gt;" +
+      "&lt;div&gt;&lt;dt&gt;Fotogramas válidos&lt;/dt&gt;&lt;dd&gt;" + esc(r.fotogramas) + "&lt;/dd&gt;&lt;/div&gt;" + (r.fiab.incl != null ? "&lt;div&gt;&lt;dt&gt;Móvil&lt;/dt&gt;&lt;dd&gt;" + (r.fiab.incl &lt;= 8 ? "recto (" + Math.round(r.fiab.incl) + "°)" : "inclinado " + Math.round(r.fiab.incl) + "°") + "&lt;/dd&gt;&lt;/div&gt;" : "") +
+      "&lt;div&gt;&lt;dt&gt;Vista&lt;/dt&gt;&lt;dd&gt;" + esc(r.vista) + "&lt;/dd&gt;&lt;/div&gt;&lt;/dl&gt;";
     return h;
   }
   function htmlConsejos(r) {
-    var h = &quot;&quot;;
-    if (r.consejo) h += &#x27;&lt;div class=&quot;t-card cons&quot;&gt;&lt;b&gt;&#x27; + ico(&quot;idea&quot;) + &quot; Consejo clave&lt;/b&gt;&lt;span&gt;&quot; + esc(r.consejo) + &quot;&lt;/span&gt;&lt;/div&gt;&quot;;
-    h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Cómo mejorar&lt;/h3&gt;&#x27;;
-    if (r.corregir.length) { h += &#x27;&lt;ol class=&quot;t-pasos&quot;&gt;&#x27;; r.corregir.forEach(function (x) { h += &quot;&lt;li&gt;&lt;b&gt;&quot; + esc(x.t) + &quot;.&lt;/b&gt; &quot; + esc(x.c) + &quot;&lt;/li&gt;&quot;; }); h += &quot;&lt;/ol&gt;&quot;; }
-    else h += &#x27;&lt;p class=&quot;t-av&quot;&gt;&#x27; + ico(&quot;ok&quot;) + &quot;&lt;span&gt;No hay nada que corregir ahora. Para progresar, mantén la técnica y aumenta la amplitud poco a poco.&lt;/span&gt;&lt;/p&gt;&quot;;
+    var h = "";
+    if (r.consejo) h += '&lt;div class="t-card cons"&gt;&lt;b&gt;' + ico("idea") + " Consejo clave&lt;/b&gt;&lt;span&gt;" + esc(r.consejo) + "&lt;/span&gt;&lt;/div&gt;";
+    h += '&lt;h3 class="t-h"&gt;Cómo mejorar&lt;/h3&gt;';
+    if (r.corregir.length) { h += '&lt;ol class="t-pasos"&gt;'; r.corregir.forEach(function (x) { h += "&lt;li&gt;&lt;b&gt;" + esc(x.t) + ".&lt;/b&gt; " + esc(x.c) + "&lt;/li&gt;"; }); h += "&lt;/ol&gt;"; }
+    else h += '&lt;p class="t-av"&gt;' + ico("ok") + "&lt;span&gt;No hay nada que corregir ahora. Para progresar, mantén la técnica y aumenta la amplitud poco a poco.&lt;/span&gt;&lt;/p&gt;";
     var tom = r.fiab.avisos.concat(r.avisos.filter(function (a) { return r.fiab.avisos.indexOf(a) &lt; 0; }));
-    if (tom.length) { h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Para la próxima toma&lt;/h3&gt;&#x27;; tom.forEach(function (a) { h += &#x27;&lt;p class=&quot;t-av&quot;&gt;&#x27; + ico(&quot;ojo&quot;) + &quot;&lt;span&gt;&quot; + esc(a) + &quot;&lt;/span&gt;&lt;/p&gt;&quot;; }); }
-    h += &#x27;&lt;h3 class=&quot;t-h&quot;&gt;Siempre&lt;/h3&gt;&lt;ul class=&quot;t-bien&quot;&gt;&#x27;; r.generales.forEach(function (x) { h += &quot;&lt;li&gt;&quot; + ico(&quot;idea&quot;) + &quot;&lt;span&gt;&quot; + esc(x) + &quot;&lt;/span&gt;&lt;/li&gt;&quot;; }); h += &quot;&lt;/ul&gt;&quot;;
+    if (tom.length) { h += '&lt;h3 class="t-h"&gt;Para la próxima toma&lt;/h3&gt;'; tom.forEach(function (a) { h += '&lt;p class="t-av"&gt;' + ico("ojo") + "&lt;span&gt;" + esc(a) + "&lt;/span&gt;&lt;/p&gt;"; }); }
+    h += '&lt;h3 class="t-h"&gt;Siempre&lt;/h3&gt;&lt;ul class="t-bien"&gt;'; r.generales.forEach(function (x) { h += "&lt;li&gt;" + ico("idea") + "&lt;span&gt;" + esc(x) + "&lt;/span&gt;&lt;/li&gt;"; }); h += "&lt;/ul&gt;";
     return h;
   }
 
@@ -3729,64 +3734,64 @@ window.FlexiTecnica = (function () {
     var sm = T.suavizar(marcos);                                       // puntos suavizados sin retardo (se usan para analizar, mostrar y guardar)
     var w = dim.w || video.videoWidth || 640, h = dim.h || video.videoHeight || 480;
     var r = T.analizar(sm, w, h, { perfil: ctx.perfil, descripcion: ctx.desc, tipo: tipo, ritmo: ctx.ritmo, duracion: 8, toma: toma });
-    if (!r.ok) { hablar(&quot;No he podido analizar. Repite.&quot;); return error(r.motivo); }
+    if (!r.ok) { hablar("No he podido analizar. Repite."); return error(r.motivo); }
     liberarVideo(); ultimoRes = { r: r, tipo: tipo, w: w, h: h, repLm: null };
-    var fotoC = q(&quot;.t-foto-c&quot;), vid = q(&quot;.t-video-r&quot;), sk = q(&quot;.t-sk&quot;), media = q(&quot;.t-media&quot;), frames = [], repLm = null, repF = null;
-    if (tipo === &quot;foto&quot;) {
+    var fotoC = q(".t-foto-c"), vid = q(".t-video-r"), sk = q(".t-sk"), media = q(".t-media"), frames = [], repLm = null, repF = null;
+    if (tipo === "foto") {
       var con = sm.filter(function (m) { return m.lm &amp;&amp; m.f; }), rep = con.length ? con[Math.floor((con.length - 1) / 2)] : { lm: (sm.filter(function (m) { return m.lm; })[0] || {}).lm, f: mini };
       repF = rep.f || mini; repLm = rep.lm; ultimoRes.repLm = repLm;
-      if (repF) { fotoC.width = repF.width; fotoC.height = repF.height; fotoC.getContext(&quot;2d&quot;).drawImage(repF, 0, 0); pintarFoto(fotoC, repLm, repF.width, repF.height); fotoC.hidden = false; } else fotoC.hidden = true;
+      if (repF) { fotoC.width = repF.width; fotoC.height = repF.height; fotoC.getContext("2d").drawImage(repF, 0, 0); pintarFoto(fotoC, repLm, repF.width, repF.height); fotoC.hidden = false; } else fotoC.hidden = true;
       vid.hidden = true; sk.hidden = true;
     } else {
       frames = V.desdeMarcos(sm); urlVideo = URL.createObjectURL(blob);
       fotoC.hidden = true; vid.hidden = false; sk.hidden = false; vid.src = urlVideo;
       V.arreglarDuracion(vid).then(function () { ov._sinc = V.sincronizar(vid, sk, frames, {}); vid.play().catch(function () {}); });
     }
-    q(&quot;.t-punt&quot;).style.setProperty(&quot;--p&quot;, r.puntuacion == null ? 0 : r.puntuacion); q(&quot;.t-punt b&quot;).textContent = r.puntuacion == null ? &quot;–&quot; : r.puntuacion; q(&quot;.t-etq&quot;).textContent = r.etiqueta;
-    var fe = q(&quot;.t-fiab&quot;); fe.textContent = &quot;Fiabilidad de la toma: &quot; + r.fiab.nivel; fe.dataset.n = r.fiab.nivel;
-    var marcas = r.corregir.filter(function (x) { return x.tm != null; }).map(function (x) { return { t: x.tm, txt: x.t + &quot; · &quot; + x.v + &quot; (ideal &quot; + x.ideal + &quot;)&quot; }; });
+    q(".t-punt").style.setProperty("--p", r.puntuacion == null ? 0 : r.puntuacion); q(".t-punt b").textContent = r.puntuacion == null ? "–" : r.puntuacion; q(".t-etq").textContent = r.etiqueta;
+    var fe = q(".t-fiab"); fe.textContent = "Fiabilidad de la toma: " + r.fiab.nivel; fe.dataset.n = r.fiab.nivel;
+    var marcas = r.corregir.filter(function (x) { return x.tm != null; }).map(function (x) { return { t: x.tm, txt: x.t + " · " + x.v + " (ideal " + x.ideal + ")" }; });
     var abrirVisor = function (inicio, txt) {
-      if (tipo === &quot;foto&quot;) { if (repF) V.abrir({ tipo: &quot;foto&quot;, src: repF.toDataURL(&quot;image/jpeg&quot;, 0.92), lm: repLm, titulo: ctx.nombre }); return; }
-      V.abrir({ tipo: &quot;video&quot;, src: urlVideo, frames: frames, marcas: marcas, titulo: ctx.nombre, inicio: inicio, inicioTxt: txt });
+      if (tipo === "foto") { if (repF) V.abrir({ tipo: "foto", src: repF.toDataURL("image/jpeg", 0.92), lm: repLm, titulo: ctx.nombre }); return; }
+      V.abrir({ tipo: "video", src: urlVideo, frames: frames, marcas: marcas, titulo: ctx.nombre, inicio: inicio, inicioTxt: txt });
     };
-    media.onclick = function () { abrirVisor(); }; media.onkeydown = function (e) { if (e.key === &quot;Enter&quot; || e.key === &quot; &quot;) { e.preventDefault(); abrirVisor(); } };
-    var panes = { err: htmlErrores(r, tipo === &quot;video&quot;), datos: htmlDatos(r), cons: htmlConsejos(r) }, fb = q(&quot;.t-fb&quot;);
+    media.onclick = function () { abrirVisor(); }; media.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirVisor(); } };
+    var panes = { err: htmlErrores(r, tipo === "video"), datos: htmlDatos(r), cons: htmlConsejos(r) }, fb = q(".t-fb");
     function pestana(k) {
-      Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-tab&quot;), function (b) { b.setAttribute(&quot;aria-selected&quot;, b.dataset.t === k ? &quot;true&quot; : &quot;false&quot;); });
+      Array.prototype.forEach.call(ov.querySelectorAll(".t-tab"), function (b) { b.setAttribute("aria-selected", b.dataset.t === k ? "true" : "false"); });
       fb.innerHTML = panes[k]; fb.scrollTop = 0;
-      Array.prototype.forEach.call(fb.querySelectorAll(&quot;.t-momento&quot;), function (b) { b.onclick = function () { var x = r.corregir[+b.dataset.i]; abrirVisor(x.tm, x.t + &quot; · &quot; + x.v + &quot; (ideal &quot; + x.ideal + &quot;)&quot;); }; });
+      Array.prototype.forEach.call(fb.querySelectorAll(".t-momento"), function (b) { b.onclick = function () { var x = r.corregir[+b.dataset.i]; abrirVisor(x.tm, x.t + " · " + x.v + " (ideal " + x.ideal + ")"); }; });
     }
-    Array.prototype.forEach.call(ov.querySelectorAll(&quot;.t-tab&quot;), function (b) {
+    Array.prototype.forEach.call(ov.querySelectorAll(".t-tab"), function (b) {
       b.onclick = function () { pestana(b.dataset.t); };
-      if (b.dataset.t === &quot;err&quot;) b.innerHTML = &quot;Errores&quot; + (r.corregir.length ? &#x27; &lt;span class=&quot;t-n&quot;&gt;&#x27; + r.corregir.length + &quot;&lt;/span&gt;&quot; : &quot;&quot;);
+      if (b.dataset.t === "err") b.innerHTML = "Errores" + (r.corregir.length ? ' &lt;span class="t-n"&gt;' + r.corregir.length + "&lt;/span&gt;" : "");
     });
-    pestana(r.corregir.length ? &quot;err&quot; : &quot;cons&quot;);
-    ver(&quot;resultado&quot;);
-    hablar(r.etiqueta + &quot;. &quot; + (r.corregir[0] ? &quot;Lo principal: &quot; + r.corregir[0].c : &quot;Sigue así.&quot;) + (r.fiab.nivel === &quot;Baja&quot; ? &quot; La toma es poco fiable, repítela.&quot; : &quot;&quot;));
+    pestana(r.corregir.length ? "err" : "cons");
+    ver("resultado");
+    hablar(r.etiqueta + ". " + (r.corregir[0] ? "Lo principal: " + r.corregir[0].c : "Sigue así.") + (r.fiab.nivel === "Baja" ? " La toma es poco fiable, repítela." : ""));
     guardar(r, tipo, blob, repF, mini, sm, marcas, w, h);
   }
 
-  function aJpeg(canvas) { return new Promise(function (ok) { canvas.toBlob(ok, &quot;image/jpeg&quot;, 0.85); }); }
+  function aJpeg(canvas) { return new Promise(function (ok) { canvas.toBlob(ok, "image/jpeg", 0.85); }); }
   function guardar(r, tipo, blob, fr, mini, sm, marcas, w, h) {
-    var est = q(&quot;.t-guard&quot;); est.innerHTML = ico(&quot;nube&quot;) + &quot; Guardando en tu cuenta (privado)…&quot;;
+    var est = q(".t-guard"); est.innerHTML = ico("nube") + " Guardando en tu cuenta (privado)…";
     var original = fr || mini, pasos = [];
-    if (tipo === &quot;foto&quot;) pasos.push(original ? aJpeg(original) : Promise.resolve(null)); else pasos.push(Promise.resolve(blob), mini ? aJpeg(mini) : (original ? aJpeg(original) : Promise.resolve(null)));
+    if (tipo === "foto") pasos.push(original ? aJpeg(original) : Promise.resolve(null)); else pasos.push(Promise.resolve(blob), mini ? aJpeg(mini) : (original ? aJpeg(original) : Promise.resolve(null)));
     // esqueleto por fotograma (≈ 20 por segundo como máximo) para poder volver a ver el vídeo con los puntos
-    var ult = -1, ligero = tipo === &quot;foto&quot; ? [{ t: 0, lm: ultimoRes &amp;&amp; ultimoRes.repLm }] :
+    var ult = -1, ligero = tipo === "foto" ? [{ t: 0, lm: ultimoRes &amp;&amp; ultimoRes.repLm }] :
       sm.filter(function (m) { if (!m.lm || m.t == null || m.t - ult &lt; 0.05) return false; ult = m.t; return true; });
     var pose = ligero[0] &amp;&amp; ligero[0].lm ? V.codificar(ligero, w, h) : null;
     Promise.all(pasos).then(function (b) {
       var f = new FormData();
-      f.append(&quot;tarea_id&quot;, ctx.tarea || &quot;&quot;); f.append(&quot;ejercicio&quot;, ctx.nombre); f.append(&quot;tipo&quot;, tipo); f.append(&quot;puntuacion&quot;, r.puntuacion == null ? &quot;&quot; : r.puntuacion);
-      f.append(&quot;feedback&quot;, JSON.stringify({ etiqueta: r.etiqueta, bien: r.bien, corregir: r.corregir.map(function (x) { return { t: x.t, v: x.v, c: x.c, ideal: x.ideal, tm: x.tm }; }), consejo: r.consejo, avisos: r.avisos, vista: r.vista, perfil: r.perfil, fiab: r.fiab.nivel }));
-      f.append(&quot;metricas&quot;, JSON.stringify({ datos: r.datos, detalle: r.detalle, fotogramas: r.fotogramas, marcas: marcas, pose: pose }));
-      if (b[0]) f.append(&quot;archivo&quot;, new File([b[0]], tipo === &quot;foto&quot; ? &quot;foto.jpg&quot; : &quot;video.&quot; + (/mp4/.test(b[0].type) ? &quot;mp4&quot; : &quot;webm&quot;), { type: b[0].type || (tipo === &quot;foto&quot; ? &quot;image/jpeg&quot; : &quot;video/webm&quot;) }));
-      if (tipo === &quot;video&quot; &amp;&amp; b[1]) f.append(&quot;miniatura&quot;, new File([b[1]], &quot;mini.jpg&quot;, { type: &quot;image/jpeg&quot; }));
-      return fetch(URL_GUARDAR, { method: &quot;POST&quot;, body: f, credentials: &quot;same-origin&quot; }).then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); });
+      f.append("tarea_id", ctx.tarea || ""); f.append("ejercicio", ctx.nombre); f.append("tipo", tipo); f.append("puntuacion", r.puntuacion == null ? "" : r.puntuacion);
+      f.append("feedback", JSON.stringify({ etiqueta: r.etiqueta, bien: r.bien, corregir: r.corregir.map(function (x) { return { t: x.t, v: x.v, c: x.c, ideal: x.ideal, tm: x.tm }; }), consejo: r.consejo, avisos: r.avisos, vista: r.vista, perfil: r.perfil, fiab: r.fiab.nivel }));
+      f.append("metricas", JSON.stringify({ datos: r.datos, detalle: r.detalle, fotogramas: r.fotogramas, marcas: marcas, pose: pose }));
+      if (b[0]) f.append("archivo", new File([b[0]], tipo === "foto" ? "foto.jpg" : "video." + (/mp4/.test(b[0].type) ? "mp4" : "webm"), { type: b[0].type || (tipo === "foto" ? "image/jpeg" : "video/webm") }));
+      if (tipo === "video" &amp;&amp; b[1]) f.append("miniatura", new File([b[1]], "mini.jpg", { type: "image/jpeg" }));
+      return fetch(URL_GUARDAR, { method: "POST", body: f, credentials: "same-origin" }).then(function (x) { return x.json().then(function (j) { return [x.ok, j]; }); });
     }).then(function (x) {
-      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = ico(&quot;ok&quot;) + &#x27; Guardado en privado · &lt;a href=&quot;&#x27; + URL_LISTA + &#x27;&quot;&gt;Ver mis ejecuciones&lt;/a&gt;&#x27;;
-      else throw new Error((x[1] &amp;&amp; x[1].error) || &quot;Error al guardar&quot;);
-    }).catch(function (e) { est.innerHTML = ico(&quot;alerta&quot;) + &#x27; No se pudo guardar (&#x27; + esc(e.message) + &#x27;). &lt;button type=&quot;button&quot; class=&quot;t-reint&quot;&gt;Reintentar&lt;/button&gt;&#x27;; var b = est.querySelector(&quot;.t-reint&quot;); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, sm, marcas, w, h); }; });
+      if (x[0] &amp;&amp; x[1].ok) est.innerHTML = ico("ok") + ' Guardado en privado · &lt;a href="' + URL_LISTA + '"&gt;Ver mis ejecuciones&lt;/a&gt;';
+      else throw new Error((x[1] &amp;&amp; x[1].error) || "Error al guardar");
+    }).catch(function (e) { est.innerHTML = ico("alerta") + ' No se pudo guardar (' + esc(e.message) + '). &lt;button type="button" class="t-reint"&gt;Reintentar&lt;/button&gt;'; var b = est.querySelector(".t-reint"); if (b) b.onclick = function () { guardar(r, tipo, blob, fr, mini, sm, marcas, w, h); }; });
   }
 })();
 </code></pre></section><section id="f_mig"><h2>supabase/migrations/009_mediciones_test.sql</h2><pre><code>-- Fotos de las mediciones del test (privadas, ligadas a la evaluación) para comparar en el futuro.

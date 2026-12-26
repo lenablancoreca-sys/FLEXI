@@ -21,6 +21,7 @@
   function aviso(t) { var a = document.getElementById("tec-aviso"); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2500); }
   var mediana = function (a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor((b.length - 1) / 2)]; };
 
+  document.addEventListener("click", function (e) { if (e.target.closest(".tec-grande")) btn.click(); });   // botón grande dentro de cada ejercicio
   btn.onclick = function () {
     var p = document.querySelector("#pasos .paso:not([hidden])");
     if (!p || p.classList.contains("final") || !p.dataset.nombre) return aviso("Elige un ejercicio para revisar tu técnica.");
