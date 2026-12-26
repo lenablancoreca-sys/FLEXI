@@ -51,3 +51,16 @@ No subas nunca el archivo `.env` a GitHub.
 
 ## Créditos
 Emoticonos: [Twemoji](https://github.com/jdecked/twemoji) (gráficos CC-BY 4.0), copiados en `static/emoji/`.
+
+## Correo de confirmación enviado por la propia app (opcional)
+
+Por defecto lo envía Supabase. Para que lo envíe la app y el enlace lleve directo a la app, añade en Render (Environment) estas variables:
+
+| Variable | Qué es |
+|---|---|
+| `SUPABASE_SERVICE_KEY` | Supabase › Project Settings › API Keys › *Secret key*. Es secreta: solo en Render. |
+| `BREVO_API_KEY` | Brevo › SMTP y API › Claves API (cuenta gratuita, 300 correos al día). |
+| `MAIL_FROM` | Remitente verificado en Brevo (Brevo › Remitentes). |
+| `APP_URL` | `https://flexi-jbyr.onrender.com` (opcional, es el valor por defecto). |
+
+Con las tres primeras puestas, al registrarse la app crea la cuenta sin confirmar y manda un correo con el botón «Confirmar y entrar»; el enlace (`/confirmar`) confirma el correo, abre la sesión y lleva a la app. Si falta alguna, se usa el correo de Supabase.

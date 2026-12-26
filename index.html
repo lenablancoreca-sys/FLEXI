@@ -21,6 +21,7 @@ h2{margin-top:32px;font-size:18px;border-bottom:2px solid #e2e8f0;padding-bottom
 <nav><a href="#f0">app.py</a><a href="#f1">requirements.txt</a><a href="#f2">templates/base.html</a><a href="#f3">templates/_nav.html</a><a href="#f4">templates/_media.html</a><a href="#f5">templates/plan.html</a><a href="#f6">templates/sesion.html</a><a href="#f7">templates/progreso.html</a><a href="#f8">templates/perfil.html</a><a href="#f9">templates/test.html</a><a href="#f10">templates/resultado.html</a><a href="#f11">templates/login.html</a><a href="#f12">templates/registro.html</a><a href="#f13">static/sesion.js</a><a href="#f14">static/progreso.js</a><a href="#f_intro">templates/test_intro.html</a><a href="#f_cal">templates/calendario.html</a><a href="#f_med">static/medir.js</a><a href="#f_tec">static/tecnica.js</a><a href="#f_tecui">static/tecnica_ui.js</a><a href="#f_ejec">templates/ejecuciones.html</a><a href="#f_fotos">templates/fotos_test.html</a><a href="#f_css">static/overlay.css</a><a href="#f_spr">templates/_sprite.html</a><a href="#f_mig">009_mediciones_test.sql</a></nav>
 <section id="f0"><h2>app.py</h2><pre><code>import gzip
 import os
+import sys
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -466,6 +467,78 @@ def tarea_dosis(t):
 
 
 # ---------------------------------------------------------------- Cuentas
+# Correo de confirmación. Si están puestas SUPABASE_SERVICE_KEY y BREVO_API_KEY (+ MAIL_FROM), lo manda la propia app
+# (con su remitente y su diseño) y el enlace lleva directo a /confirmar, que abre la sesión y entra en la app.
+# Si falta alguna, se usa el correo de confirmación de Supabase como hasta ahora.
+APP_URL = (os.environ.get("APP_URL") or "https://flexi-jbyr.onrender.com").rstrip("/")
+
+
+def correo_propio_activo():
+    return all(os.environ.get(k) for k in ("SUPABASE_SERVICE_KEY", "BREVO_API_KEY", "MAIL_FROM"))
+
+
+def enviar_correo(destino, asunto, html, texto):
+    """Envía un correo por la API HTTPS de Brevo (los puertos SMTP suelen estar cerrados en el alojamiento gratuito)."""
+    import httpx
+    remite = os.environ["MAIL_FROM"].strip()
+    r = httpx.post("https://api.brevo.com/v3/smtp/email", timeout=20,
+                   headers={"api-key": os.environ["BREVO_API_KEY"], "accept": "application/json"},
+                   json={"sender": {"name": "FLEXI", "email": remite}, "to": [{"email": destino}],
+                         "subject": asunto, "htmlContent": html, "textContent": texto})
+    if r.status_code &gt;= 300:
+        raise RuntimeError("Brevo %s: %s" % (r.status_code, r.text[:200]))
+
+
+def correo_confirmacion(nombre, enlace):
+    from markupsafe import escape
+    n = escape(nombre)
+    html = (
+        '&lt;div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;color:#0d2f3b"&gt;'
+        '&lt;h1 style="color:#0e7c86;margin:0 0 12px"&gt;FLEXI&lt;/h1&gt;'
+        '&lt;p style="font-size:16px"&gt;Hola %s, ya casi estás dentro.&lt;/p&gt;'
+        '&lt;p style="font-size:16px"&gt;Confirma tu correo para empezar con tu test de flexibilidad:&lt;/p&gt;'
+        '&lt;p style="margin:24px 0"&gt;&lt;a href="%s" style="background:#0e7c86;color:#fff;text-decoration:none;font-weight:bold;'
+        'padding:14px 22px;border-radius:12px;display:inline-block"&gt;Confirmar y entrar&lt;/a&gt;&lt;/p&gt;'
+        '&lt;p style="font-size:13px;color:#5b7480"&gt;Si el botón no funciona, copia este enlace en el navegador:&lt;br&gt;%s&lt;/p&gt;'
+        '&lt;p style="font-size:13px;color:#5b7480"&gt;Si no has creado tú esta cuenta, ignora este correo.&lt;/p&gt;&lt;/div&gt;'
+    ) % (n, enlace, escape(enlace))
+    texto = "Hola %s, confirma tu correo y entra en FLEXI: %s\n\nSi no has creado tú esta cuenta, ignora este correo." % (nombre, enlace)
+    return html, texto
+
+
+def registrar_con_correo_propio(nombre, correo, clave):
+    """Crea la cuenta sin confirmar y manda el correo desde la app. Devuelve True si se ha enviado."""
+    admin = create_client(SUPABASE_URL, os.environ["SUPABASE_SERVICE_KEY"])
+    res = admin.auth.admin.generate_link({
+        "type": "signup", "email": correo, "password": clave,
+        "options": {"data": {"nombre_usuario": nombre}, "redirect_to": APP_URL},
+    })
+    th = res.properties.hashed_token
+    enlace = "%s/confirmar?token_hash=%s&amp;type=signup" % (APP_URL, th)
+    html, texto = correo_confirmacion(nombre, enlace)
+    enviar_correo(correo, "Confirma tu correo en FLEXI", html, texto)
+    return True
+
+
+@app.route("/confirmar")
+def confirmar():
+    """Destino del enlace del correo: confirma la cuenta, abre la sesión y entra directamente en la app."""
+    th = request.args.get("token_hash", "")
+    tipo = request.args.get("type", "signup")
+    if not th or tipo not in ("signup", "email", "magiclink"):
+        flash("El enlace no es válido. Pide uno nuevo creando la cuenta otra vez o entra con tu correo.")
+        return redirect(url_for("login"))
+    try:
+        res = anon_client().auth.verify_otp({"token_hash": th, "type": tipo})
+        guardar_sesion(res.session, res.user)
+    except Exception:
+        app.logger.exception("Fallo al confirmar el correo")
+        flash("El enlace ha caducado o ya se usó. Si ya confirmaste tu correo, entra con tu contraseña.")
+        return redirect(url_for("login"))
+    flash("¡Correo confirmado! Bienvenido a FLEXI.")
+    return redirect(url_for("inicio"))
+
+
 @app.route("/registro", methods=["GET", "POST"])
 def registro():
     if request.method == "POST":
@@ -475,11 +548,20 @@ def registro():
         if not nombre or len(clave) &lt; 8:
             flash("Pon un nombre de usuario y una contraseña de al menos 8 caracteres.")
             return render_template("registro.html")
+        if correo_propio_activo():
+            try:
+                registrar_con_correo_propio(nombre, correo, clave)
+            except Exception:
+                app.logger.exception("Fallo al registrar usuario (correo propio)")
+                flash("No se pudo crear la cuenta. Puede que el correo o el nombre de usuario ya existan.")
+                return render_template("registro.html")
+            flash("Cuenta creada. Te hemos enviado un correo: pulsa «Confirmar y entrar» y entrarás directamente en la app.")
+            return redirect(url_for("login"))
         try:
             res = anon_client().auth.sign_up({
                 "email": correo,
                 "password": clave,
-                "options": {"data": {"nombre_usuario": nombre}},
+                "options": {"data": {"nombre_usuario": nombre}, "email_redirect_to": APP_URL},
             })
         except Exception:
             app.logger.exception("Fallo al registrar usuario")
@@ -503,7 +585,7 @@ def login():
             })
         except Exception:
             app.logger.exception("Fallo al iniciar sesión")
-            flash("Correo o contraseña incorrectos.")
+            flash("Todavía no has confirmado tu correo: abre el correo que te enviamos y pulsa el botón." if "not confirmed" in str(sys.exc_info()[1]).lower() else "Correo o contraseña incorrectos.")
             return render_template("login.html")
         guardar_sesion(res.session, res.user)
         return redirect(url_for("inicio"))
