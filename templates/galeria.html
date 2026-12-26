@@ -11,6 +11,7 @@
   <button type="button" role="tab" data-t="tests" aria-selected="{{ 'true' if tab == 'tests' else 'false' }}">Mis tests <small>{{ total_tests }}</small></button>
 </div>
 
+<div class="ga-busca"><input type="search" id="ga-q" placeholder="Buscar ejercicio o pregunta…" autocomplete="off" aria-label="Buscar ejercicio o pregunta"><button type="button" id="ga-x" hidden aria-label="Borrar búsqueda">{{ ico("cerrar") }}</button></div>
 <section id="p-tecnica" {{ 'hidden' if tab == 'tests' }}>
   {% if tecnica %}
   <div class="ga-filtro" role="group" aria-label="Filtrar">
@@ -18,7 +19,7 @@
   </div>
   {% endif %}
   {% for g in tecnica %}
-  <article class="tarjeta ga" data-g="{{ loop.index }}">
+  <article class="tarjeta ga" data-g="{{ loop.index }}" data-n="{{ g.nombre|lower }}">
     <header class="ga-h"><b>{{ g.nombre }}</b>
       <span class="ga-res">{% if g.cambio is not none %}<em class="{{ 'sube' if g.cambio > 0 else ('baja' if g.cambio < 0 else '') }}">{{ '%+d' % g.cambio }}</em>{% endif %}
       {% if g.ultima is not none %}<span class="ej-punt p{{ g.ultima // 25 }}">{{ g.ultima }}</span>{% endif %}</span></header>
@@ -71,11 +72,12 @@
   {% else %}
   <p class="suave ga-vacio">Aún no has guardado ninguna. En una sesión, pulsa «Técnica» durante un ejercicio y se guardará aquí.</p>
   {% endfor %}
+  <p class="suave ga-vacio ga-nada" hidden>No hay ningún ejercicio con ese nombre.</p>
 </section>
 
 <section id="p-tests" {{ 'hidden' if tab != 'tests' }}>
   {% for g in tests %}
-  <article class="tarjeta ga">
+  <article class="tarjeta ga" data-n="{{ g.pregunta|lower }}">
     <header class="ga-h"><b>{{ g.pregunta }}</b></header>
     {% if g.fotos|length > 1 %}
     {% set a = g.fotos[0] %}{% set b = g.fotos[-1] %}
@@ -95,6 +97,7 @@
   {% else %}
   <p class="suave ga-vacio">Aún no hay fotos de tests. Se guardan cuando mides una pregunta con la cámara y terminas el test.</p>
   {% endfor %}
+  <p class="suave ga-vacio ga-nada" hidden>No hay ninguna pregunta con ese texto.</p>
 </section>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='overlay.css') }}">
@@ -115,15 +118,27 @@
     $$(".ga-m", card).forEach(function (x) { var on = x === m; x.classList.toggle("sel", on); x.setAttribute("aria-selected", on); });
     $$(".ga-det", card).forEach(function (d) { d.hidden = d.id !== "ej-" + m.dataset.id; });
   });
-  // filtro Todo / Fotos / Vídeos
-  $$(".ga-filtro button").forEach(function (b) { b.addEventListener("click", function () {
-    $$(".ga-filtro button").forEach(function (x) { x.classList.toggle("on", x === b); });
-    $$("#p-tecnica .ga").forEach(function (card) {
-      var vis = 0, ult = null, selOculta = false;
-      $$(".ga-m", card).forEach(function (x) { var ok = b.dataset.f === "todo" || x.dataset.tipo === b.dataset.f; x.hidden = !ok; if (ok) { vis++; ult = x; } if (!ok && x.classList.contains("sel")) selOculta = true; });
-      card.hidden = !vis;
-      if (selOculta && ult) ult.click();
+  // buscador + filtro Todo / Fotos / Vídeos (se combinan)
+  var sinTildes = function (t) { return (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
+  var tipoSel = "todo", qi = $("#ga-q"), qx = $("#ga-x");
+  function aplicar() {
+    var q = sinTildes(qi.value.trim()).split(/\s+/).filter(Boolean);
+    qx.hidden = !qi.value;
+    ["#p-tecnica", "#p-tests"].forEach(function (id) {
+      var pan = $(id), hay = 0;
+      $$(".ga", pan).forEach(function (card) {
+        var nom = sinTildes(card.dataset.n), ok = q.every(function (w) { return nom.indexOf(w) >= 0; }), vis = 0, ult = null, selOculta = false;
+        $$(".ga-m[data-id]", card).forEach(function (x) { var t = tipoSel === "todo" || x.dataset.tipo === tipoSel; x.hidden = !t; if (t) { vis++; ult = x; } if (!t && x.classList.contains("sel")) selOculta = true; });
+        var mostrar = ok && (id === "#p-tests" || vis > 0);
+        card.hidden = !mostrar; if (mostrar) hay++;
+        if (selOculta && ult) ult.click();
+      });
+      var n = $(".ga-nada", pan); if (n) n.hidden = hay > 0 || !$$(".ga", pan).length;
     });
+  }
+  qi.addEventListener("input", aplicar); qx.addEventListener("click", function () { qi.value = ""; aplicar(); qi.focus(); });
+  $$(".ga-filtro button").forEach(function (b) { b.addEventListener("click", function () {
+    $$(".ga-filtro button").forEach(function (x) { x.classList.toggle("on", x === b); }); tipoSel = b.dataset.f; aplicar();
   }); });
   // ver en grande (con los puntos del cuerpo si hay datos de pose)
   document.addEventListener("click", function (e) {
@@ -145,6 +160,9 @@
   .ga-tabs button { background:var(--tarjeta); color:var(--suave); border:2px solid var(--borde); padding:10px 4px; font-size:.9rem; border-radius:12px; }
   .ga-tabs button small { opacity:.7; margin-left:4px; }
   .ga-tabs button[aria-selected=true] { background:var(--acento-claro); color:var(--acento-osc); border-color:var(--acento); }
+  .ga-busca { position:relative; margin-bottom:8px; } .ga-busca input { width:100%; padding:11px 40px 11px 14px; border-radius:14px; border:2px solid var(--borde); background:var(--tarjeta); font-size:.95rem; margin:0; }
+  .ga-busca input::-webkit-search-cancel-button { -webkit-appearance:none; display:none; }
+  .ga-busca input:focus { border-color:var(--acento); outline:none; } .ga-busca button { position:absolute; right:4px; top:50%; transform:translateY(-50%); width:36px; height:36px; padding:0; border-radius:50%; background:transparent; color:var(--suave); box-shadow:none; }
   .ga-filtro { display:flex; gap:6px; margin-bottom:8px; }
   .ga-filtro button { background:var(--tarjeta); color:var(--suave); border:1px solid var(--borde); padding:6px 14px; font-size:.82rem; border-radius:20px; }
   .ga-filtro button.on { background:var(--acento-claro); color:var(--acento-osc); border-color:var(--acento); font-weight:700; }
