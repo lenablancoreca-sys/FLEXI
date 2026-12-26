@@ -18,9 +18,15 @@
   function crearJugador(f) {
     if (f.dataset.on !== "1") return;
     var ini = parseFloat(f.dataset.ini), fin = parseFloat(f.dataset.fin); if (isNaN(ini)) ini = 0;
-    var x = { f: f, ini: ini, fin: fin, p: null, t0: 0 };
+    var x = { f: f, ini: ini, fin: fin, p: null, t0: 0, nace: Date.now() };
     x.p = new YT.Player(f, { events: {
       onReady: function (e) { e.target.mute(); e.target.playVideo(); },
+      onError: function () {                       // vídeo no disponible o sin permiso de incrustación: se quita y queda la foto
+        var c = f.closest(".celda"), box = f.closest(".mediabox");
+        if (c) c.remove();
+        if (box && !box.querySelector(".celda")) box.remove();
+        jugadores = jugadores.filter(function (y) { return y.f !== f; });
+      },
       onStateChange: function (e) {
         if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ini, true); e.target.playVideo(); }
         if (e.data === YT.PlayerState.PAUSED && !document.hidden) e.target.playVideo();
@@ -62,7 +68,8 @@
         var ahora = Date.now();
         if (st === 1 && t >= x.ini + 0.2) { if (!x.t0) x.t0 = ahora; }
         else if (st !== 3) x.t0 = 0;
-        tapa(x.f, !(x.t0 && ahora - x.t0 >= 3000));
+        // Se destapa al reproducir (1,2 s), o a los 5 s aunque no arranque (así se ve el reproductor y se puede pulsar play).
+        tapa(x.f, !((x.t0 && ahora - x.t0 >= 1200) || ahora - x.nace >= 5000));
       } catch (e) {}
     });
   }, 100);
